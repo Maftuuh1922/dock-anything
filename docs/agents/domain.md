@@ -8,10 +8,8 @@ This repo is a single package (no monorepo signals: no `pnpm-workspace.yaml`,
 no `workspaces` field, no `packages/*`). One `GLOSSARY.md` + `docs/adr/` at
 the repo root.
 
-> Note (2026-12-02): `GLOSSARY.md` and `docs/adr/` do not exist yet. They are
-> created by the v1.6.0 domain ticket (GLOSSARY.md + ADR for the core terms:
-> spec, block, verify, goal, proof, tenant). Until then, proceed with the
-> vocabulary in `ROADMAP.md`, `README.md`, and `prompts/system.md`.
+> Note (2026-12-02): `GLOSSARY.md` and `docs/adr/` were created by the
+> v1.6.0 domain ticket (#2, branch `ticket/2-glossary-adr`).
 
 ## Before exploring, read these
 
