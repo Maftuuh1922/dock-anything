@@ -260,9 +260,10 @@ _Avoid_: iframe (one mode of embed, not the term itself), plugin
 
 **Tenant**:
 A **Tenant** is one customer of a SaaS embedding DockAnything, identified
-by its own API key and confined to its own workspace. Today DockAnything
-has a single workspace (`DOCK_WORKSPACE`); **Tenant**s arrive with Fase 7,
-and a tenant key must never read another tenant's workspace.
+by its own API key and confined to its own workspace. Since ticket #17
+(Fase 7) tenants are real: `lib/tenant.js` issues one key per tenant,
+each separately revocable, and a tenant key must never read another
+tenant's workspace — enforced on REST, embed, and MCP alike.
 Not: a login or a user account — a tenant is a customer organisation.
 _Avoid_: user, account
 
@@ -274,9 +275,10 @@ _Avoid_: API key (unqualified; always say whose key it is)
 
 **Workspace**:
 The directory a DockAnything process is allowed to touch: every file path
-is resolved inside it, and a path escaping it is rejected. Today there is
-one **Workspace** per process (`DOCK_WORKSPACE`, default: the current
-directory); with **Tenant**s, each tenant gets its own.
+is resolved inside it, and a path escaping it is rejected. With **Tenant**s
+(ticket #17), each tenant gets its own workspace; without keys there is
+still one **Workspace** per process (`DOCK_WORKSPACE`, default: the current
+directory).
 Not: any folder on disk — a workspace is the confinement boundary.
 _Avoid_: folder, directory (as the domain term, use workspace)
 

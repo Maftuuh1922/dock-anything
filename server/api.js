@@ -25,6 +25,7 @@ const T = require('./templates');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
 const BINDINGS = require('../lib/bindings');
+const TENANT = require('../lib/tenant');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -188,6 +189,21 @@ async function handle(req, res, url) {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
   const route = p.replace(/\/+$/, '');
 
+  // Per-tenant API keys (ticket #17): enforcement is on when the key
+  // store holds at least one active key. Health, the OpenAPI document
+  // and the API index stay public; everything else needs a valid,
+  // non-revoked key, and every file path then resolves inside that
+  // tenant's workspace (CWD) instead of the server cwd.
+  const PUBLIC = (route === '/api' || route === '/api/v1') ||
+    (req.method === 'GET' && route === '/api/v1/health') ||
+    (req.method === 'GET' && route === '/api/v1/openapi.json');
+  let tenant = null;
+  if (TENANT.enforcementOn() && !PUBLIC) {
+    tenant = TENANT.resolveKey(TENANT.keyFromHeaders(req.headers));
+    if (!tenant) return fail(res, 401, 'API key required: send Authorization: Bearer <key> or X-API-Key: <key>'), true;
+  }
+  const CWD = tenant ? tenant.workspace : process.cwd();
+
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
@@ -224,8 +240,8 @@ async function handle(req, res, url) {
       // {file}: path relative to the server cwd; traversal is rejected.
       const rel = String(body.file);
       if (path.isAbsolute(rel)) return fail(res, 400, 'file must be relative to the server working directory'), true;
-      const abs = path.resolve(process.cwd(), rel);
-      const relCheck = path.relative(process.cwd(), abs);
+      const abs = path.resolve(CWD, rel);
+      const relCheck = path.relative(CWD, abs);
       if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
         return fail(res, 400, 'file escapes the server working directory: ' + rel), true;
       }
@@ -259,8 +275,8 @@ async function handle(req, res, url) {
       // {file}: path relative to the server cwd; traversal is rejected.
       const rel = String(body.file);
       if (path.isAbsolute(rel)) return fail(res, 400, 'file must be relative to the server working directory'), true;
-      const abs = path.resolve(process.cwd(), rel);
-      const relCheck = path.relative(process.cwd(), abs);
+      const abs = path.resolve(CWD, rel);
+      const relCheck = path.relative(CWD, abs);
       if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
         return fail(res, 400, 'file escapes the server working directory: ' + rel), true;
       }
@@ -274,7 +290,7 @@ async function handle(req, res, url) {
     }
     const docx = fs.readFileSync(result.file);
     json(res, 200, Object.assign({}, result, {
-      file: path.relative(process.cwd(), result.file),
+      file: path.relative(CWD, result.file),
       docx_base64: docx.toString('base64'),
     }));
     return true;
@@ -293,8 +309,8 @@ async function handle(req, res, url) {
   // identical on every surface.
   function apiFile(rel) {
     if (path.isAbsolute(rel)) throw new Error('file must be relative to the server working directory');
-    const abs = path.resolve(process.cwd(), rel);
-    const relCheck = path.relative(process.cwd(), abs);
+    const abs = path.resolve(CWD, rel);
+    const relCheck = path.relative(CWD, abs);
     if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
       throw new Error('file escapes the server working directory: ' + rel);
     }
@@ -336,7 +352,7 @@ async function handle(req, res, url) {
     } catch (e) { return fail(res, 422, e.message), true; }
     const docx = fs.readFileSync(abs);
     json(res, 200, Object.assign({ ok: true }, result, {
-      file: path.relative(process.cwd(), abs),
+      file: path.relative(CWD, abs),
       docx_base64: docx.toString('base64'),
     }));
     return true;
@@ -353,7 +369,7 @@ async function handle(req, res, url) {
     try {
       result = await BINDINGS.refreshFile({ file: abs });
     } catch (e) { return fail(res, 422, e.message), true; }
-    const rel = path.relative(process.cwd(), abs);
+    const rel = path.relative(CWD, abs);
     if (!result.ok) {
       // Binding errors or a failed re-verification: report the structured
       // result and write nothing — 422, like POST /api/v1/chat on

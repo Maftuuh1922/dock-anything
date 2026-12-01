@@ -8,6 +8,8 @@
  *
  * Run:  node server/mcp.js            (stdio transport)
  * Env:  DOCK_WORKSPACE  directory documents must live in (default: cwd)
+ *       DOCK_TENANT_KEY (or DOCK_API_KEY)  confine the server to one
+ *       tenant's workspace; invalid/revoked keys refuse to start (#17)
  */
 'use strict';
 
@@ -27,8 +29,25 @@ const GOAL = require('../lib/goal');
 const BINDINGS = require('../lib/bindings');
 const NEGOTIATE = require('../lib/negotiate');
 const BOARD = require('../lib/board');
+const TENANT = require('../lib/tenant');
 
-const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
+let WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
+// Per-tenant keys (ticket #17): when the MCP server runs with a tenant
+// key (DOCK_TENANT_KEY, or DOCK_API_KEY), every tool is confined to that
+// tenant's workspace — the same workspacePath rule below, just a different
+// root. An invalid or revoked key refuses to start: fail fast, loudly,
+// rather than serving the wrong tenant's files.
+const MCP_TENANT_KEY = process.env.DOCK_TENANT_KEY || process.env.DOCK_API_KEY || '';
+let MCP_TENANT = null;
+if (MCP_TENANT_KEY) {
+  MCP_TENANT = TENANT.resolveKey(MCP_TENANT_KEY);
+  if (!MCP_TENANT) {
+    console.error('dock mcp: DOCK_TENANT_KEY is invalid or revoked — refusing to start');
+    process.exit(1);
+  }
+  WORKSPACE = MCP_TENANT.workspace;
+  console.error(`dock mcp: tenant '${MCP_TENANT.tenant}' — workspace ${WORKSPACE}`);
+}
 const PROTOCOL_VERSION = '2025-06-18';
 const SERVER_INFO = { name: 'dock-anything', version: require('../package.json').version };
 

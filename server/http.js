@@ -48,6 +48,7 @@ function sendJson(res, code, obj) {
 }
 
 const api = require('./api');
+const TENANT = require('../lib/tenant');
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -76,14 +77,21 @@ const server = http.createServer((req, res) => {
   if (route === 'GET /doc') {
     // Embed support (ticket #16): ?file=<workspace-relative .docx> loads
     // that document into the editor instead of the sample. Same confinement
-    // rule as the REST API — relative to DOCK_WORKSPACE (or the server cwd),
-    // traversal rejected, 404 when missing. Without ?file= the sample.
+    // rule as the REST API — relative to the workspace, traversal rejected,
+    // 404 when missing. Without ?file= the sample.
+    // Per-tenant keys (ticket #17): when enforcement is on, ?key= must be
+    // a valid key and the file resolves inside that tenant's workspace.
     const rel = url.searchParams.get('file');
+    let ws = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
+    if (TENANT.enforcementOn()) {
+      const tenant = TENANT.resolveKey(url.searchParams.get('key'));
+      if (!tenant) return sendJson(res, 401, { ok: false, error: 'API key required: add ?key=<tenant key> to the editor URL' });
+      ws = tenant.workspace;
+    }
     let file = SAMPLE;
     let name = 'sample.docx';
     if (rel) {
       if (path.isAbsolute(rel)) return sendJson(res, 400, { ok: false, error: 'file must be relative to the server working directory' });
-      const ws = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
       const abs = path.resolve(ws, rel);
       const check = path.relative(ws, abs);
       if (check.startsWith('..') || path.isAbsolute(check)) {
@@ -105,6 +113,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (route === 'POST /save') {
+    // Per-tenant keys (ticket #17): once enforcement is on, an anonymous
+    // save is refused — the editor page appends ?key= to the save URL.
+    if (TENANT.enforcementOn() && !TENANT.resolveKey(url.searchParams.get('key'))) {
+      return sendJson(res, 401, { ok: false, error: 'API key required: add ?key=<tenant key> to the save URL' });
+    }
     const chunks = [];
     let size = 0;
     req.on('data', (c) => {

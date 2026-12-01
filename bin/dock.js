@@ -10,6 +10,13 @@
  *                                  your SaaS page (Fase 7); the snippet loads
  *                                  dist/dock-anything.embed.js and mounts
  *                                  <dock-anything-editor> (docs/embed.md)
+ *   dock keys create <tenant> [--workspace dir] [--json]
+ *   dock keys list [--json]
+ *   dock keys revoke <tenant|key-id> [--json]
+ *                                  per-tenant API keys (Fase 7): one key per
+ *                                  tenant, separately revocable; creating the
+ *                                  first key turns enforcement on — the key
+ *                                  is shown once, only its hash is stored
  *   dock new <file.docx> [title]   create a new document
  *   dock template [name] [out]     list or render a built-in template
  *   dock structure <file.docx>     list blocks (ids, styles, text) as a table
@@ -120,6 +127,7 @@ const BINDINGS = require(path.join(ROOT, 'lib', 'bindings.js'));
 const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
 const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
 const EMBED = require(path.join(ROOT, 'editor', 'embed.js'));
+const TENANT = require(path.join(ROOT, 'lib', 'tenant.js'));
 
 let DRY_RUN = false;
 /** True when --dry-run is on (message already printed). Mutating handlers bail out. */
@@ -402,6 +410,48 @@ async function main() {
       if (out) console.log('snippet written to ' + out);
     }
     return;
+  }
+
+  if (cmd === 'keys') {
+    // Fase 7 (ticket #17): per-tenant API keys. The key is printed once
+    // on create — only its hash is stored, so it cannot be recovered.
+    const sub = process.argv[3];
+    const keysFile = arg('--keys-file', undefined);
+    const opts = keysFile ? { keysFile } : {};
+    if (sub === 'create') {
+      const tenant = process.argv[4];
+      if (!tenant) throw new Error('usage: dock keys create <tenant> [--workspace dir] [--json]');
+      const rec = TENANT.createKey(Object.assign({}, opts, { tenant, workspace: arg('--workspace', undefined) }));
+      if (flag('--json')) {
+        console.log(JSON.stringify(rec, null, 2));
+      } else {
+        console.log(`key for tenant '${rec.tenant}' (workspace ${rec.workspace}):`);
+        console.log(rec.key);
+        console.log('store it now — it is shown only once. Creating the first key turns API-key enforcement on.');
+      }
+      return;
+    }
+    if (sub === 'list') {
+      const list = TENANT.listKeys(opts);
+      if (flag('--json')) {
+        console.log(JSON.stringify(list, null, 2));
+      } else if (!list.length) {
+        console.log('no tenant keys yet — create one with: dock keys create <tenant>');
+      } else {
+        console.log('tenant\t\tid\t\tworkspace\t\tstatus');
+        list.forEach((r) => console.log(`${r.tenant}\t\t${r.id}\t${r.workspace}\t\t${r.revoked ? 'revoked' : 'active'}`));
+      }
+      return;
+    }
+    if (sub === 'revoke') {
+      const q = process.argv[4];
+      if (!q) throw new Error('usage: dock keys revoke <tenant|key-id> [--json]');
+      const rec = TENANT.revokeKey(Object.assign({}, opts, { tenant: q }));
+      if (flag('--json')) console.log(JSON.stringify(rec, null, 2));
+      else console.log(`revoked key ${rec.id} for tenant '${rec.tenant}'`);
+      return;
+    }
+    throw new Error('usage: dock keys create <tenant> [--workspace dir] | dock keys list | dock keys revoke <tenant|key-id>');
   }
 
   if (cmd === 'new') {

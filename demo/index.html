@@ -42,7 +42,10 @@
         ed.setAttribute('data-file-name', file.split('/').pop());
       }
       var key = q.get('key');
-      if (key) ed.setAttribute('data-api-key', key);
+      if (key) {
+        ed.setAttribute('data-api-key', key);
+        ed.setAttribute('data-save-url', '/save?key=' + encodeURIComponent(key));
+      }
     })();
   </script>
   <script src="/engine/zip.js"></script>
