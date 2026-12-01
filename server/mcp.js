@@ -24,6 +24,7 @@ const DK = globalThis.DockAnything;
 const BLOCKS = require('./blocks');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
+const BINDINGS = require('../lib/bindings');
 const NEGOTIATE = require('../lib/negotiate');
 
 const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
@@ -83,6 +84,20 @@ async function saveDoc(entry) {
   fs.writeFileSync(entry.file, Buffer.from(out));
   entry.dirty = false;
   return { file: path.relative(WORKSPACE, entry.file), bytes: out.length };
+}
+
+/** The open entry for a file, if one exists (opened or generated). */
+function entryForFile(abs) {
+  for (const entry of open.values()) if (entry.file === abs) return entry;
+  return null;
+}
+
+/** Drop cached open entries for a file changed on disk (bind/refresh) —
+ * the next dock_open re-reads the current bytes. */
+function dropOpenForFile(abs) {
+  for (const [key, entry] of [...open.entries()]) {
+    if (entry.file === abs) open.delete(key);
+  }
 }
 
 // --- tool definitions --------------------------------------------------------
@@ -339,6 +354,36 @@ const TOOLS = [
       required: ['file', 'message'],
     },
   },
+  {
+    name: 'dock_bind',
+    description: 'Bind a paragraph or table cell of an open DOCX to a data source (JSON/CSV file, URL, or command output), so the block follows its source. Same operation as `dock bind`: resolves the source, writes the value into the block, stores the binding inside the .docx (dock/bindings.json), and saves the file immediately. Takes the open document id (from dock_open/dock_generate) because block ids are only meaningful against the open document — ids are not persisted in the .docx, a fresh parse assigns new ones. The target is a paragraph block id ("dk5") or a table cell ("dk9/r1c2" — row 1, col 1, 0-based, header is row 0). Exactly one source: json_file (+path), csv_file (+row +column), url (+path), or command (+path).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Document id from dock_open or dock_generate' },
+        target: { type: 'string', description: 'Paragraph block id or table cell, e.g. "dk5" or "dk9/r1c2"' },
+        json_file: { type: 'string', description: 'JSON source file, relative to the .docx directory' },
+        csv_file: { type: 'string', description: 'CSV source file, relative to the .docx directory' },
+        url: { type: 'string', description: 'HTTP(S) URL returning JSON (with path) or raw text' },
+        command: { type: 'string', description: 'Shell command whose stdout is the value (JSON when path is given)' },
+        path: { type: 'string', description: 'Dot path into JSON (json/url/command sources), e.g. "total"' },
+        row: { type: 'number', description: 'CSV data row, 0-based (the header is not a row)' },
+        column: { type: 'string', description: 'CSV column: header name, or a 0-based index as a string' },
+      },
+      required: ['id', 'target'],
+    },
+  },
+  {
+    name: 'dock_refresh',
+    description: 'Re-resolve every binding of a DOCX from its sources, rewrite the model, and re-run verification automatically. Same operation as `dock refresh`: a refresh that fails verification — or has a binding whose source is missing or whose target cannot be placed — is reported with ok:false and the failing checks/errors, and the document is NOT written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Path to the .docx, relative to the workspace' },
+      },
+      required: ['file'],
+    },
+  },
 ];
 
 // --- tool execution ----------------------------------------------------------
@@ -587,6 +632,57 @@ async function callTool(name, args) {
         saved: !!result.saved,
         file: path.relative(WORKSPACE, abs),
         ...(result.ok ? {} : { ok: false, error: result.error }),
+      };
+    }
+    case 'dock_bind': {
+      if (!args.id || typeof args.id !== 'string') {
+        throw new Error('dock_bind needs {id, target, <one source>} (open the document with dock_open first)');
+      }
+      if (!args.target || typeof args.target !== 'string') {
+        throw new Error('dock_bind needs {id, target, <one source>}');
+      }
+      const entry = requireDoc(args.id);
+      // Same source validation as `dock bind`: exactly one source flag.
+      const source = BINDINGS.normalizeSource({
+        json: args.json_file, csv: args.csv_file, url: args.url, command: args.command,
+        path: args.path, row: args.row, column: args.column,
+      });
+      // Bind into the open document — its block ids are the ones
+      // dock_structure showed (ids are not persisted in the .docx, so a
+      // fresh parse would assign different ones). Resolve the source
+      // first, so a bad source writes nothing, then save immediately.
+      const cwd = path.dirname(entry.file);
+      const value = await BINDINGS.resolveSource(source, { cwd });
+      const { binding } = BINDINGS.bindTarget(entry.doc, BINDINGS.parseTarget(args.target), source, value);
+      const saved = await saveDoc(entry);
+      return {
+        file: saved.file,
+        bytes: saved.bytes,
+        binding,
+        value,
+        tool: 'dock_bind',
+      };
+    }
+    case 'dock_refresh': {
+      if (!args.file || typeof args.file !== 'string') {
+        throw new Error('dock_refresh needs {file}');
+      }
+      const abs = workspacePath(args.file); // confinement: escapes throw here
+      // Refresh reads the file on disk: refuse while the open document has
+      // unsaved changes rather than silently discarding them (a successful
+      // refresh drops the cached entry below, a failed one writes nothing).
+      const openEntry = entryForFile(abs);
+      if (openEntry && openEntry.dirty) {
+        throw new Error('dock_refresh: document has unsaved changes — dock_save first, then refresh');
+      }
+      const result = await BINDINGS.refreshFile({ file: abs });
+      // The structured result carries ok:false (like the goal loop's
+      // limit stop) instead of throwing, so the report survives.
+      if (result.ok && result.bytes) dropOpenForFile(abs);
+      return {
+        ...result,
+        file: path.relative(WORKSPACE, abs),
+        tool: 'dock_refresh',
       };
     }
     case 'dock_list': {

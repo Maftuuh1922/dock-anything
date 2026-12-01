@@ -443,7 +443,7 @@ async function main() {
       '',
       '## Tools',
       '',
-      '- MCP: `dock mcp` (17 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
+      '- MCP: `dock mcp` (20 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
       '- CLI: `dock template <name> <out.docx>`, `dock structure --json`, `dock verify --json`.',
       '- REST: `GET /api/v1/schema`, `POST /api/v1/render?format=docx|html|md|json`.',
       '',

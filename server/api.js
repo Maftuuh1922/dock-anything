@@ -13,6 +13,8 @@
  *   GET  /api/v1/templates         the eight built-in templates
  *   POST /api/v1/templates/<name>  render one template -> docx | html | md | json
  *   POST /api/v1/goal              goal -> generate → verify → fix → verify loop + final report + docx
+ *   POST /api/v1/bind              bind a block to a data source (JSON/CSV/URL/command) + docx
+ *   POST /api/v1/refresh           re-resolve bindings + re-verify (a failed refresh is a 422, writes nothing)
  *
  * No dependencies: Node http + the in-repo OOXML engine.
  */
@@ -22,6 +24,7 @@ const B = require('./blocks');
 const T = require('./templates');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
+const BINDINGS = require('../lib/bindings');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -159,6 +162,20 @@ const OPENAPI = {
         responses: { 200: { description: 'Loop report + docx_base64 (ok is the verify verdict, false when the loop stopped at the limit or with no fix)' }, 400: { description: 'Missing goal or escaping file' }, 422: { description: 'Goal cannot be generated (no model/provider)' } },
       },
     },
+    '/bind': {
+      post: {
+        summary: 'Bind a block to a data source: {file, target: {block_index, row?, col?}, source: {kind, ref, path?|row?, column?}} → binding + value + docx_base64',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { file: { type: 'string' }, target: { type: 'object', properties: { block_index: { type: 'number' }, row: { type: 'number' }, col: { type: 'number' } } }, source: { type: 'object', properties: { kind: { type: 'string', enum: ['json', 'csv', 'url', 'command'] }, ref: { type: 'string' }, path: { type: 'string' }, row: { type: 'number' }, column: { type: ['string', 'number'] } } } } } } } },
+        responses: { 200: { description: 'Binding stored + docx_base64' }, 400: { description: 'Bad input' }, 404: { description: 'File not found' }, 422: { description: 'Source cannot be resolved or target cannot be placed' } },
+      },
+    },
+    '/refresh': {
+      post: {
+        summary: 'Refresh every binding from its source + re-verify: {file} → updated + verify + docx_base64; a failed re-verification is a 422 and writes nothing',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { file: { type: 'string' } } } } } },
+        responses: { 200: { description: 'Refreshed document + verify report' }, 400: { description: 'Bad input' }, 404: { description: 'File not found' }, 422: { description: 'Binding errors or verify FAIL — nothing written' } },
+      },
+    },
   },
   components: { schemas: { Document: B.SCHEMA } },
 };
@@ -174,7 +191,7 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh'],
     });
     return true;
   }
@@ -258,6 +275,97 @@ async function handle(req, res, url) {
     const docx = fs.readFileSync(result.file);
     json(res, 200, Object.assign({}, result, {
       file: path.relative(process.cwd(), result.file),
+      docx_base64: docx.toString('base64'),
+    }));
+    return true;
+  }
+
+  // Bind/refresh endpoints (Fase 3, ticket #8): the same bind + refresh
+  // the CLI (`dock bind` / `dock refresh`) and the MCP tools
+  // (dock_bind / dock_refresh) run, over HTTP — same binding store, same
+  // refresh, same automatic re-verification and failure reporting.
+  // The target is index-based ({block_index} or {block_index, row, col})
+  // because block ids are not persisted in the .docx and this long-lived
+  // server assigns fresh ids on every parse, so a REST client cannot
+  // address a block by id. The source is the wire shape from ticket #7
+  // ({kind, ref, path?|row?, column?}), translated into the CLI's
+  // normalizeSource — the validation, and the error messages, are
+  // identical on every surface.
+  function apiFile(rel) {
+    if (path.isAbsolute(rel)) throw new Error('file must be relative to the server working directory');
+    const abs = path.resolve(process.cwd(), rel);
+    const relCheck = path.relative(process.cwd(), abs);
+    if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+      throw new Error('file escapes the server working directory: ' + rel);
+    }
+    return abs;
+  }
+
+  function sourceObjectToOpts(source) {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) {
+      throw new Error('source is required: {kind: "json"|"csv"|"url"|"command", ref, ...}');
+    }
+    const opts = { path: source.path, row: source.row, column: source.column };
+    if (source.kind === 'json') opts.json = source.ref;
+    else if (source.kind === 'csv') opts.csv = source.ref;
+    else if (source.kind === 'url') opts.url = source.ref;
+    else if (source.kind === 'command') opts.command = source.ref;
+    else throw new Error(`unknown source kind: ${source.kind} (use json, csv, url, command)`);
+    return opts;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/bind') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!body.file || typeof body.file !== 'string') return fail(res, 400, 'file is required: {file, target, source}'), true;
+    if (body.target === undefined || body.target === null) {
+      return fail(res, 400, 'target is required: {block_index} or {block_index, row, col}'), true;
+    }
+    if (typeof body.target !== 'object' || Array.isArray(body.target)) {
+      return fail(res, 400, 'target must be an object: {block_index} or {block_index, row, col}'), true;
+    }
+    if (!body.source) return fail(res, 400, 'source is required: {kind, ref, ...}'), true;
+    let abs;
+    try { abs = apiFile(String(body.file)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!fs.existsSync(abs)) return fail(res, 404, 'file not found: ' + body.file), true;
+    let source;
+    try { source = BINDINGS.normalizeSource(sourceObjectToOpts(body.source)); } catch (e) { return fail(res, 400, e.message), true; }
+    let result;
+    try {
+      result = await BINDINGS.bindFile({ file: abs, target: body.target, source });
+    } catch (e) { return fail(res, 422, e.message), true; }
+    const docx = fs.readFileSync(abs);
+    json(res, 200, Object.assign({ ok: true }, result, {
+      file: path.relative(process.cwd(), abs),
+      docx_base64: docx.toString('base64'),
+    }));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/refresh') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!body.file || typeof body.file !== 'string') return fail(res, 400, 'file is required: {file}'), true;
+    let abs;
+    try { abs = apiFile(String(body.file)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!fs.existsSync(abs)) return fail(res, 404, 'file not found: ' + body.file), true;
+    let result;
+    try {
+      result = await BINDINGS.refreshFile({ file: abs });
+    } catch (e) { return fail(res, 422, e.message), true; }
+    const rel = path.relative(process.cwd(), abs);
+    if (!result.ok) {
+      // Binding errors or a failed re-verification: report the structured
+      // result and write nothing — 422, like POST /api/v1/chat on
+      // verify FAIL.
+      return fail(res, 422, result.errors
+        ? `refresh gagal: ${result.errors.length} binding bermasalah`
+        : 'refresh gagal: verify FAIL — dokumen tidak ditulis',
+      Object.assign({}, result, { file: rel })), true;
+    }
+    const docx = fs.readFileSync(abs);
+    json(res, 200, Object.assign({}, result, {
+      file: rel,
       docx_base64: docx.toString('base64'),
     }));
     return true;
