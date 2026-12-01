@@ -1,0 +1,3 @@
+server/saved/
+__pycache__/
+*.pyc
