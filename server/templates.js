@@ -15,9 +15,9 @@ const T = {
     title: 'FAKTUR',
     subtitle: 'DockAnything Studio · Jl. Melati 12, Bandung · halo@dockanything.dev',
     blocks: [
-      { type: 'paragraph', text: 'Nomor: INV/2026/12/014', align: 'right' },
-      { type: 'paragraph', text: 'Tanggal: 1 Desember 2026', align: 'right' },
-      { type: 'paragraph', text: 'Jatuh tempo: 15 Desember 2026', align: 'right' },
+      { type: 'paragraph', text: 'Nomor: ' + (o.number || 'INV/2026/12/014'), align: 'right' },
+      { type: 'paragraph', text: 'Tanggal: ' + (o.date || '1 Desember 2026'), align: 'right' },
+      { type: 'paragraph', text: 'Jatuh tempo: ' + (o.dueDate || '15 Desember 2026'), align: 'right' },
       { type: 'paragraph', text: 'Untuk: ' + (o.client || 'Pelanggan') },
       { type: 'table', header: ['No', 'Deskripsi', 'Qty', 'Harga', 'Jumlah'], rows: [
         ['1', 'Desain dokumen', '1', rp(1500000), rp(1500000)],
@@ -127,7 +127,7 @@ const T = {
     blocks: [
       { type: 'heading', level: 1, text: 'Para pihak' },
       { type: 'paragraph', text: 'PIHAK PERTAMA: DockAnything Studio, berkedudukan di Bandung.' },
-      { type: 'paragraph', text: 'PIHAK KEDUA: ________________, berkedudukan di ________________.' },
+      { type: 'paragraph', text: 'PIHAK KEDUA: ' + (o.party2 || '________________') + ', berkedudukan di ________________.' },
       { type: 'heading', level: 2, text: 'Pasal 1 — Ruang lingkup' },
       { type: 'paragraph', text: 'Pihak kedua mengerjakan integrasi editor dokumen dan MCP server sesuai lampiran.' },
       { type: 'heading', level: 2, text: 'Pasal 2 — Jangka waktu' },
