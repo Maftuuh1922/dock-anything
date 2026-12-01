@@ -245,8 +245,11 @@ it is a pointer to who defines it.
   says parameter).
 - The wire shape of a **Binding** (which fields, how a **Source** is
   addressed) — Fase 3.
-- The **Evidence** citation format in verify output — Fase 2 (today's
-  checks report name + detail only, with no cited block).
+- The **Evidence** citation format in verify output — Fase 2, settled by
+  ticket #5: every check carries
+  `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
+  and a check that cannot run reports `applicable: false` with the reason
+  in its detail (see `lib/verify.js`).
 - The **Index** store schema and query language — Fase 5.
 - The negotiation policy language (how bounds are expressed beyond the
   two examples in this glossary) — Fase 4.

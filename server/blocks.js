@@ -16,11 +16,22 @@
  *       { "type": "pagebreak" },
  *       { "type": "spacer" }
  *   ] }
+ *
+ * Provenance (Fase 2, proof chain): a block may carry a `source`
+ * ({ kind, ref } — kind one of data-row | file | user-input | law |
+ * agreement | template | reference — or a plain ref string), and a table
+ * cell may be { value, source } instead of a plain string. Sources land in
+ * the doc's proof store (doc.proof, shape owned by lib/proof.js) and ride
+ * inside the .docx package as the `dock/proof.json` part, so they survive
+ * save/load round-trips. Renders (DOCX text, HTML, Markdown) show the
+ * value only — proof is data, not prose.
  */
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
+
+const PROOF = require(path.join(__dirname, '..', 'lib', 'proof.js'));
 
 // --- engine (browser-style globals, same trick the MCP server uses) ---------
 for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
@@ -65,11 +76,15 @@ function para(text, style, opts) {
   return p;
 }
 
-function table(header, rows) {
+function table(header, rows, proof) {
   const t = { type: 'table', id: DK.docx.nextId(), tblPrRaw: null, tblGrid: null, rows: [] };
-  const cell = (v) => ({ tcPrRaw: null, blocks: [para(v)] });
-  t.rows.push((header || []).map(cell));
-  (rows || []).forEach((r) => t.rows.push(r.map(cell)));
+  const cell = (v, row, col) => {
+    const { text, source } = PROOF.cellValue(v);
+    if (proof && source) PROOF.addRef(proof, t.id, source, row, col);
+    return { tcPrRaw: null, blocks: [para(text)] };
+  };
+  t.rows.push((header || []).map((v, col) => cell(v, 0, col)));
+  (rows || []).forEach((r, ri) => t.rows.push(r.map((v, col) => cell(v, ri + 1, col))));
   return t;
 }
 
@@ -79,40 +94,54 @@ function build(spec) {
   const blocks = Array.isArray(s.blocks) ? s.blocks : [];
   const doc = newDoc(s);
   const lists = []; // {id, kind}
+  // Proof store alongside the block model (ADR 0003): every source
+  // reference from the spec lands here, keyed by block id.
+  doc.proof = PROOF.newProof();
+  const pushPara = (text, style, opts, source) => {
+    const p = para(text, style, opts);
+    doc.blocks.push(p);
+    if (source) PROOF.addRef(doc.proof, p.id, source);
+    return p;
+  };
 
-  if (s.title) doc.blocks.push(para(s.title, 'Title'));
-  if (s.subtitle) doc.blocks.push(para(s.subtitle, 'Subtitle'));
+  if (s.title) pushPara(s.title, 'Title', null, s.titleSource);
+  if (s.subtitle) pushPara(s.subtitle, 'Subtitle', null, s.subtitleSource);
 
   for (const b of blocks) {
     if (!b || typeof b !== 'object') continue;
     const type = String(b.type || 'paragraph').toLowerCase();
 
-    if (type === 'title') doc.blocks.push(para(b.text, 'Title', b));
-    else if (type === 'subtitle') doc.blocks.push(para(b.text, 'Subtitle', b));
+    if (type === 'title') pushPara(b.text, 'Title', b, b.source);
+    else if (type === 'subtitle') pushPara(b.text, 'Subtitle', b, b.source);
     else if (type === 'heading' || type === 'h1' || type === 'h2' || type === 'h3') {
       const lvl = type === 'h1' ? 1 : type === 'h2' ? 2 : type === 'h3' ? 3 : Math.min(3, Math.max(1, Number(b.level) || 1));
-      doc.blocks.push(para(b.text, 'Heading' + lvl, b));
+      pushPara(b.text, 'Heading' + lvl, b, b.source);
     } else if (type === 'paragraph' || type === 'text' || type === 'p') {
-      doc.blocks.push(para(b.text, null, b));
+      pushPara(b.text, null, b, b.source);
     } else if (type === 'quote') {
       const p = para(b.text, null, Object.assign({}, b, { align: b.align || 'left' }));
       p.ind = { left: 720 };
       doc.blocks.push(p);
+      if (b.source) PROOF.addRef(doc.proof, p.id, b.source);
     } else if (type === 'list' || type === 'bullets' || type === 'numbers') {
       const kind = type === 'numbers' || b.ordered ? 'number' : 'bullet';
       for (const item of Array.isArray(b.items) ? b.items : []) {
-        const p = para(typeof item === 'string' ? item : item && item.text, null, b);
+        const it = item && typeof item === 'object' ? item : { text: item };
+        const p = para(it.text, null, b);
         doc.blocks.push(p);
+        if (it.source) PROOF.addRef(doc.proof, p.id, it.source);
         lists.push({ id: p.id, kind });
       }
     } else if (type === 'table') {
-      doc.blocks.push(table(b.header || b.columns || [], b.rows || []));
+      const t = table(b.header || b.columns || [], b.rows || [], doc.proof);
+      doc.blocks.push(t);
+      if (b.source) PROOF.addRef(doc.proof, t.id, b.source);
     } else if (type === 'pagebreak' || type === 'page-break') {
       const p = para('');
       p.pageBreakBefore = true;
       doc.blocks.push(p);
     } else if (type === 'spacer' || type === 'space') {
-      doc.blocks.push(para(''));
+      pushPara('', null, null, null);
     }
   }
 
@@ -333,6 +362,35 @@ const SCHEMA = {
   $id: 'https://maftuuh1922.github.io/dock-anything/schema/doc.json',
   title: 'DockAnything document',
   type: 'object',
+  $defs: {
+    // Provenance (Fase 2): a Source is a { kind, ref } object or a plain ref
+    // string. Kinds: data-row | file | user-input | law | agreement |
+    // template | reference. See lib/proof.js.
+    source: {
+      oneOf: [
+        { type: 'string' },
+        {
+          type: 'object', required: ['ref'],
+          properties: {
+            kind: { type: 'string' },
+            ref: { type: 'string' },
+            detail: { type: 'string' },
+          },
+        },
+      ],
+    },
+    // A table cell is a plain string, or { value, source } when the number
+    // carries provenance.
+    cell: {
+      oneOf: [
+        { type: 'string' },
+        {
+          type: 'object', required: ['value'],
+          properties: { value: { type: 'string' }, source: { $ref: '#/$defs/source' } },
+        },
+      ],
+    },
+  },
   properties: {
     title: { type: 'string', description: 'Rendered as the document Title style.' },
     page: {
@@ -346,10 +404,10 @@ const SCHEMA = {
       type: 'array',
       items: {
         oneOf: [
-          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['title', 'subtitle', 'paragraph', 'text', 'quote'] }, text: { type: 'string' }, align: { enum: ['left', 'center', 'right', 'justify'] }, bold: { type: 'boolean' } } },
-          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['heading', 'h1', 'h2', 'h3'] }, level: { type: 'integer', minimum: 1, maximum: 3 }, text: { type: 'string' } } },
-          { type: 'object', required: ['type', 'items'], properties: { type: { enum: ['list', 'bullets', 'numbers'] }, ordered: { type: 'boolean' }, items: { type: 'array', items: { type: 'string' } } } },
-          { type: 'object', required: ['type', 'header', 'rows'], properties: { type: { const: 'table' }, header: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } } } },
+          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['title', 'subtitle', 'paragraph', 'text', 'quote'] }, text: { type: 'string' }, align: { enum: ['left', 'center', 'right', 'justify'] }, bold: { type: 'boolean' }, source: { $ref: '#/$defs/source' } } },
+          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['heading', 'h1', 'h2', 'h3'] }, level: { type: 'integer', minimum: 1, maximum: 3 }, text: { type: 'string' }, source: { $ref: '#/$defs/source' } } },
+          { type: 'object', required: ['type', 'items'], properties: { type: { enum: ['list', 'bullets', 'numbers'] }, ordered: { type: 'boolean' }, items: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' }, source: { $ref: '#/$defs/source' } } }] } } } },
+          { type: 'object', required: ['type', 'header', 'rows'], properties: { type: { const: 'table' }, header: { type: 'array', items: { $ref: '#/$defs/cell' } }, rows: { type: 'array', items: { type: 'array', items: { $ref: '#/$defs/cell' } } }, source: { $ref: '#/$defs/source' } } },
           { type: 'object', required: ['type'], properties: { type: { enum: ['pagebreak', 'page-break', 'spacer'] } } },
         ],
       },

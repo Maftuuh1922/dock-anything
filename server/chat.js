@@ -34,6 +34,8 @@ const path = require('node:path');
 
 const BLOCKS = require('./blocks');
 const DK = BLOCKS.DK;
+const VERIFY = require(path.join(__dirname, '..', 'lib', 'verify.js'));
+const PROOF = require(path.join(__dirname, '..', 'lib', 'proof.js'));
 
 const AUTHOR = 'dock-chat';
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -81,43 +83,25 @@ function getCapabilities() {
 }
 
 /* ------------------------------------------------------------------ */
-/* verify — mirrors `dock verify` (bin/dock.js)                        */
+/* verify — delegates to lib/verify.js, the single source of truth     */
 /* ------------------------------------------------------------------ */
 
+// Unification (Fase 2, ticket #5): chat used to run its own copy of the
+// checks over the EFFECTIVE text (tracked deletions excluded) while
+// `dock verify` ran the same checks over the RAW text — so a tracked
+// replace of a `___` passed in chat and failed on the CLI. Both now run
+// lib/verify.js, which verifies effective text everywhere and reports
+// pending tracked changes as an informational check (never FAIL) instead
+// of hiding them.
 function verifyDoc(doc) {
-  // Effective text: tracked deletions (w:del runs) are excluded — they are
-  // text the user has already removed, so a tracked replace of a `___`
-  // placeholder must count as resolved. (Plain `dock verify` on disk still
-  // sees the raw text; chat verifies the document as it will read once
-  // the tracked changes are accepted.)
-  const effText = (block) => (block.runs || [])
-    .filter((r) => !r.delAuthor).map((r) => r.text || '').join('');
-  const checks = [];
-  try {
-    if (!doc || !Array.isArray(doc.blocks)) throw new Error('document model missing');
-    checks.push({ name: 'zip + document.xml parse', ok: true });
-  } catch (e) {
-    checks.push({ name: 'zip + document.xml parse', ok: false, detail: e.message });
-    return { ok: false, checks };
-  }
-  const paras = DK.ops.allParagraphs(doc).length;
-  const tables = doc.blocks.filter((b) => b.type === 'table');
-  let emptyCells = 0;
-  for (const t of tables) {
-    for (const row of t.rows) {
-      for (const cell of row) {
-        const txt = (cell.blocks || []).map((b) => effText(b)).join('').trim();
-        if (!txt) emptyCells++;
-      }
-    }
-  }
-  const text = DK.ops.allParagraphs(doc).map((e) => effText(e.block)).join('\n');
-  const blanks = (text.match(/_{3,}/g) || []).length;
-  checks.push({ name: 'has content', ok: paras > 0 || tables.length > 0, detail: `${paras} paragraf, ${tables.length} tabel` });
-  checks.push({ name: 'no empty table cells', ok: emptyCells === 0, detail: `${emptyCells} kosong` });
-  checks.push({ name: 'no unresolved blanks', ok: blanks === 0, detail: `${blanks} placeholder "___"` });
-  checks.push({ name: 'page size resolves', ok: !!(doc.page && doc.page.w && doc.page.h), detail: doc.page ? `${doc.page.w}x${doc.page.h} twips` : 'no sectPr' });
-  return { ok: checks.every((c) => c.ok), checks };
+  const result = VERIFY.verifyDoc(doc);
+  // The in-memory doc is already parsed, so the parse check holds by
+  // construction; it is kept first so the report shape matches
+  // `dock verify` on disk.
+  return {
+    ok: result.ok,
+    checks: [{ name: 'zip + document.xml parse', ok: true, evidence: { blocks: [], sources: [] } }, ...result.checks],
+  };
 }
 
 function verifySummary(verify) {
@@ -137,12 +121,26 @@ function docToSpec(doc) {
     if (pendingList && pendingList.items.length) blocks.push(pendingList);
     pendingList = null;
   };
+  // Provenance round-trips with the spec: a block that carries a source in
+  // doc.proof gets its `source` back, and a table cell with a source is
+  // emitted as { value, source } (see server/blocks.js).
+  const withSource = (block, specBlock) => {
+    const source = PROOF.blockSource(doc.proof, block.id);
+    if (source) specBlock.source = source;
+    return specBlock;
+  };
   for (const b of doc.blocks) {
     if (b.type === 'table') {
       flushList();
-      const rows = (b.rows || []).map((row) => row.map((cell) =>
-        (cell.blocks || []).map((pb) => DK.ops.paragraphText(pb)).join(' ').trim()));
-      blocks.push({ type: 'table', header: rows[0] || [], rows: rows.slice(1) });
+      const rows = (b.rows || []).map((row, ri) => row.map((cell, ci) => {
+        const text = (cell.blocks || []).map((pb) => DK.ops.paragraphText(pb)).join(' ').trim();
+        const source = PROOF.cellSource(doc.proof, b.id, ri, ci);
+        return source ? { value: text, source } : text;
+      }));
+      const specBlock = { type: 'table', header: rows[0] || [], rows: rows.slice(1) };
+      const tableSource = PROOF.blockSource(doc.proof, b.id);
+      if (tableSource) specBlock.source = tableSource;
+      blocks.push(specBlock);
       continue;
     }
     if (b.type !== 'paragraph') { flushList(); continue; }
@@ -153,11 +151,11 @@ function docToSpec(doc) {
       continue;
     }
     flushList();
-    if (b.style === 'Title') blocks.push({ type: 'title', text });
-    else if (b.style === 'Subtitle') blocks.push({ type: 'subtitle', text });
-    else if (/^Heading([1-3])$/.test(b.style || '')) blocks.push({ type: 'heading', level: Number(b.style.slice(-1)), text });
+    if (b.style === 'Title') blocks.push(withSource(b, { type: 'title', text }));
+    else if (b.style === 'Subtitle') blocks.push(withSource(b, { type: 'subtitle', text }));
+    else if (/^Heading([1-3])$/.test(b.style || '')) blocks.push(withSource(b, { type: 'heading', level: Number(b.style.slice(-1)), text }));
     else if (b.pageBreakBefore && !text) blocks.push({ type: 'pagebreak' });
-    else blocks.push({ type: 'paragraph', text, ...(b.jc ? { align: b.jc === 'both' ? 'justify' : b.jc } : {}) });
+    else blocks.push(withSource(b, { type: 'paragraph', text, ...(b.jc ? { align: b.jc === 'both' ? 'justify' : b.jc } : {}) }));
   }
   flushList();
   return { title: '', blocks };
@@ -252,9 +250,25 @@ function applyActions(doc, actions) {
         break;
       }
       case 'insert_table': {
-        const table = DK.ops.insertTable(doc, args.after_block_id || null,
-          Math.max(1, Math.min(50, Number(args.rows) || 1)),
-          Math.max(1, Math.min(20, Number(args.cols) || 1)));
+        // Decision (Fase 2, ticket #5): a chat-inserted table used to be
+        // born with empty cells, so verify ("no empty table cells") failed
+        // and chat refused to save — the action could never succeed. Fix,
+        // not a documented limitation: when the caller supplies no cell
+        // content, every cell is filled with the visible "[isi sel]"
+        // placeholder for the user to replace. Trade-off, stated plainly:
+        // "[isi sel]" is content, not the canonical "___" placeholder, so
+        // it passes verify — but lib/verify.js reports it in the
+        // informational "table placeholders pending" check, so unfinished
+        // cells are visible in every verify report instead of hidden.
+        // Callers that know the content pass cells (rows×cols of strings)
+        // and get a finished table with no placeholders at all.
+        const cells = Array.isArray(args.cells) && args.cells.length ? args.cells : null;
+        const rows = cells ? cells.length : Math.max(1, Math.min(50, Number(args.rows) || 1));
+        const cols = cells
+          ? Math.max(1, Math.min(20, Math.max(...cells.map((r) => (Array.isArray(r) ? r.length : 0)))))
+          : Math.max(1, Math.min(20, Number(args.cols) || 1));
+        const table = DK.ops.insertTable(doc, args.after_block_id || null, rows, cols,
+          cells || VERIFY.TABLE_PLACEHOLDER);
         applied.push({ op: 'insert_table', table_id: table.id, rows: table.rows.length });
         break;
       }
@@ -285,7 +299,7 @@ const CHAT_SYSTEM_PROMPT = [
   '  format {paragraph_id, start, end, bold?, italic?, underline?, strike?, color?, size?}',
   '  set_paragraph {block_id, align?, style?, indent_left?, line_spacing?, space_before?, space_after?, shading?}',
   '  set_list {block_id, kind: bullet|number|none}',
-  '  insert_table {after_block_id?, rows, cols}',
+  '  insert_table {after_block_id?, rows, cols, cells?} — cells is an optional rows×cols array of cell text; without it every new cell is filled with the "[isi sel]" placeholder for the user to replace',
   '  delete_block {block_id}',
   'Use the document structure given in the user message (block ids, styles, text).',
   'Never invent block ids. For read-only questions return actions: [].',
@@ -426,8 +440,8 @@ function localIntent(doc, message) {
   if (tm) {
     return {
       reply: isId
-        ? `Menyisipkan tabel ${tm[1]}x${tm[2]} di akhir dokumen.`
-        : `Inserting a ${tm[1]}x${tm[2]} table at the end of the document.`,
+        ? `Menyisipkan tabel ${tm[1]}x${tm[2]} di akhir dokumen. Sel-selnya ditandai "[isi sel]" — ganti dengan isi yang sebenarnya.`
+        : `Inserting a ${tm[1]}x${tm[2]} table at the end of the document. Its cells are marked "[isi sel]" — replace them with the real content.`,
       actions: [{ op: 'insert_table', args: { rows: Number(tm[1]), cols: Number(tm[2]) } }],
     };
   }

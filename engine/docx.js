@@ -560,6 +560,20 @@
         catch (e) { doc.numbering = { abstract: [], nums: {} }; }
       }
 
+      // Proof chain (Fase 2): the provenance store rides in the package as
+      // its own part, `dock/proof.json` — data, not prose. A missing or
+      // malformed part means "no proof", never a parse failure. The shape
+      // itself is owned by lib/proof.js; the engine only guards the version.
+      var proofEntry = entries.get('dock/proof.json');
+      if (proofEntry) {
+        try {
+          var proof = JSON.parse(new TextDecoder().decode(proofEntry.data));
+          if (proof && proof.version === 1 && proof.refs && typeof proof.refs === 'object') {
+            doc.proof = proof;
+          }
+        } catch (e) { /* no proof — verify proceeds without provenance */ }
+      }
+
       doc.blocks = parseBlockChildren(body.children, null, function (c) {
         doc.sectPr = X.serializeXml(c);
         doc.page = parseSectPr(c);
@@ -828,6 +842,25 @@
       entries.set(k, k === 'word/document.xml' ? new TextEncoder().encode(xmlStr) : data);
     });
     if (!entries.has('word/document.xml')) entries.set('word/document.xml', new TextEncoder().encode(xmlStr));
+    // Proof chain (Fase 2): persist the provenance store as its own part,
+    // but only when the document actually carries proof — documents without
+    // it serialize byte-identically to before. The part needs a content
+    // type, so register the .json default when it is missing.
+    if (doc.proof && doc.proof.version === 1 && doc.proof.refs
+        && typeof doc.proof.refs === 'object' && Object.keys(doc.proof.refs).length) {
+      entries.set('dock/proof.json', new TextEncoder().encode(JSON.stringify(doc.proof)));
+      var ctEntry = entries.get('[Content_Types].xml');
+      if (ctEntry) {
+        try {
+          var ct = new TextDecoder().decode(ctEntry.data);
+          if (ct.indexOf('Extension="json"') === -1 && ct.indexOf('</Types>') !== -1) {
+            ct = ct.replace('</Types>',
+              '<Default Extension="json" ContentType="application/json"/></Types>');
+            entries.set('[Content_Types].xml', new TextEncoder().encode(ct));
+          }
+        } catch (e) { /* keep the part even if the content types cannot be updated */ }
+      }
+    }
     return ns.zip.writeZip(entries);
   }
 
