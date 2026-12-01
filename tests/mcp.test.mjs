@@ -104,8 +104,10 @@ try {
   const expected = ['dock_open', 'dock_read', 'dock_structure', 'dock_replace',
     'dock_insert_paragraph', 'dock_delete_block', 'dock_format', 'dock_review',
     'dock_save', 'dock_list', 'dock_set_paragraph', 'dock_set_list',
-    'dock_insert_table', 'dock_set_page', 'dock_image_insert'];
-  check('tools/list has all 17 tools',
+    'dock_insert_table', 'dock_set_page', 'dock_image_insert',
+    'dock_header_set', 'dock_footer_set', 'dock_footnote_add', 'dock_comment_add',
+    'dock_toc_update'];
+  check('tools/list has all 22 tools',
     expected.every((t) => toolNames.includes(t)), `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
   check('tool schemas present', openSchema && openSchema.required.includes('file'));

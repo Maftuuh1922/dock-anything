@@ -17,7 +17,15 @@
  *   Run       = { text, bold, italic, underline, strike, superscript, subscript,
  *                 color, size, font, highlight, link, linkAnchor, linkAttrs,
  *                 rAttrs, sdtStack, insAuthor, insDate, insId, insExtra,
- *                 delAuthor, delDate, delId, delExtra, image }
+ *                 delAuthor, delDate, delId, delExtra, image,
+ *                 footnoteId, commentId, fldChar, instrText }
+ *   footnoteId/commentId = the w:id of the footnote / comment the run
+ *     references (a marker run: text is '' and the reference is the content).
+ *     fldChar/instrText = a Word field run: fldChar is 'begin'|'separate'|'end'
+ *     (w:fldChar), instrText is the field instruction (w:instrText, e.g.
+ *     ' PAGE ' or ' TOC \o "1-3" \h \z \u '). Fields render through their
+ *     cached-result run (the text run between separate and end); Word
+ *     recomputes the value on open, so the cached text may be stale.
  *   image     = { relId, target, name, alt, width, height, contentType,
  *                 floating, linked, docPrId, drawingRaw, drawingEdited }
  *               width/height are EMU (914400 per inch); target is the media
@@ -25,7 +33,32 @@
  *               (linked). The image bytes live in doc.entries, never in the
  *               run — undo snapshots copy blocks only, so an undone insert
  *               leaves an orphaned (harmless, unreferenced) media part.
- *   page      = { w, h, orient, top, right, bottom, left, header, footer, cols }
+ *   header/footer = { type, relId, part, blocks, rootAttrs, decl }
+ *     type is 'default'|'first'|'even' (w:headerReference w:type), part is
+ *     the part name relative to word/ (e.g. 'header1.xml'), blocks are the
+ *     parsed paragraphs/tables of the w:hdr/w:ftr root. Header/footer parts
+ *     are model content: editing their blocks rewrites the part on
+ *     serialize; untouched parts keep their exact original bytes.
+ *   footnote  = { id, blocks, raw } — id 0/1 are Word's separator and
+ *     continuation separator: kept verbatim (raw), never modeled. Other
+ *     footnotes are modeled blocks; runs in the body carry footnoteId to
+ *     reference them.
+ *   comment   = { id, author, date, initials, blocks } — one w:comment in
+ *     word/comments.xml; runs in the body carry commentId, and the anchored
+ *     range is marked by w:commentRangeStart/End inlines (pass-through,
+ *     as before). doc.comments is [] when the document has no comments part.
+ *   toc       = null | { field, entryIds } — set when the body contains
+ *     table-of-contents paragraphs (style TOC1..TOC9, or a TOC field, or a
+ *     content control whose gallery is "Table of Contents"). entryIds are
+ *     the block ids of the TOC entry paragraphs, in order. The TOC is
+ *     derived content: ops.updateToc rebuilds the entries from the
+ *     document's headings; Word recomputes page numbers on open.
+ *   page      = { w, h, orient, top, right, bottom, left, header, footer, cols,
+ *                 headerRefs, footerRefs, sectPrExtra }
+ *     headerRefs/footerRefs = [{type, relId}] from the w:sectPr
+ *     headerReference/footerReference elements; sectPrExtra is the raw XML
+ *     of any other sectPr children (titlePg, pgNumType, ...) so a rebuilt
+ *     sectPr does not drop them.
  *
  * Fidelity rule (pass-through): parts and XML the user did not change are
  * reproduced verbatim — element attributes (w:rsid*, w14:paraId), row
@@ -155,11 +188,32 @@
     var text = '';
     var unknown = [];
     var image = null;
+    var footnoteId = null, commentId = null, fldChar = null, instrText = null;
     for (var i = 0; i < r.children.length; i++) {
       var c = r.children[i];
       if (c.type !== 'el') { if (c.type === 'text') text += c.value; continue; }
       if (c.name === W + 'rPr') continue;
       if (c.name === W + 't' || c.name === W + 'delText') { text += X.textOf(c); continue; }
+      // Footnote / comment markers and Word fields are model content, not
+      // raw XML: a marker run's whole meaning is its reference, and a field
+      // run's is its fldChar/instrText. (w:separator /
+      // w:continuationSeparator inside footnote separators stay raw.)
+      if (c.name === W + 'footnoteReference') {
+        var fid = parseInt(X.attr(c, W + 'id') || '', 10);
+        if (Number.isFinite(fid)) footnoteId = fid;
+        continue;
+      }
+      if (c.name === W + 'commentReference') {
+        var cid = parseInt(X.attr(c, W + 'id') || '', 10);
+        if (Number.isFinite(cid)) commentId = cid;
+        continue;
+      }
+      if (c.name === W + 'fldChar') {
+        var ft = X.attr(c, W + 'fldCharType');
+        if (ft === 'begin' || ft === 'separate' || ft === 'end') fldChar = ft;
+        continue;
+      }
+      if (c.name === W + 'instrText') { instrText = X.textOf(c); continue; }
       if (c.name === W + 'br') {
         // Keep the break kind in the model text: '\n\u000c' = page break,
         // '\n\u000b' = column break. Serializing a bare \u000c inside <w:t>
@@ -182,6 +236,10 @@
     }
     var run = { text: text };
     if (image) run.image = image;
+    if (footnoteId !== null) run.footnoteId = footnoteId;
+    if (commentId !== null) run.commentId = commentId;
+    if (fldChar) run.fldChar = fldChar;
+    if (instrText !== null) run.instrText = instrText;
     for (var k in fmt) if (k !== 'rPrRaw' && fmt[k]) run[k] = fmt[k];
     run.rPrRaw = fmt.rPrRaw || null;
     // Element attributes (w:rsidRPr, ...) — pass-through, else every run
@@ -510,8 +568,23 @@
       w: 12240, h: 15840, orient: 'portrait',
       top: 1440, right: 1440, bottom: 1440, left: 1440,
       header: 720, footer: 720, cols: 1,
+      headerRefs: [], footerRefs: [], sectPrExtra: [],
     };
     if (!sectPr) return page;
+    // Header/footer references are model data (they name the header/footer
+    // parts), and any other sectPr child (titlePg, pgNumType, ...) is kept
+    // verbatim so a rebuilt sectPr — after a page-setup edit or a header
+    // change — does not silently drop it.
+    sectPr.children.forEach(function (ch) {
+      if (ch.type !== 'el') return;
+      if (ch.name === W + 'headerReference') {
+        page.headerRefs.push({ type: X.attr(ch, W + 'type') || 'default', relId: X.attr(ch, 'r:id') || '' });
+      } else if (ch.name === W + 'footerReference') {
+        page.footerRefs.push({ type: X.attr(ch, W + 'type') || 'default', relId: X.attr(ch, 'r:id') || '' });
+      } else if (ch.name !== W + 'pgSz' && ch.name !== W + 'pgMar' && ch.name !== W + 'cols') {
+        page.sectPrExtra.push(X.serializeXml(ch));
+      }
+    });
     var pgSz = X.firstNamed(sectPr, W + 'pgSz');
     if (pgSz) {
       var w = twips(pgSz, 'w'), h = twips(pgSz, 'h');
@@ -539,6 +612,15 @@
   function serializeSectPr(page) {
     if (page.raw && !page.edited) return page.raw;
     var parts = [];
+    // Schema order: header/footer references come before pgSz.
+    (page.headerRefs || []).forEach(function (ref) {
+      if (ref.relId) parts.push('<w:headerReference w:type="' + X.escapeAttr(ref.type || 'default') +
+        '" r:id="' + X.escapeAttr(ref.relId) + '"/>');
+    });
+    (page.footerRefs || []).forEach(function (ref) {
+      if (ref.relId) parts.push('<w:footerReference w:type="' + X.escapeAttr(ref.type || 'default') +
+        '" r:id="' + X.escapeAttr(ref.relId) + '"/>');
+    });
     parts.push('<w:pgSz w:w="' + page.w + '" w:h="' + page.h + '"' +
       (page.orient === 'landscape' ? ' w:orient="landscape"' : '') + '/>');
     parts.push('<w:pgMar w:top="' + page.top + '" w:right="' + page.right +
@@ -547,6 +629,12 @@
       '" w:footer="' + (page.footer != null ? page.footer : 720) +
       '" w:gutter="0"/>');
     if (page.cols && page.cols > 1) parts.push('<w:cols w:num="' + page.cols + '"/>');
+    // Other sectPr children, kept verbatim. They land after cols, which is
+    // the schema position for most of them (titlePg, docGrid); a pgNumType
+    // or type element would ideally sit before pgSz — such a document keeps
+    // its raw sectPr until a page edit forces a rebuild, and the element
+    // itself is never dropped.
+    (page.sectPrExtra || []).forEach(function (x) { parts.push(x); });
     return '<w:sectPr>' + parts.join('') + '</w:sectPr>';
   }
 
@@ -786,6 +874,44 @@
     doc.entries.set('word/_rels/document.xml.rels', { data: new TextEncoder().encode(s) });
   }
 
+  /**
+   * Add a document relationship (header, footer, footnotes, comments, ...)
+   * and write the rels part back. Returns the new relId ('rIdN', next free).
+   * The same helper backs every part-creating op so they never overwrite
+   * each other's relationships (cf. the image/numbering rels guard).
+   */
+  function addRelationship(doc, type, target, targetMode) {
+    var rels = parseRels(doc);
+    var maxId = 0;
+    rels.forEach(function (rel, id) {
+      var m = /^rId(\d+)$/.exec(id);
+      if (m) maxId = Math.max(maxId, parseInt(m[1], 10));
+    });
+    var relId = 'rId' + (maxId + 1);
+    while (rels.has(relId)) { maxId++; relId = 'rId' + (maxId + 1); }
+    rels.set(relId, { type: type, target: target, targetMode: targetMode || null });
+    writeRels(doc);
+    return relId;
+  }
+
+  /** Ensure [Content_Types].xml declares an Override for a part. */
+  function ensurePartContentType(doc, part, contentType) {
+    var entry = doc.entries.get('[Content_Types].xml');
+    if (!entry) return;
+    var s = new TextDecoder().decode(entry.data);
+    if (s.indexOf('PartName="/word/' + part + '"') !== -1) return;
+    s = s.replace('</Types>',
+      '<Override PartName="/word/' + part + '" ContentType="' + contentType + '"/></Types>');
+    doc.entries.set('[Content_Types].xml', { data: new TextEncoder().encode(s) });
+  }
+
+  /** Next free part name word/<prefix><n>.xml (header1, header2, ...). */
+  function nextPartName(doc, prefix) {
+    var n = 1;
+    while (doc.entries.has('word/' + prefix + n + '.xml')) n++;
+    return prefix + n + '.xml';
+  }
+
   /** Ensure [Content_Types].xml declares a Default for an image extension. */
   function ensureImageContentType(doc, ext, contentType) {
     var entry = doc.entries.get('[Content_Types].xml');
@@ -922,6 +1048,247 @@
     return 'data:' + (img.contentType || 'image/png') + ';base64,' + base64Encode(bytes);
   }
 
+  // --- headers, footers, footnotes, comments, TOC ---------------------------
+
+  /**
+   * Relationships of an arbitrary part (word/_rels/<part>.rels) as a Map.
+   * parseRels(doc) is the document.xml specialisation of this.
+   */
+  function parseRelsPart(doc, partName) {
+    var map = new Map();
+    var entry = doc.entries && doc.entries.get(partName);
+    if (!entry) return map;
+    try {
+      var root = X.parseXml(new TextDecoder().decode(entry.data));
+      root.children.forEach(function (el) {
+        if (el.type !== 'el' || el.name !== 'Relationship') return;
+        var id = X.attr(el, 'Id');
+        if (!id) return;
+        map.set(id, {
+          type: X.attr(el, 'Type') || '',
+          target: X.attr(el, 'Target') || '',
+          targetMode: X.attr(el, 'TargetMode') || null,
+        });
+      });
+    } catch (e) { /* malformed rels: pictures in this part stay raw XML */ }
+    return map;
+  }
+
+  /** A doc-like object for parsing one part's blocks: shared package entries,
+   *  but that part's own relationships (a picture in a header resolves
+   *  against the header's rels, not the document's). */
+  function subDocForPart(doc, part) {
+    return { entries: doc.entries, rels: parseRelsPart(doc, 'word/_rels/' + part + '.rels') };
+  }
+
+  var XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+
+  /** The exact XML declaration prefix of a part (declaration + the newline
+   *  after it, when the original has one) — '' when the part has none.
+   *  Preserving it keeps untouched parts byte-identical. */
+  function xmlDeclPrefix(xmlStr) {
+    var m = /^(<\?xml[^?]*\?>\r?\n?)/.exec(String(xmlStr || ''));
+    return m ? m[1] : '';
+  }
+
+  /** One header/footer part, resolved through a sectPr reference. */
+  function parseHeaderFooterPart(doc, ref, kind) {
+    var rel = doc ? parseRels(doc).get(ref.relId) : null;
+    if (!rel) return null;
+    var part = relTargetPath(rel.target);
+    var entry = doc.entries && doc.entries.get('word/' + part);
+    if (!entry) return null;
+    try {
+      var xmlStr = new TextDecoder().decode(entry.data);
+      var root = X.parseXml(xmlStr);
+      if (root.name !== W + 'hdr' && root.name !== W + 'ftr') return null;
+      return {
+        type: ref.type || 'default',
+        relId: ref.relId,
+        part: part,
+        blocks: parseBlockChildren(root.children, null, null, subDocForPart(doc, part)),
+        rootAttrs: root.attrs.slice(),
+        decl: xmlDeclPrefix(xmlStr),
+      };
+    } catch (e) { return null; }
+  }
+
+  /**
+   * Root attributes for a part, with xmlns:r added when the serialized body
+   * uses the r: prefix (sectPr header/footer refs, hyperlink r:id). Real
+   * Word documents already declare it; a minimal template (newDoc) does
+   * not — and without the declaration the part is not well-formed XML, so
+   * Word/LibreOffice reject it. Only adds the declaration when needed, so
+   * untouched parts keep their exact original root.
+   */
+  function withRns(rootAttrs, inner) {
+    var attrs = (rootAttrs && rootAttrs.length ? rootAttrs.slice() :
+      [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']]);
+    if (inner.indexOf(' r:') !== -1 &&
+      !attrs.some(function (a) { return a[0] === 'xmlns:r'; })) {
+      attrs.push(['xmlns:r', RELS_NS]);
+    }
+    return attrs;
+  }
+
+  function serializeHeaderFooterPart(hf, kind) {
+    var inner = serializeBlockList(hf.blocks || []);
+    var rootAttrs = withRns(hf.rootAttrs, inner);
+    var openTag = '<w:' + kind;
+    rootAttrs.forEach(function (a) { openTag += ' ' + a[0] + '="' + X.escapeAttr(a[1]) + '"'; });
+    openTag += '>';
+    var xml = openTag + inner + '</w:' + kind + '>';
+    return (hf.decl !== undefined ? hf.decl : XML_DECL) + xml;
+  }
+
+  /** word/footnotes.xml: ids 0/1 are Word's separator / continuation
+   *  separator — kept verbatim, never modeled. */
+  function parseFootnotesPart(doc) {
+    var entry = doc.entries && doc.entries.get('word/footnotes.xml');
+    if (!entry) return [];
+    try {
+      var xmlStr = new TextDecoder().decode(entry.data);
+      var root = X.parseXml(xmlStr);
+      if (root.name !== W + 'footnotes') return [];
+      doc.footnotesMeta = { rootAttrs: root.attrs.slice(), decl: xmlDeclPrefix(xmlStr) };
+      var out = [];
+      root.children.forEach(function (el) {
+        if (el.type !== 'el' || el.name !== W + 'footnote') return;
+        var id = parseInt(X.attr(el, W + 'id') || '', 10);
+        if (!Number.isFinite(id)) return;
+        if (id === 0 || id === 1) { out.push({ id: id, special: true, raw: X.serializeXml(el) }); return; }
+        out.push({
+          id: id,
+          blocks: parseBlockChildren(el.children, null, null, subDocForPart(doc, 'footnotes.xml')),
+          attrs: el.attrs.slice(),
+        });
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+
+  function serializeFootnotesPart(doc) {
+    var meta = doc.footnotesMeta || {};
+    var inner = (doc.footnotes || []).map(function (fn) {
+      if (fn.special) return fn.raw || '';
+      return '<w:footnote' + attrsStr(fn.attrs) + '>' +
+        serializeBlockList(fn.blocks || []) + '</w:footnote>';
+    }).join('');
+    var rootAttrs = withRns(meta.rootAttrs, inner);
+    var openTag = '<w:footnotes';
+    rootAttrs.forEach(function (a) { openTag += ' ' + a[0] + '="' + X.escapeAttr(a[1]) + '"'; });
+    openTag += '>';
+    return (meta.decl !== undefined ? meta.decl : XML_DECL) +
+      openTag + inner + '</w:footnotes>';
+  }
+
+  /** word/comments.xml: one entry per w:comment. */
+  function parseCommentsPart(doc) {
+    var entry = doc.entries && doc.entries.get('word/comments.xml');
+    if (!entry) return [];
+    try {
+      var xmlStr = new TextDecoder().decode(entry.data);
+      var root = X.parseXml(xmlStr);
+      if (root.name !== W + 'comments') return [];
+      doc.commentsMeta = { rootAttrs: root.attrs.slice(), decl: xmlDeclPrefix(xmlStr) };
+      var out = [];
+      root.children.forEach(function (el) {
+        if (el.type !== 'el' || el.name !== W + 'comment') return;
+        var id = parseInt(X.attr(el, W + 'id') || '', 10);
+        if (!Number.isFinite(id)) return;
+        out.push({
+          id: id,
+          author: X.attr(el, W + 'author') || '',
+          date: X.attr(el, W + 'date') || '',
+          initials: X.attr(el, W + 'initials') || '',
+          blocks: parseBlockChildren(el.children, null, null, subDocForPart(doc, 'comments.xml')),
+          attrs: el.attrs.slice(),
+        });
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+
+  function serializeCommentsPart(doc) {
+    var meta = doc.commentsMeta || {};
+    var inner = (doc.comments || []).map(function (c) {
+      // Keep the original attribute list verbatim when the model fields
+      // still match it (untouched comments keep byte-identical XML);
+      // rebuild only when author/date/initials were edited in the model.
+      var orig = c.attrs || [];
+      function origVal(name) {
+        for (var i = 0; i < orig.length; i++) if (orig[i][0] === name) return orig[i][1];
+        return null;
+      }
+      var attrs;
+      if (orig.length && String(origVal(W + 'id')) === String(c.id) &&
+        (origVal(W + 'author') || '') === (c.author || '') &&
+        (origVal(W + 'date') || '') === (c.date || '') &&
+        (origVal(W + 'initials') || '') === (c.initials || '')) {
+        attrs = orig;
+      } else {
+        var extra = orig.filter(function (a) {
+          return a[0] !== W + 'id' && a[0] !== W + 'author' &&
+            a[0] !== W + 'date' && a[0] !== W + 'initials';
+        });
+        attrs = [[W + 'id', String(c.id)]];
+        if (c.author) attrs.push([W + 'author', c.author]);
+        if (c.date) attrs.push([W + 'date', c.date]);
+        if (c.initials) attrs.push([W + 'initials', c.initials]);
+        attrs = attrs.concat(extra);
+      }
+      return '<w:comment' + attrsStr(attrs) + '>' +
+        serializeBlockList(c.blocks || []) + '</w:comment>';
+    }).join('');
+    var rootAttrs = withRns(meta.rootAttrs, inner);
+    var openTag = '<w:comments';
+    rootAttrs.forEach(function (a) { openTag += ' ' + a[0] + '="' + X.escapeAttr(a[1]) + '"'; });
+    openTag += '>';
+    return (meta.decl !== undefined ? meta.decl : XML_DECL) +
+      openTag + inner + '</w:comments>';
+  }
+
+  /**
+   * Detect a table of contents in the body: entry paragraphs carry style
+   * TOC1..TOC9; a Word field TOC also has a run whose instrText starts
+   * with TOC, inside a content control whose gallery is "Table of Contents".
+   */
+  function detectToc(doc) {
+    var entryIds = [];
+    var field = false;
+    (doc.blocks || []).forEach(function (b) {
+      if (b.type !== 'paragraph') return;
+      if (/^TOC[1-9]$/.test(b.style || '')) entryIds.push(b.id);
+      (b.runs || []).forEach(function (r) {
+        if (r.instrText && /^\s*TOC[\s\\]/.test(r.instrText)) field = true;
+      });
+      (b.sdtStack || []).forEach(function (info) {
+        if ((info.pr || '').indexOf('Table of Contents') !== -1) field = true;
+      });
+    });
+    if (!entryIds.length && !field) return null;
+    return { field: field, entryIds: entryIds };
+  }
+
+  /**
+   * Write a part back only when the model disagrees with the stored bytes:
+   * untouched parts keep their exact original bytes (the fidelity rule),
+   * edited or new parts are rewritten from the model.
+   */
+  function syncPart(doc, partPath, xmlStr) {
+    var entry = doc.entries.get(partPath);
+    var data = entry ? (entry.data ? entry.data : entry) : null;
+    var next = new TextEncoder().encode(xmlStr);
+    if (data && data.length === next.length) {
+      var same = true;
+      for (var i = 0; i < data.length; i++) {
+        if (data[i] !== next[i]) { same = false; break; }
+      }
+      if (same) return;
+    }
+    doc.entries.set(partPath, { data: next });
+  }
+
   // --- document parse/serialize ---------------------------------------------
 
   function parseDocx(bytes) {
@@ -943,6 +1310,11 @@
         rootAttrs: root.attrs.slice(),
         entries: entries,
         rels: null, // parsed lazily by parseRels (image relationships)
+        headers: [],
+        footers: [],
+        footnotes: [],
+        comments: [],
+        toc: null,
       };
 
       var numEntry = entries.get('word/numbering.xml');
@@ -970,6 +1342,21 @@
         doc.page = parseSectPr(c);
       }, doc);
       if (!doc.page) doc.page = parseSectPr(null);
+      // Headers/footers, footnotes, comments and the table of contents are
+      // model content (Fase 6, ticket #14): their parts are parsed into
+      // blocks here and written back by serializeDocx only when the model
+      // changed — otherwise the stored bytes survive untouched.
+      (doc.page.headerRefs || []).forEach(function (ref) {
+        var hf = parseHeaderFooterPart(doc, ref, 'header');
+        if (hf) doc.headers.push(hf);
+      });
+      (doc.page.footerRefs || []).forEach(function (ref) {
+        var hf = parseHeaderFooterPart(doc, ref, 'footer');
+        if (hf) doc.footers.push(hf);
+      });
+      doc.footnotes = parseFootnotesPart(doc);
+      doc.comments = parseCommentsPart(doc);
+      doc.toc = detectToc(doc);
       return doc;
     });
   }
@@ -1131,13 +1518,32 @@
       }
     }
     flushSeg();
+    // Modeled markers / field scaffolding (see parseRun). A marker run has
+    // no text, so these must be emitted before the empty-run <w:t/> fallback.
+    if (run.fldChar) {
+      parts.push('<w:fldChar w:fldCharType="' + run.fldChar + '"/>');
+    }
+    if (run.instrText !== null && run.instrText !== undefined) {
+      parts.push('<w:instrText xml:space="preserve">' + X.escapeText(run.instrText) + '</w:instrText>');
+    }
+    if (run.footnoteId !== null && run.footnoteId !== undefined) {
+      parts.push('<w:footnoteReference w:id="' + run.footnoteId + '"/>');
+    }
+    if (run.commentId !== null && run.commentId !== undefined) {
+      parts.push('<w:commentReference w:id="' + run.commentId + '"/>');
+    }
     if (run.image) {
       // Text (if any) comes first, then the drawing — image-only runs are
       // the common case and serialize exactly.
       var drawing = serializeDrawing(run.image);
       if (drawing) parts.push(drawing);
     }
-    if (!parts.length) parts.push(isDel ? '<w:delText/>' : '<w:t/>');
+    // An empty run with only unmodeled children (e.g. <w:annotationRef/> in
+    // a comment) needs no <w:t/>: emitting one invents text the original
+    // never had. The fallback fires only for a genuinely empty run.
+    if (!parts.length && !(run.unknownRaw || []).length) {
+      parts.push(isDel ? '<w:delText/>' : '<w:t/>');
+    }
     (run.unknownRaw || []).forEach(function (u) { parts.push(u); });
     return '<w:r' + attrsStr(run.rAttrs) + '>' + rPr + parts.join('') + '</w:r>';
   }
@@ -1221,9 +1627,18 @@
     if (doc.sectPr || doc.page) {
       bodyInner += serializeSectPr(doc.page || parseSectPr(null));
     }
-    var rootAttrs = doc.rootAttrs && doc.rootAttrs.length
-      ? doc.rootAttrs
-      : [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']];
+    // Header/footer, footnote and comment parts: rewritten from the model
+    // only when the model disagrees with the stored bytes (syncPart), so
+    // untouched parts stay byte-identical and edited ones round-trip.
+    (doc.headers || []).forEach(function (hf) {
+      syncPart(doc, 'word/' + hf.part, serializeHeaderFooterPart(hf, 'hdr'));
+    });
+    (doc.footers || []).forEach(function (hf) {
+      syncPart(doc, 'word/' + hf.part, serializeHeaderFooterPart(hf, 'ftr'));
+    });
+    if ((doc.footnotes || []).length) syncPart(doc, 'word/footnotes.xml', serializeFootnotesPart(doc));
+    if ((doc.comments || []).length) syncPart(doc, 'word/comments.xml', serializeCommentsPart(doc));
+    var rootAttrs = withRns(doc.rootAttrs, bodyInner);
     var openTag = '<w:document';
     rootAttrs.forEach(function (a) { openTag += ' ' + a[0] + '="' + X.escapeAttr(a[1]) + '"'; });
     openTag += '>';
@@ -1401,6 +1816,11 @@
     parseDrawing: parseDrawing,
     serializeDrawing: serializeDrawing,
     parseRels: parseRels,
+    parseRelsPart: parseRelsPart,
+    addRelationship: addRelationship,
+    ensurePartContentType: ensurePartContentType,
+    nextPartName: nextPartName,
+    detectToc: detectToc,
     sniffImage: sniffImage,
     addImageMedia: addImageMedia,
     imageDataUrl: imageDataUrl,
