@@ -10,6 +10,11 @@
  *   dock structure <file.docx>     list blocks (ids, styles, text) as a table
  *   dock preview <file.docx>       render a standalone HTML preview
  *   dock verify <file.docx>        check package, empty cells, placeholders
+ *   dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path p]
+ *                                  bind a paragraph/table cell to a data
+ *                                  source (JSON/CSV file, URL, command output)
+ *   dock refresh <file.docx>       re-resolve bindings, rewrite the document,
+ *                                  re-run verification (never writes on FAIL)
  *   dock kit [dir]                 write AGENTS.md + SKILL.md + .mcp.json
  *   dock text <file.docx>          print plain text
  *   dock check <file.docx>         validate package + report structure
@@ -55,6 +60,15 @@
  *   dock document new|open|save|info|json <file.docx>
  *   dock review accept|reject <file.docx>
  *                                  accept/reject all tracked changes
+ *   dock negotiate <a.docx> <b.docx> --bounds <bounds.json> [--out f] [--max-rounds N] [--json]
+ *                                  two agents redline the drafts toward the
+ *                                  middle inside human-set bounds; the final
+ *                                  diff is tracked changes for `dock review`
+ *   dock index [dir] [--out file] [--json] [--force]
+ *                                  build the organisational memory index
+ *                                  (.dock-index.json) from every .docx in
+ *                                  the workspace: content, parties, dates,
+ *                                  clauses, verify results, past problems
  *   dock chat <file.docx> [-m "..."] [--json]
  *                                  AI chat saat pengeditan (mode lokal bila
  *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
@@ -79,6 +93,7 @@ const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
 const VERIFY = require(path.join(ROOT, 'lib', 'verify.js'));
 const REPORT = require(path.join(ROOT, 'lib', 'verify-report.js'));
+const BINDINGS = require(path.join(ROOT, 'lib', 'bindings.js'));
 const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
 const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
 
@@ -226,6 +241,15 @@ function flag(name) {
   return process.argv.includes(name);
 }
 
+/** Human source reference for `dock bind` output: `data.json:harga`. */
+function sourceDesc(source) {
+  if (source.kind === 'json' || source.kind === 'url') {
+    return source.ref + (source.path ? ':' + source.path : '');
+  }
+  if (source.kind === 'csv') return `${source.ref}:row ${source.row + 1}, kolom ${source.column}`;
+  return source.ref + (source.path ? ' #' + source.path : '');
+}
+
 async function readDoc(file) {
   const bytes = new Uint8Array(fs.readFileSync(file));
   return { doc: await DK.docx.parseDocx(bytes), bytes };
@@ -337,6 +361,91 @@ async function main() {
     if (flag('--json')) console.log(JSON.stringify({ file: f, ok, checks }, null, 2));
     else console.log(REPORT.formatReport({ file: f, ok, checks }));
     if (!ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'bind') {
+    const fileArg = process.argv[3];
+    const targetArg = process.argv[4];
+    if (!fileArg || !targetArg) {
+      throw new Error('usage: dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path <p>] | --csv-file <file> --row <n> --column <c> | --url <url> [--path <p>] | --command "<cmd>" [--path <p>] [--out f] [--project P] [--json]');
+    }
+    const target = resolveTarget(fileArg);
+    const source = BINDINGS.normalizeSource({
+      json: arg('--json-file'), csv: arg('--csv-file'), url: arg('--url'), command: arg('--command'),
+      path: arg('--path'), row: arg('--row'), column: arg('--column'),
+    });
+    const parsed = BINDINGS.parseTarget(targetArg);
+    const out = path.resolve(arg('--out', target.file));
+    const asJson = flag('--json');
+    if (dryRun(`bind ${targetArg} in ${path.relative(process.cwd(), target.file)} to ${source.kind}:${source.ref}`)) return;
+    const { doc } = await readDoc(target.file);
+    const cwd = path.dirname(path.resolve(target.file));
+    // Resolve before snapshotting, so a bad source never costs a snapshot.
+    const value = await BINDINGS.resolveSource(source, { cwd });
+    maybeSnapshot(target);
+    const { binding } = BINDINGS.bindTarget(doc, parsed, source, value);
+    const bytes = await writeDoc(doc, out);
+    if (asJson) {
+      console.log(JSON.stringify({ file: out, bytes: bytes.length, binding, value }, null, 2));
+    } else {
+      console.log(`bind ${targetArg} → ${value} (sumber: ${sourceDesc(source)})`);
+    }
+    return;
+  }
+
+  if (cmd === 'refresh') {
+    const fileArg = process.argv[3];
+    if (!fileArg) throw new Error('usage: dock refresh <file.docx> [--out f] [--project P] [--json]');
+    const target = resolveTarget(fileArg);
+    const out = path.resolve(arg('--out', target.file));
+    const asJson = flag('--json');
+    const { doc } = await readDoc(target.file);
+    const cwd = path.dirname(path.resolve(target.file));
+    const { store, updated, errors } = await BINDINGS.refreshDoc(doc, { cwd });
+    const rel = path.relative(process.cwd(), target.file);
+    if (!store.bindings.length) {
+      if (asJson) console.log(JSON.stringify({ file: target.file, ok: true, bindings: 0, updated: [] }, null, 2));
+      else console.log(`tidak ada binding di ${rel} — tidak ada yang di-refresh`);
+      return;
+    }
+    if (errors.length) {
+      // A binding that cannot resolve or cannot be placed: report loudly,
+      // write nothing — a stale document is better than a wrong one.
+      if (asJson) console.log(JSON.stringify({ file: target.file, ok: false, errors, updated }, null, 2));
+      else {
+        console.log(`refresh gagal: ${errors.length} binding bermasalah di ${rel}`);
+        for (const e of errors) console.log(`  • ${e.binding}: ${e.error}`);
+        console.log('dokumen TIDAK ditulis');
+      }
+      process.exitCode = 1;
+      return;
+    }
+    const verify = VERIFY.verifyDoc(doc, target.file);
+    if (!verify.ok) {
+      // Re-verification failed: report the failing checks with their
+      // evidence and do NOT write the refreshed document.
+      if (asJson) console.log(JSON.stringify({ file: target.file, ok: false, updated, verify }, null, 2));
+      else {
+        console.log(`refresh ${rel}: nilai diperbarui, tetapi ${REPORT.verifySummary(verify)}`);
+        console.log(REPORT.formatReport(verify));
+        console.log('dokumen TIDAK ditulis — perbaiki sumber/binding lalu refresh ulang');
+      }
+      process.exitCode = 1;
+      return;
+    }
+    const changed = updated.filter((u) => u.changed);
+    if (dryRun(`refresh ${updated.length} binding(s) (${changed.length} berubah) in ${rel} → ${path.relative(process.cwd(), out)}`)) return;
+    maybeSnapshot(target);
+    BINDINGS.saveToDoc(doc, store);
+    const bytes = await writeDoc(doc, out);
+    if (asJson) {
+      console.log(JSON.stringify({ file: out, bytes: bytes.length, ok: true, updated, verify }, null, 2));
+    } else {
+      console.log(`refresh ${path.relative(process.cwd(), out)}: ${updated.length} binding(s)${changed.length ? '' : ', tidak ada perubahan'} (${bytes.length} bytes)`);
+      for (const u of changed) console.log(`  • ${u.binding}: ${u.oldValue} → ${u.newValue}`);
+      console.log('verify: PASS');
+    }
     return;
   }
 
@@ -968,6 +1077,93 @@ async function main() {
     if (asJson) console.log(JSON.stringify(result, null, 2));
     else printGoalReport(result);
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'negotiate') {
+    const NEGOTIATE = require(path.join(ROOT, 'lib', 'negotiate.js'));
+    const fileA = process.argv[3];
+    const fileB = process.argv[4];
+    if (!fileA || !fileB || fileA.startsWith('--') || fileB.startsWith('--')) {
+      throw new Error('usage: dock negotiate <draf-a.docx> <draf-b.docx> --bounds <bounds.json> [--out f] [--max-rounds N] [--json]');
+    }
+    const boundsArg = arg('--bounds');
+    let bounds;
+    if (boundsArg) {
+      try {
+        bounds = JSON.parse(fs.readFileSync(path.resolve(boundsArg), 'utf8'));
+      } catch (e) {
+        if (e.code === 'ENOENT') throw new Error(`bounds file not found: ${boundsArg}`);
+        throw new Error(`bounds file tidak bisa dibaca sebagai JSON: ${e.message}`);
+      }
+    }
+    // No --bounds: runNegotiation refuses (parseBounds) — the refusal is
+    // the behaviour, not a usage hint. The catch below renders it.
+    const outArg = arg('--out') || null;
+    const maxRounds = arg('--max-rounds') !== undefined ? intArg('--max-rounds') : undefined;
+    const asJson = flag('--json');
+    const outDefault = path.resolve(fileA.replace(/\.docx$/i, '') + '.negotiated.docx');
+    if (dryRun(`negotiate ${path.relative(process.cwd(), path.resolve(fileA))} ↔ ${path.relative(process.cwd(), path.resolve(fileB))} within bounds ${boundsArg || '(none)'} → ${path.relative(process.cwd(), outArg ? path.resolve(outArg) : outDefault)}`)) return;
+    let result;
+    try {
+      result = await NEGOTIATE.runNegotiation({
+        draftA: path.resolve(fileA),
+        draftB: path.resolve(fileB),
+        bounds,
+        out: outArg ? path.resolve(outArg) : undefined,
+        maxRounds,
+        onLog: asJson ? () => {} : console.log,
+      });
+    } catch (e) {
+      if (e && e.code === 'NEGOTIATION_REFUSED') {
+        if (asJson) {
+          console.log(JSON.stringify({ ok: false, status: 'refused', error: e.message }, null, 2));
+          process.exitCode = 1;
+          return;
+        }
+        throw e;
+      }
+      throw e;
+    }
+    if (asJson) console.log(JSON.stringify(result, null, 2));
+    else console.log(NEGOTIATE.formatReport(result));
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'index') {
+    const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+    const dirArg = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null;
+    const dir = path.resolve(dirArg || process.env.DOCK_WORKSPACE || process.cwd());
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      throw new Error(`usage: dock index [dir] [--out file] [--json] [--force] — ${dirArg || dir} is not a directory`);
+    }
+    const out = path.resolve(arg('--out', path.join(dir, INDEX.DEFAULT_FILENAME)));
+    if (dryRun(`index ${INDEX.listDocxFiles(dir).length} document(s) in ${path.relative(process.cwd(), dir)} → ${path.relative(process.cwd(), out)}`)) return;
+    const { store, summary } = await INDEX.buildIndex(dir, { out, force: flag('--force') });
+    const relOut = path.relative(process.cwd(), out) || out;
+    if (flag('--json')) {
+      console.log(JSON.stringify({
+        summary,
+        documents: store.documents.map((d) => ({
+          path: d.path,
+          title: d.title,
+          sha256: d.sha256,
+          verifyOk: d.verify ? d.verify.ok : null,
+          problems: d.problems.length,
+          parseError: d.parseError || null,
+        })),
+      }, null, 2));
+      return;
+    }
+    console.log(`index: ${summary.total} document(s) → ${relOut} ` +
+      `(${summary.indexed} indexed, ${summary.unchanged} unchanged, ` +
+      `${summary.removed} removed, ${summary.errors} errors)`);
+    for (const d of store.documents) {
+      if (d.parseError) console.log(`  ${d.path} — parse gagal: ${d.parseError}`);
+      else console.log(`  ${d.path} — verify ${d.verify.ok ? 'PASS' : 'FAIL'}` +
+        (d.problems.length ? ` (${d.problems.length} masalah)` : ''));
+    }
     return;
   }
 

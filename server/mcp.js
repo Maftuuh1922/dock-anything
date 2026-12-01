@@ -24,6 +24,7 @@ const DK = globalThis.DockAnything;
 const BLOCKS = require('./blocks');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
+const NEGOTIATE = require('../lib/negotiate');
 
 const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
 const PROTOCOL_VERSION = '2025-06-18';
@@ -385,6 +386,24 @@ const TOOLS = [
     },
   },
   {
+    name: 'dock_negotiate',
+    description: 'Negotiate two conflicting contract drafts toward the middle inside explicit human-set bounds (Fase 4). Two agents (one per party) exchange redline proposals turn by turn; every proposal is validated against the bounds before it is applied, and a proposal outside the bounds is rejected and logged. Refuses to start without bounds. The output .docx carries the final diff as tracked changes (author dock-negotiate) — nothing is agreed until a human runs dock_review accept|reject. Returns the full report: status, agreed values, turn log, verify verdict.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        draft_a: { type: 'string', description: 'Path to party A\'s draft .docx, relative to the workspace' },
+        draft_b: { type: 'string', description: 'Path to party B\'s draft .docx, relative to the workspace' },
+        bounds: {
+          type: 'object',
+          description: 'Human-set bounds: {ranges: {price: {min, max}, deadlineDays: {min, max}, durationMonths: {min, max}, penaltyPercent: {min, max}}, immutable?: ["clause text that must survive verbatim"], maxRounds?: 1-20}. Every term both drafts share needs a range.',
+        },
+        out: { type: 'string', description: 'Output .docx path relative to the workspace (default: <draft_a>.negotiated.docx)' },
+        max_rounds: { type: 'number', description: 'Round limit override (default 6, max 20)' },
+      },
+      required: ['draft_a', 'draft_b', 'bounds'],
+    },
+  },
+  {
     name: 'dock_chat',
     description: 'Chat with a DOCX file while editing it. Local offline intents (summary, word count, structure, find, tracked replace, add paragraph) work without any key; with DOCK_AI_API_KEY set it uses an OpenAI-compatible provider. Edits are applied as tracked changes (author dock-chat) and saved only after verify PASS — on FAIL nothing is written.',
     inputSchema: {
@@ -651,6 +670,27 @@ async function callTool(name, args) {
       const page = DK.ops.setPage(entry.doc, patch);
       entry.dirty = true;
       return { page: { w: page.w, h: page.h, orient: page.orient, top: page.top, left: page.left }, dirty: true };
+    }
+    case 'dock_negotiate': {
+      if (!args.draft_a || !args.draft_b || !args.bounds) {
+        throw new Error('dock_negotiate needs {draft_a, draft_b, bounds} — bounds is required, negotiation never runs unbounded');
+      }
+      const draftA = workspacePath(args.draft_a);
+      const draftB = workspacePath(args.draft_b);
+      const out = args.out ? workspacePath(args.out)
+        : draftA.replace(/\.docx$/i, '') + '.negotiated.docx';
+      const result = await NEGOTIATE.runNegotiation({
+        draftA, draftB,
+        bounds: args.bounds,
+        out,
+        maxRounds: args.max_rounds,
+      });
+      return {
+        ...result,
+        file: path.relative(WORKSPACE, result.file),
+        logFile: path.relative(WORKSPACE, result.logFile),
+        tool: 'dock_negotiate',
+      };
     }
     case 'dock_chat': {
       if (!args.file || typeof args.message !== 'string' || !args.message.trim()) {

@@ -315,15 +315,40 @@ it is a pointer to who defines it.
   in `lib/goal.js`). Renders ignore it: a goal is metadata about
   intent, not content (ADR 0001).
 - The wire shape of a **Binding** (which fields, how a **Source** is
-  addressed) — Fase 3.
+  addressed) — Fase 3. **Settled in Fase 3 (ticket #7):** a binding is
+  `{ blockId, target, source, boundAt, lastValue }` stored as
+  `dock/bindings.json` inside the `.docx` (see `lib/bindings.js` and
+  `docs/adr/0006-bindings-ride-with-the-document.md`); a source is
+  `{ kind: "json"|"csv"|"url"|"command", ref, path? | row?, column? }`
+  — a JSON dot path, a CSV data row + header name (or column index), a
+  URL, or a command whose stdout is read raw (or as JSON when `path` is
+  given). The target is a locator (index + style/header + text
+  fingerprint), not just the block id, because ids are not persisted in
+  the `.docx`.
 - The **Evidence** citation format in verify output — Fase 2, settled by
   ticket #5: every check carries
   `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
   and a check that cannot run reports `applicable: false` with the reason
   in its detail (see `lib/verify.js`).
-- The **Index** store schema and query language — Fase 5.
+- The **Index** store schema and query language — Fase 5. **Settled in
+  Fase 5 (ticket #11) for the schema:** one JSON file
+  (`.dock-index.json`, `lib/index.js`, ADR 0005) — one entry per `.docx`
+  with content, parties, dates, clauses, references, the full verify
+  result, and past problems; re-indexing is incremental by SHA-256.
+  The query language is **deferred to ticket #12** (precedent warnings
+  and cross-document audit read this store).
 - The negotiation policy language (how bounds are expressed beyond the
-  two examples in this glossary) — Fase 4.
+  two examples in this glossary) — Fase 4. **Settled in Fase 4 (ticket
+  #9):** bounds are a JSON object `{ranges, immutable?, maxRounds?}`.
+  `ranges` maps each negotiable term (`price` in Rp, `deadlineDays`,
+  `durationMonths`, `penaltyPercent`) to `{min, max}` hard limits — a
+  term the two drafts share but bounds do not cover refuses the run,
+  so no negotiation ever runs unbounded. `immutable` lists clause text
+  that must survive verbatim in both drafts. `maxRounds` caps the
+  exchange (default 6, max 20). Agents exchange term-value proposals
+  turn by turn; every proposal is validated against the bounds before
+  it is applied, and the final diff is tracked changes the human
+  approves through `dock review` (see `lib/negotiate.js`).
 - **Tenant Key** format, issuance, and rotation — Fase 7.
 - **Header**, **Footer**, **Footnote**, **Table of Contents**, **Comment**
   — settled in Fase 6 (ticket #14): all five are model content (see the
