@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="red">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,7 +10,7 @@
 <meta property="og:title" content="DockAnything — DOCX editor + MCP server" />
 <meta property="og:description" content="Edit DOCX di web tanpa Office. Engine OOXML sendiri, ribbon ala Word, 14 tool MCP untuk AI agent." />
 <meta property="og:image" content="screenshot.png" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23185abd'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23E00000'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='19' font-weight='700' fill='%23F2F2F2' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -24,183 +24,332 @@
 }
 </script>
 <style>
+  @font-face {
+    font-family: 'Oswald';
+    font-style: normal;
+    font-weight: 200 700;
+    font-display: swap;
+    src: url('fonts/oswald-latin.woff2') format('woff2');
+  }
+
   :root {
-    --bg: #0c1220; --bg2: #111a2c; --card: #151f33; --line: #23304a;
-    --ink: #eef3fb; --muted: #9fb0c9; --blue: #2f7cf6; --blue2: #185abd;
-    --green: #2ea36b; --amber: #f0b429;
+    --red: #e00000;
+    --red-body: #c40000;
+    --red-deep: #8f0000;
+    --red-ink: #8a0000;
+    --red-night: #1b0303;
+    --paper: #f2f2f2;
+    --ink: #f2f2f2;
+    --rule: rgba(242, 242, 242, .26);
+    --rule-ink: rgba(138, 0, 0, .22);
+    --display: 'Oswald', 'Archivo Narrow', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+    --body: 'Inter', 'Helvetica Neue', 'Segoe UI', system-ui, Arial, sans-serif;
+    --mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --pad: clamp(20px, 4vw, 56px);
+    --max: 1320px;
+    --r: 3px;
   }
+
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 15px/1.6 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    margin: 0;
+    background: var(--red-body);
+    color: var(--ink);
+    font: 400 15px/1.55 var(--body);
+    letter-spacing: .01em;
+    -webkit-font-smoothing: antialiased;
   }
-  a { color: #8ab4ff; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+  a { color: inherit; text-decoration: none; }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad); }
+
+  .micro {
+    font: 500 11px/1 var(--body);
+    text-transform: uppercase;
+    letter-spacing: .16em;
+  }
+  .mono { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0; }
+
+  h1, h2, h3 { font-family: var(--display); font-weight: 300; margin: 0; }
+  h1 { font-size: clamp(46px, 7.2vw, 104px); line-height: 1.02; letter-spacing: -.022em; text-wrap: balance; }
+  h2 { font-size: clamp(34px, 4.4vw, 72px); line-height: 1.02; letter-spacing: -.018em; }
+  h3 { font-size: clamp(20px, 1.7vw, 26px); line-height: 1.12; letter-spacing: -.01em; }
+
+  /* ---------- header ---------- */
   header {
-    position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px);
-    background: rgba(12,18,32,.82); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 40;
+    background: color-mix(in srgb, var(--red) 88%, black 4%);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
   }
-  .nav { display: flex; align-items: center; gap: 18px; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: .2px; }
-  .logo {
-    width: 26px; height: 26px; border-radius: 7px; background: var(--blue2);
-    display: grid; place-items: center; font-size: 14px; font-weight: 800;
+  .nav { display: flex; align-items: center; gap: 30px; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .mark {
+    width: 24px; height: 24px; border-radius: var(--r); background: var(--paper); color: var(--red);
+    display: grid; place-items: center;
+    font: 700 13px/1 var(--display); letter-spacing: 0;
   }
-  .nav .links { display: flex; gap: 18px; margin-left: 12px; flex-wrap: wrap; }
-  .nav .links a { color: var(--muted); font-size: 13.5px; }
-  .nav .links a:hover { color: var(--ink); }
-  .nav .spacer { flex: 1; }
+  .brand b { font-family: var(--display); font-weight: 400; font-size: 19px; letter-spacing: .01em; }
+  .nav nav { display: flex; gap: 26px; }
+  .nav nav a { color: rgba(242,242,242,.82); }
+  .nav nav a:hover { color: #fff; }
+  .nav .sp { flex: 1; }
+
   .btn {
-    display: inline-flex; align-items: center; gap: 7px; border-radius: 8px;
-    padding: 9px 15px; font-size: 13.5px; font-weight: 600; border: 1px solid transparent;
-    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 0; border-radius: var(--r); cursor: pointer;
+    font: 500 14px/1 var(--body); letter-spacing: .04em; text-transform: uppercase;
+    padding: 11px 16px;
   }
-  .btn.primary { background: var(--blue); color: #fff; }
-  .btn.primary:hover { background: #4689ff; text-decoration: none; }
-  .btn.ghost { border-color: var(--line); color: var(--ink); }
-  .btn.ghost:hover { border-color: #3a4a6b; text-decoration: none; }
+  .btn.solid { background: var(--paper); color: var(--red); }
+  .btn.solid:hover { background: #fff; }
+  .btn.line { background: transparent; color: var(--ink); border: 1px solid rgba(242,242,242,.55); }
+  .btn.line:hover { border-color: #fff; background: rgba(255,255,255,.06); }
+  .btn.small { padding: 8px 13px; font-size: 12px; }
 
-  .hero { padding: 64px 0 26px; }
-  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-  .badge {
-    font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
-    border: 1px solid var(--line); color: var(--muted); background: var(--bg2);
-  }
-  .badge b { color: var(--ink); font-weight: 600; }
-  h1 { font-size: clamp(30px, 4.4vw, 52px); line-height: 1.1; margin: 0 0 14px; letter-spacing: -.5px; }
-  h1 .hl { background: linear-gradient(90deg, #6fa8ff, #9d7bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { color: var(--muted); font-size: 16.5px; max-width: 640px; margin: 0 0 22px; }
+  /* ---------- hero ---------- */
+  .hero { position: relative; overflow: hidden; background: var(--red); border-bottom: 1px solid var(--rule); }
+  .hero .grid { display: grid; grid-template-columns: 1.06fr .94fr; gap: clamp(24px, 4vw, 60px);
+    padding: clamp(52px, 7vw, 96px) 0 clamp(40px, 5vw, 64px); position: relative; z-index: 2; }
+  .eyebrow { display: flex; align-items: center; gap: 12px; color: rgba(242,242,242,.78); margin-bottom: 22px; }
+  .eyebrow .dash { width: 34px; height: 1px; background: currentColor; }
+  .hero h1 { max-width: 15ch; }
+  .hero h1 em { font-style: normal; color: color-mix(in srgb, var(--paper) 62%, transparent); }
+  .lead { margin: 22px 0 30px; max-width: 46ch; color: rgba(242,242,242,.9); font-size: 16px; }
   .cta { display: flex; gap: 10px; flex-wrap: wrap; }
-  .shot {
-    margin-top: 34px; border-radius: 12px; overflow: hidden;
-    border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5);
-    background: #e9edf3;
+
+  /* terminal */
+  .term { margin-top: 40px; border: 1px solid rgba(242,242,242,.3); border-radius: var(--r);
+    background: var(--red-deep); overflow: hidden; max-width: 560px; }
+  .term-tabs { display: flex; border-bottom: 1px solid rgba(242,242,242,.22); }
+  .ttab { flex: 0 0 auto; border: 0; background: transparent; color: rgba(242,242,242,.66);
+    font: 500 11px/1 var(--body); text-transform: uppercase; letter-spacing: .14em;
+    padding: 11px 16px; cursor: pointer; border-right: 1px solid rgba(242,242,242,.18); }
+  .ttab[aria-selected="true"] { color: #fff; background: rgba(0,0,0,.22); box-shadow: inset 0 -2px 0 #fff; }
+  .term-body { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; position: relative; }
+  .term-body code { font-family: var(--mono); font-size: 12.5px; line-height: 1.7; color: #fff;
+    white-space: pre-wrap; word-break: break-word; overflow: hidden; flex: 1; }
+  .term-body .copy { position: static; flex: 0 0 auto; border: 1px solid rgba(242,242,242,.3); background: transparent; color: rgba(242,242,242,.8);
+    border-radius: var(--r); font: 500 10px/1 var(--body); text-transform: uppercase; letter-spacing: .1em;
+    padding: 6px 9px; cursor: pointer; }
+  .term-body .copy:hover { color: #fff; border-color: #fff; }
+
+  /* hero art */
+  .art { position: relative; align-self: stretch; min-height: 420px; }
+  .art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .art .halo {
+    position: absolute; inset: 8% 6%; border: 1px solid rgba(242,242,242,.16); border-radius: 50%;
   }
-  .shot img { display: block; width: 100%; height: auto; }
+  .art .halo.two { inset: 18% 16%; border-style: dashed; opacity: .6; }
 
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 34px 0 10px; }
-  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .stat .n { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
-  .stat .l { color: var(--muted); font-size: 12px; }
+  /* ---------- stats strip ---------- */
+  .strip { background: var(--red); border-bottom: 1px solid var(--rule); }
+  .strip .row { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .strip .cell { padding: 20px 0; border-right: 1px solid var(--rule); }
+  .strip .cell:last-child { border-right: 0; }
+  .strip .cell:not(:first-child) { padding-left: clamp(14px, 2vw, 28px); }
+  .strip .k { font-family: var(--display); font-weight: 300; font-size: 34px; line-height: 1; }
+  .strip .l { color: rgba(242,242,242,.7); margin-top: 6px; }
 
-  section { padding: 54px 0; }
-  section + section { border-top: 1px solid var(--line); }
-  h2 { font-size: 26px; margin: 0 0 8px; letter-spacing: -.3px; }
-  .sub { color: var(--muted); margin: 0 0 26px; max-width: 680px; }
+  /* ---------- sections on paper ---------- */
+  .paper { background: var(--paper); color: var(--red-ink); border-bottom: 1px solid var(--rule-ink); }
+  .paper .btn.line { border-color: rgba(138,0,0,.5); color: var(--red-ink); }
+  .paper .btn.solid { background: var(--red); color: var(--paper); }
+  .paper .rule { border-color: var(--rule-ink); }
+  .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+    padding: clamp(44px, 6vw, 88px) 0 clamp(22px, 3vw, 36px); border-bottom: 1px solid currentColor;
+    border-color: inherit; }
+  .sec-head .idx { color: inherit; opacity: .55; }
+  .sec-head p { margin: 10px 0 0; max-width: 52ch; opacity: .82; }
 
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-  .card h3 { margin: 0 0 6px; font-size: 15px; }
-  .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
-  .card .ico { font-size: 18px; margin-bottom: 8px; }
+  .red { background: var(--red); border-bottom: 1px solid var(--rule); }
+  .night { background: var(--red-night); border-bottom: 1px solid rgba(242,242,242,.14); }
 
-  .demo-shell { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #ebebeb; }
-  #editor { height: 620px; }
+  /* demo frame */
+  .frame { margin: clamp(26px, 3vw, 40px) 0 clamp(44px, 6vw, 76px);
+    border: 1px solid rgba(138,0,0,.4); border-radius: var(--r); overflow: hidden; background: #e9e9e9; }
+  .frame-bar { display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    background: #fff; border-bottom: 1px solid rgba(138,0,0,.18); }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: #d8d8d8; display: block; }
+  .frame-bar .name { font-family: var(--mono); font-size: 11.5px; color: #6b6b6b; }
+  .frame-bar .right { margin-left: auto; font-family: var(--mono); font-size: 11px; color: #8a8a8a; }
+  #editor { height: 640px; }
 
-  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
-  .tab {
-    border: 1px solid var(--line); background: transparent; color: var(--muted);
-    padding: 7px 13px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer;
-  }
-  .tab[aria-selected="true"] { background: var(--bg2); color: var(--ink); border-color: #3a4a6b; }
-  pre {
-    margin: 0; background: #0a1019; border: 1px solid var(--line); border-radius: 10px;
-    padding: 14px 16px; overflow: auto; font: 12.5px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #cfe0ff; position: relative;
-  }
-  .copy {
-    position: absolute; top: 8px; right: 8px; border: 1px solid var(--line);
-    background: #111a2c; color: var(--muted); border-radius: 6px; font-size: 11px;
-    padding: 3px 8px; cursor: pointer;
-  }
-  .copy:hover { color: var(--ink); }
-  code { background: #0e1728; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: 12.5px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
-  td code { font-size: 12px; }
-  footer { padding: 30px 0 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
-  .foot { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
-  .dot { color: var(--green); }
-  @media (max-width: 900px) {
-    .grid { grid-template-columns: 1fr 1fr; }
-    .stats { grid-template-columns: 1fr 1fr; }
-    .nav .links { display: none; }
+  /* features */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--rule);
+    border-left: 1px solid var(--rule); margin-bottom: clamp(44px, 6vw, 80px); }
+  .card { padding: 26px 24px 30px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .card .num { font-family: var(--mono); font-size: 11.5px; opacity: .65; }
+  .card h3 { margin: 14px 0 8px; }
+  .card p { margin: 0; font-size: 13.5px; line-height: 1.6; color: rgba(242,242,242,.78); }
+  .paper .card p { color: rgba(138,0,0,.85); }
+  .paper .cards { border-color: var(--rule-ink); }
+  .paper .card { border-color: var(--rule-ink); }
+
+  /* install / code panes */
+  .panes { margin: clamp(24px, 3vw, 36px) 0 clamp(44px, 6vw, 76px); }
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid currentColor; border-color: inherit; }
+  .tab { border: 0; background: transparent; color: inherit; opacity: .62; cursor: pointer;
+    font: 500 11.5px/1 var(--body); text-transform: uppercase; letter-spacing: .14em;
+    padding: 12px 16px; border-bottom: 2px solid transparent; }
+  .tab[aria-selected="true"] { opacity: 1; border-bottom-color: currentColor; }
+  pre { margin: 0; padding: 20px 0 0; overflow: auto;
+    font: 12.5px/1.75 var(--mono); }
+  .paper pre.win { background: #fff; border: 1px solid rgba(138,0,0,.22); padding: 18px 16px;
+    margin-top: 18px; }
+  .paper pre.win .copy { top: 10px; right: 10px; }
+  .red pre.win { background: var(--red-deep); border: 1px solid rgba(242,242,242,.24);
+    padding: 18px 16px; margin-top: 18px; }
+  .red pre.win .copy { top: 10px; right: 10px; }
+  pre.win { position: relative; background: transparent; }
+  .copy { position: absolute; top: 10px; right: 0; border: 1px solid currentColor; opacity: .6;
+    background: transparent; color: inherit; border-radius: var(--r);
+    font: 500 10px/1 var(--body); text-transform: uppercase; letter-spacing: .1em;
+    padding: 5px 8px; cursor: pointer; }
+  .copy:hover { opacity: 1; }
+  .note { margin-top: 16px; font-size: 13px; opacity: .78; }
+
+  /* mcp table */
+  table { width: 100%; border-collapse: collapse; margin: clamp(22px, 3vw, 34px) 0 clamp(44px, 6vw, 72px); }
+  th { text-align: left; font: 500 10.5px/1 var(--body); text-transform: uppercase;
+    letter-spacing: .15em; opacity: .6; padding: 0 12px 12px 0; border-bottom: 1px solid rgba(242,242,242,.28); }
+  td { padding: 11px 12px 11px 0; border-bottom: 1px solid rgba(242,242,242,.13); font-size: 13.5px;
+    color: rgba(242,242,242,.85); }
+  td code { font-family: var(--mono); font-size: 12px; color: #fff; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 4vw, 56px); align-items: start; }
+
+  /* footer */
+  footer { background: var(--red-deep); border-top: 1px solid rgba(242,242,242,.2); }
+  .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+    padding: 40px 0 34px; }
+  .wordmark { font-family: var(--display); font-weight: 300; font-size: clamp(26px, 3.4vw, 46px);
+    line-height: .95; letter-spacing: -.02em; opacity: .95; }
+  .foot .meta { text-align: right; color: rgba(242,242,242,.7); }
+  .foot .meta a { text-decoration: underline; text-underline-offset: 3px; }
+
+  @media (max-width: 980px) {
+    .hero .grid { grid-template-columns: 1fr; }
+    .art { min-height: 300px; order: -1; }
+    .cards { grid-template-columns: 1fr 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .strip .row { grid-template-columns: 1fr 1fr; }
+    .nav nav { display: none; }
     #editor { height: 520px; }
   }
-  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) {
+    .cards { grid-template-columns: 1fr; }
+    .foot { flex-direction: column; align-items: flex-start; }
+    .foot .meta { text-align: left; }
+  }
 </style>
 </head>
 <body>
 
 <header>
   <div class="wrap nav">
-    <div class="brand"><span class="logo">D</span> DockAnything</div>
-    <nav class="links">
-      <a href="#fitur">Fitur</a>
-      <a href="#demo">Demo</a>
-      <a href="#install">Install</a>
-      <a href="#mcp">AI / MCP</a>
-      <a href="#build">Build</a>
+    <a class="brand" href="#top"><span class="mark">D</span><b>DockAnything</b></a>
+    <nav>
+      <a class="micro" href="#fitur">Fitur</a>
+      <a class="micro" href="#demo">Demo</a>
+      <a class="micro" href="#install">Instalasi</a>
+      <a class="micro" href="#mcp">AI / MCP</a>
+      <a class="micro" href="#build">Build</a>
     </nav>
-    <div class="spacer"></div>
-    <a class="btn ghost" href="https://github.com/Maftuuh1922/dock-anything" target="_blank" rel="noopener">GitHub</a>
-    <a class="btn primary" href="#demo">Coba demo</a>
+    <div class="sp"></div>
+    <a class="btn line small" href="#install">Pasang</a>
   </div>
 </header>
 
-<main>
-  <div class="wrap hero">
-    <div class="badges">
-      <span class="badge"><b>MIT</b> license</span>
-      <span class="badge"><b>0</b> dependencies</span>
-      <span class="badge"><b>14</b> MCP tools</span>
-      <span class="badge"><b>77</b> tests passing</span>
-      <span class="badge">v1.2.0</span>
-    </div>
-    <h1>Edit dokumen <span class="hl">DOCX</span> di web.<br />Tanpa Office, tanpa wrapper.</h1>
-    <p class="lead">
-      DockAnything punya engine sendiri: parser ZIP, parser XML, model OOXML, serializer,
-      dan renderer. Ribbon-nya mengikuti Microsoft Word — Beranda, Sisipkan, Tata Letak,
-      Tinjau — dan dokumen yang sama bisa dikendalikan AI lewat MCP.
-    </p>
-    <div class="cta">
-      <a class="btn primary" href="#install">Mulai install</a>
-      <a class="btn ghost" href="#mcp">Sambungkan ke AI agent</a>
-    </div>
+<main id="top">
 
-    <div class="shot"><img src="screenshot.png" alt="DockAnything editor menampilkan dokumen DOCX dengan ribbon Word" /></div>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap grid">
+      <div>
+        <div class="eyebrow micro"><span class="dash"></span> Open source · MIT · zero dependency</div>
+        <h1>Editor DOCX yang tumbuh bersama dokumenmu.</h1>
+        <p class="lead">
+          Engine OOXML sendiri — parser ZIP, parser XML, model dokumen, serializer, renderer —
+          dan ribbon yang mengikuti Microsoft Word. Dokumen yang sama bisa dibaca dan disunting
+          AI lewat MCP.
+        </p>
+        <div class="cta">
+          <a class="btn solid" href="#install">Install via terminal</a>
+          <a class="btn line" href="#demo">Coba demo</a>
+        </div>
 
-    <div class="stats">
-      <div class="stat"><div class="n">57 KB</div><div class="l">engine, tanpa dependency</div></div>
-      <div class="stat"><div class="n">3</div><div class="l">suite tes: engine · MCP · E2E</div></div>
-      <div class="stat"><div class="n">2</div><div class="l">endpoint backend (GET /doc, POST /save)</div></div>
-      <div class="stat"><div class="n">7</div><div class="l">format OOXML didukung</div></div>
-    </div>
-  </div>
+        <div class="term">
+          <div class="term-tabs" role="tablist">
+            <button class="ttab" role="tab" aria-selected="true" data-cmd="git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything &amp;&amp; npm link">Linux / macOS</button>
+            <button class="ttab" role="tab" aria-selected="false" data-cmd="git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything; npm link">Windows</button>
+            <button class="ttab" role="tab" aria-selected="false" data-cmd="node bin/dock.js serve 8000">tanpa install</button>
+          </div>
+          <div class="term-body">
+            <code id="termcmd">git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything &amp;&amp; npm link</code>
+            <button class="copy" data-target="termcmd">copy</button>
+          </div>
+        </div>
+      </div>
 
-  <section id="fitur">
-    <div class="wrap">
-      <h2>Fitur yang benar-benar jalan</h2>
-      <p class="sub">Bukan mockup: setiap tombol menulis OOXML asli yang bisa dibuka Word, LibreOffice, atau Google Docs.</p>
-      <div class="grid">
-        <div class="card"><div class="ico">🎛️</div><h3>Ribbon ala Word 365</h3><p>File, Beranda, Sisipkan, Tata Letak, Tinjau, Bantuan — grup Papan Klip, Font, Paragraf, Gaya, Pengeditan.</p></div>
-        <div class="card"><div class="ico">🅱️</div><h3>Format karakter lengkap</h3><p>Tebal, miring, garis bawah, coret, sub/superskrip, warna, sorot, ukuran, dan jenis font per-run.</p></div>
-        <div class="card"><div class="ico">📋</div><h3>Daftar OOXML asli</h3><p>Bullet dan penomoran memakai <code>w:numPr</code>; <code>numbering.xml</code> diinjeksi otomatis bila belum ada.</p></div>
-        <div class="card"><div class="ico">📄</div><h3>Halaman &amp; tata letak</h3><p>Paginasi mengukur tinggi nyata, margin dari <code>sectPr</code>, orientasi dan ukuran Letter/A4.</p></div>
-        <div class="card"><div class="ico">🧮</div><h3>Tabel &amp; gambar dokumen</h3><p>Sisip tabel 8×8, render tabel, teks berwarna, highlight, dan tautan dari file asli.</p></div>
-        <div class="card"><div class="ico">🕵️</div><h3>Track changes</h3><p><code>w:ins</code>/<code>w:del</code> dengan penulis dan tanggal, plus terima/tolak semua perubahan.</p></div>
+      <div class="art" aria-hidden="true">
+        <div class="halo"></div>
+        <div class="halo two"></div>
+        <svg viewBox="0 0 520 520" fill="none" stroke="#F2F2F2" stroke-width="1.4">
+          <circle cx="260" cy="260" r="196" stroke-opacity=".18"/>
+          <circle cx="260" cy="260" r="150" stroke-opacity=".26" stroke-dasharray="3 6"/>
+          <g stroke-opacity=".9">
+            <path d="M170 128h132l48 48v216H170z"/>
+            <path d="M302 128v48h48"/>
+            <path d="M196 226h128M196 252h128M196 278h96M196 304h112M196 330h84"/>
+          </g>
+          <g stroke-opacity=".55">
+            <path d="M170 128 96 62M350 128l74-66M170 392l-74 66M350 392l74 66"/>
+            <path d="M260 96V40M260 424v56M96 260H40M424 260h56"/>
+          </g>
+          <g stroke-opacity=".9" fill="#E00000">
+            <circle cx="96" cy="62" r="4"/><circle cx="424" cy="62" r="4"/>
+            <circle cx="96" cy="458" r="4"/><circle cx="424" cy="458" r="4"/>
+          </g>
+          <g stroke-opacity=".5" stroke-dasharray="2 5">
+            <circle cx="260" cy="260" r="112"/>
+          </g>
+        </svg>
       </div>
     </div>
   </section>
 
-  <section id="demo">
+  <!-- STATS -->
+  <div class="strip">
+    <div class="wrap row">
+      <div class="cell"><div class="k">100</div><div class="l micro">cek lulus</div></div>
+      <div class="cell"><div class="k">14</div><div class="l micro">tool MCP</div></div>
+      <div class="cell"><div class="k">0</div><div class="l micro">dependency</div></div>
+      <div class="cell"><div class="k">2</div><div class="l micro">endpoint backend</div></div>
+    </div>
+  </div>
+
+  <!-- DEMO -->
+  <section id="demo" class="paper">
     <div class="wrap">
-      <h2>Demo langsung</h2>
-      <p class="sub">Ini editor asli yang memuat <code>sample.docx</code> dari repo — coba ketik, tebal-kan teks, buat daftar, sisip tabel.</p>
-      <div class="demo-shell">
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">01 — Demo</div>
+          <h2>Dokumen asli, editor asli.</h2>
+        </div>
+        <p>Editor di bawah memuat <span class="mono">sample.docx</span> dari repo. Ketik, tebalkan teks,
+          buat daftar, sisip tabel — semuanya menulis OOXML.</p>
+      </div>
+      <div class="frame">
+        <div class="frame-bar">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="name">sample.docx</span>
+          <span class="right">dock-anything v1.2.0</span>
+        </div>
         <div id="editor"
              data-dock-anything
              data-src="sample.docx"
@@ -211,37 +360,71 @@
     </div>
   </section>
 
-  <section id="install">
+  <!-- FEATURES -->
+  <section id="fitur" class="red">
     <div class="wrap">
-      <h2>Install</h2>
-      <p class="sub">Butuh Node 18+. Tidak ada <code>npm install</code> dependency — cukup clone dan jalankan.</p>
-      <div class="tabs" role="tablist">
-        <button class="tab" role="tab" aria-selected="true" data-pane="p1">CLI global</button>
-        <button class="tab" role="tab" aria-selected="false" data-pane="p2">Clone &amp; jalankan</button>
-        <button class="tab" role="tab" aria-selected="false" data-pane="p3">Pasang di web</button>
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">02 — Fitur</div>
+          <h2>Yang benar-benar jalan.</h2>
+        </div>
+        <p>Setiap tombol menulis OOXML asli yang bisa dibuka Word, LibreOffice, atau Google Docs.</p>
       </div>
+      <div class="cards">
+        <div class="card"><div class="num">01</div><h3>Ribbon ala Word</h3>
+          <p>Beranda, Sisipkan, Tata Letak, Tinjau — grup Papan Klip, Font, Paragraf, Gaya, Pengeditan.</p></div>
+        <div class="card"><div class="num">02</div><h3>Format karakter</h3>
+          <p>Tebal, miring, garis bawah, coret, sub/superskrip, warna, sorot, ukuran, jenis font per-run.</p></div>
+        <div class="card"><div class="num">03</div><h3>Daftar OOXML asli</h3>
+          <p><span class="mono">w:numPr</span> dengan <span class="mono">numbering.xml</span> yang diinjeksi otomatis bila belum ada.</p></div>
+        <div class="card"><div class="num">04</div><h3>Halaman &amp; margin</h3>
+          <p>Paginasi mengukur tinggi nyata, margin dari <span class="mono">sectPr</span>, orientasi dan ukuran Letter/A4.</p></div>
+        <div class="card"><div class="num">05</div><h3>Tabel</h3>
+          <p>Sisip 8×8, render tabel asli, teks berwarna, highlight, dan tautan dari file sumber.</p></div>
+        <div class="card"><div class="num">06</div><h3>Track changes</h3>
+          <p><span class="mono">w:ins</span> / <span class="mono">w:del</span> dengan penulis dan tanggal, plus terima/tolak.</p></div>
+      </div>
+    </div>
+  </section>
 
-      <div class="pane" id="p1">
-<pre><button class="copy">copy</button>git clone https://github.com/Maftuuh1922/dock-anything
+  <!-- INSTALL -->
+  <section id="install" class="paper">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">03 — Install</div>
+          <h2>Tiga cara, satu perintah.</h2>
+        </div>
+        <p>Node 18+ saja. Tidak ada dependency yang perlu di-install — clone lalu jalankan.</p>
+      </div>
+      <div class="panes">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" aria-selected="true" data-pane="p1">CLI global</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="p2">Clone &amp; jalankan</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="p3">Pasang di web</button>
+        </div>
+
+        <div class="pane" id="p1">
+<pre class="win"><button class="copy" data-target="c1">copy</button><code id="c1">git clone https://github.com/Maftuuh1922/dock-anything
 cd dock-anything
 npm link            # daftarkan perintah `dock`
 
-dock serve 8000     # buka http://127.0.0.1:8000
+dock serve 8000     # http://127.0.0.1:8000
 dock mcp ~/docs     # server MCP untuk AI agent
-dock build          # build halaman ini ke docs/
-dock check file.docx</pre>
-      </div>
+dock build          # build halaman ini
+dock check file.docx</code></pre>
+        </div>
 
-      <div class="pane" id="p2" hidden>
-<pre><button class="copy">copy</button>git clone https://github.com/Maftuuh1922/dock-anything
+        <div class="pane" id="p2" hidden>
+<pre class="win"><button class="copy" data-target="c2">copy</button><code id="c2">git clone https://github.com/Maftuuh1922/dock-anything
 cd dock-anything
-node server/http.js 8000     # demo editor + 2 endpoint
+node server/http.js 8000     # demo + 2 endpoint
 node server/mcp.js           # MCP (stdio)
-node tests/engine.test.mjs   # 31 cek</pre>
-      </div>
+node tests/engine.test.mjs   # 31 cek</code></pre>
+        </div>
 
-      <div class="pane" id="p3" hidden>
-<pre><button class="copy">copy</button>&lt;div id="editor" data-dock-anything
+        <div class="pane" id="p3" hidden>
+<pre class="win"><button class="copy" data-target="c3">copy</button><code id="c3">&lt;div id="editor" data-dock-anything
      data-src="/doc" data-save-url="/save"
      data-locale="id" style="height:100vh"&gt;&lt;/div&gt;
 
@@ -249,17 +432,29 @@ node tests/engine.test.mjs   # 31 cek</pre>
 &lt;script src="engine/xml.js"&gt;&lt;/script&gt;
 &lt;script src="engine/docx.js"&gt;&lt;/script&gt;
 &lt;script src="engine/ops.js"&gt;&lt;/script&gt;
-&lt;script src="editor/dock-anything.js"&gt;&lt;/script&gt;</pre>
-        <p class="sub" style="margin-top:12px">Backend cukup dua endpoint: <code>GET /doc</code> mengirim byte <code>.docx</code>, <code>POST /save</code> menerima byte <code>.docx</code>.</p>
+&lt;script src="editor/dock-anything.js"&gt;&lt;/script&gt;</code></pre>
+          <p class="note">Backend cukup dua endpoint: <span class="mono">GET /doc</span> mengirim byte
+            <span class="mono">.docx</span>, <span class="mono">POST /save</span> menerimanya kembali.</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="mcp">
+  <!-- MCP -->
+  <section id="mcp" class="red">
     <div class="wrap">
-      <h2>AI agent yang mengedit dokumen</h2>
-      <p class="sub">Daftarkan satu server MCP, lalu Hermes, Claude Code, opencode, atau Cursor bisa membaca dan menyunting DOCX dengan struktur asli.</p>
-      <pre><button class="copy">copy</button>{
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">04 — AI / MCP</div>
+          <h2>Agent yang menyunting dokumen.</h2>
+        </div>
+        <p>Satu server MCP: Hermes, Claude Code, opencode, atau Cursor bisa membaca dan menulis DOCX
+          dengan struktur asli.</p>
+      </div>
+
+      <div class="split">
+        <div>
+<pre class="win"><button class="copy" data-target="c4">copy</button><code id="c4">{
   "mcpServers": {
     "dock-anything": {
       "command": "node",
@@ -267,67 +462,92 @@ node tests/engine.test.mjs   # 31 cek</pre>
       "env": { "DOCK_WORKSPACE": "/path/to/docs" }
     }
   }
-}</pre>
-      <div style="height:18px"></div>
-      <table>
-        <thead><tr><th>Tool</th><th>Kegunaan</th></tr></thead>
-        <tbody>
-          <tr><td><code>dock_open</code></td><td>buka file, ringkasan struktur, dapatkan id dokumen</td></tr>
-          <tr><td><code>dock_read</code></td><td>baca teks penuh atau satu paragraf</td></tr>
-          <tr><td><code>dock_structure</code></td><td>daftar blok beserta id, gaya, dan teks</td></tr>
-          <tr><td><code>dock_replace</code></td><td>cari &amp; ganti, opsional sebagai tracked change</td></tr>
-          <tr><td><code>dock_set_paragraph</code></td><td>rata, gaya, inden, spasi baris, warna latar</td></tr>
-          <tr><td><code>dock_set_list</code></td><td>bullet / penomoran / hapus daftar</td></tr>
-          <tr><td><code>dock_insert_table</code></td><td>sisip tabel baris × kolom</td></tr>
-          <tr><td><code>dock_set_page</code></td><td>margin, orientasi, ukuran kertas</td></tr>
-          <tr><td><code>dock_save</code></td><td>tulis kembali ke <code>.docx</code></td></tr>
-        </tbody>
-      </table>
+}</code></pre>
+          <p class="note">Path dikurung di dalam <span class="mono">DOCK_WORKSPACE</span>;
+            <span class="mono">../../etc/passwd</span> ditolak. Perubahan baru ditulis saat
+            <span class="mono">dock_save</span>.</p>
+        </div>
+        <div>
+          <table>
+            <thead><tr><th>Tool</th><th>Kegunaan</th></tr></thead>
+            <tbody>
+              <tr><td><code>dock_open</code></td><td>buka file, ringkasan struktur</td></tr>
+              <tr><td><code>dock_read</code></td><td>teks penuh atau satu paragraf</td></tr>
+              <tr><td><code>dock_structure</code></td><td>blok + id + gaya + teks</td></tr>
+              <tr><td><code>dock_replace</code></td><td>cari &amp; ganti, bisa tracked</td></tr>
+              <tr><td><code>dock_set_paragraph</code></td><td>rata, gaya, inden, spasi</td></tr>
+              <tr><td><code>dock_set_list</code></td><td>bullet / nomor / hapus</td></tr>
+              <tr><td><code>dock_insert_table</code></td><td>tabel baris × kolom</td></tr>
+              <tr><td><code>dock_set_page</code></td><td>margin, orientasi, kertas</td></tr>
+              <tr><td><code>dock_save</code></td><td>tulis kembali ke .docx</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section id="build">
+  <!-- BUILD -->
+  <section id="build" class="paper">
     <div class="wrap">
-      <h2>Build &amp; deploy</h2>
-      <p class="sub">Halaman ini dihasilkan oleh skrip build repo, bukan file tangan.</p>
-<pre><button class="copy">copy</button>npm run build            # → docs/index.html + aset
-npm test                 # engine · mcp · e2e (77 cek)
-npx serve docs           # pratinjau lokal</pre>
-      <p class="sub" style="margin-top:14px">
-        Output <code>docs/</code> siap dipasang di GitHub Pages (branch <code>master</code>, folder <code>/docs</code>),
-        Netlify, Vercel, atau server statis apa pun.
-      </p>
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">05 — Build</div>
+          <h2>Halaman ini hasil build.</h2>
+        </div>
+        <p>Skrip build menstempel versi dan ukuran engine, lalu menyalin engine + editor ke
+          <span class="mono">docs/</span> supaya bisa disajikan dari satu folder.</p>
+      </div>
+      <div class="panes">
+<pre class="win"><button class="copy" data-target="c5">copy</button><code id="c5">npm run build            # → docs/index.html + engine + editor
+npm test                 # engine · mcp · e2e
+npx serve docs           # pratinjau lokal</code></pre>
+      </div>
+      <p class="note">Siap dipasang di GitHub Pages (branch <span class="mono">master</span>, folder
+        <span class="mono">/docs</span>), Netlify, Vercel, atau server statis apa pun.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap foot">
-    <span><span class="dot">●</span> MIT · v1.2.0</span>
-    <span>engine sendiri · zero dependency</span>
-    <a href="https://github.com/Maftuuh1922/dock-anything" target="_blank" rel="noopener">github.com/Maftuuh1922/dock-anything</a>
+    <div class="wordmark">DockAnything</div>
+    <div class="meta micro">
+      MIT · v1.2.0 · zero dependency<br />
+      <a href="https://github.com/Maftuuh1922/dock-anything">github.com/Maftuuh1922/dock-anything</a>
+    </div>
   </div>
 </footer>
 
 <script>
-  // tabs
+  // install tabs (hero terminal + install panes)
+  document.querySelectorAll('.ttab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      document.querySelectorAll('.ttab').forEach(function (x) { x.setAttribute('aria-selected', 'false'); });
+      t.setAttribute('aria-selected', 'true');
+      document.getElementById('termcmd').textContent = t.dataset.cmd;
+    });
+  });
+
   document.querySelectorAll('.tab').forEach(function (tab) {
     tab.addEventListener('click', function () {
-      document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', 'false'); });
+      document.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', 'false'); });
       tab.setAttribute('aria-selected', 'true');
       document.querySelectorAll('.pane').forEach(function (p) { p.hidden = true; });
       document.getElementById(tab.dataset.pane).hidden = false;
     });
   });
-  // copy buttons
+
   document.querySelectorAll('.copy').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      var pre = btn.parentElement;
-      var text = pre.innerText.replace(/^copy\s*/, '');
-      navigator.clipboard.writeText(text).then(function () {
+      var el = document.getElementById(btn.dataset.target);
+      var text = el ? el.textContent : '';
+      var done = function () {
         btn.textContent = 'copied';
         setTimeout(function () { btn.textContent = 'copy'; }, 1400);
-      });
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done).catch(done);
+      else done();
     });
   });
 </script>

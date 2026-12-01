@@ -50,7 +50,7 @@ try {
     keywords: (document.querySelector('meta[name=keywords]') || {}).content || '',
     ld: !!document.querySelector('script[type="application/ld+json"]'),
     sections: Array.from(document.querySelectorAll('section[id]')).map((s) => s.id),
-    version: document.querySelector('.badge:last-child').textContent.trim(),
+    version: (document.querySelector('.frame-bar .right') || {}).textContent || '',
   }));
   check('page title mentions DOCX + MCP',
     /DOCX/.test(meta.title) && /MCP/.test(meta.title), meta.title.slice(0, 70));
@@ -62,7 +62,7 @@ try {
     ['fitur', 'demo', 'install', 'mcp', 'build'].every((s) => meta.sections.includes(s)),
     meta.sections.join(','));
   check('version stamped (not a placeholder)',
-    /^v\d+\.\d+\.\d+$/.test(meta.version), meta.version);
+    /v\d+\.\d+\.\d+/.test(meta.version), meta.version.trim());
 
   // demo editor inside the page
   const ready = await page.waitForSelector('#editor[data-dock-state="ready"]', { timeout: 30000 })
