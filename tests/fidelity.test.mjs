@@ -14,8 +14,8 @@
  *  C. synthetic rich fixture built in-test from literal OOXML + engine ZIP
  *     (styles, header/footer, 1x1 PNG image, numbering, table with trPr,
  *     hyperlink, inline + block-level sdt, ins/del, comment range, page-break
- *     br). Minimised repro: one construct per paragraph, every element
- *     load-bearing — removing any one makes its assertion go green.
+ *     br, footnote, TOC field). Minimised repro: one construct per paragraph,
+ *     every element load-bearing — removing any one makes its assertion go green.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -188,6 +188,7 @@ const CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' +
   '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
   '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+  '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' +
   '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>' +
   '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/>' +
   '</Types>';
@@ -203,6 +204,7 @@ const DOC_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<Relationship Id="rId4" Type="' + R + '/footer" Target="footer1.xml"/>' +
   '<Relationship Id="rId5" Type="' + R + '/image" Target="media/image1.png"/>' +
   '<Relationship Id="rId6" Type="' + R + '/comments" Target="comments.xml"/>' +
+  '<Relationship Id="rId9" Type="' + R + '/footnotes" Target="footnotes.xml"/>' +
   '<Relationship Id="rId7" Type="' + R + '/hyperlink" Target="https://example.com/docs" TargetMode="External"/>' +
   '<Relationship Id="rId8" Type="' + R + '/fontTable" Target="fontTable.xml"/>' +
   '</Relationships>';
@@ -227,6 +229,13 @@ const FOOTER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
 const COMMENTS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<w:comments xmlns:w="' + W + '"><w:comment w:id="0" w:author="Penguji" w:date="2026-01-01T00:00:00Z">' +
   '<w:p><w:r><w:t>Catatan penguji</w:t></w:r></w:p></w:comment></w:comments>';
+const FOOTNOTES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<w:footnotes xmlns:w="' + W + '">' +
+  '<w:footnote w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
+  '<w:footnote w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>' +
+  '<w:footnote w:id="2"><w:p><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>' +
+  '<w:footnoteReference w:id="2"/></w:r><w:r><w:t>Catatan kaki penguji.</w:t></w:r></w:p></w:footnote>' +
+  '</w:footnotes>';
 const FONTTABLE = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<w:fonts xmlns:w="' + W + '"><w:font w:name="Calibri"><w:family w:val="swiss"/></w:font></w:fonts>';
 const DRAWING = '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" ' +
@@ -248,7 +257,23 @@ const RICH_DOC = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body>' +
   '<w:p><w:pPr><!-- komentar pPr --><w:pStyle w:val="Title"/></w:pPr>' +
   '<w:r w:rsidRPr="00112233"><w:rPr><w:b/></w:rPr><w:t>Fidelity Rich Fixture</w:t></w:r></w:p>' +
-  '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><!-- komentar isi --><w:r><w:t>Pendahuluan</w:t></w:r></w:p>' +
+  '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/>' +
+  '<w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>' +
+  '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>' +
+  '<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>' +
+  '<w:hyperlink w:anchor="_Toc1"><w:r><w:t>Pendahuluan</w:t></w:r><w:r><w:tab/></w:r></w:hyperlink>' +
+  '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> PAGEREF _Toc1 \\h </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+  '<w:r><w:t>1</w:t></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+  '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+  '</w:sdtContent></w:sdt>' +
+  '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><!-- komentar isi -->' +
+  '<w:bookmarkStart w:id="1" w:name="_Toc1"/><w:r><w:t>Pendahuluan</w:t></w:r>' +
+  '<w:bookmarkEnd w:id="1"/></w:p>' +
   '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
   '<w:r><w:t>Langkah satu</w:t></w:r></w:p>' +
   '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
@@ -273,6 +298,8 @@ const RICH_DOC = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '</w:sdtContent></w:sdt><w:r><w:t> sesudah kontrol.</w:t></w:r></w:p>' +
   '<w:sdt><w:sdtPr><w:alias w:val="blok"/><w:tag w:val="blok"/><w:id w:val="987654321"/></w:sdtPr>' +
   '<w:sdtContent><w:p><w:r><w:t>Paragraf dalam kontrol blok.</w:t></w:r></w:p></w:sdtContent></w:sdt>' +
+  '<w:p><w:r><w:t>Isi dengan catatan</w:t></w:r>' +
+  '<w:r><w:footnoteReference w:id="2"/></w:r></w:p>' +
   '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Kalimat berkomentar</w:t></w:r>' +
   '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/>' +
   '<w:t xml:space="preserve"> </w:t></w:r>' +
@@ -297,6 +324,7 @@ async function buildRichFixture() {
     ['word/numbering.xml', enc.encode(NUMBERING)],
     ['word/header1.xml', enc.encode(HEADER)],
     ['word/footer1.xml', enc.encode(FOOTER)],
+    ['word/footnotes.xml', enc.encode(FOOTNOTES)],
     ['word/comments.xml', enc.encode(COMMENTS)],
     ['word/fontTable.xml', enc.encode(FONTTABLE)],
     ['word/media/image1.png', new Uint8Array(PNG_1X1)],
@@ -319,8 +347,10 @@ async function buildRichFixture() {
   check('rich: header/footer entries byte-identical',
     Buffer.from(before.get('word/header1.xml')).equals(Buffer.from(after.get('word/header1.xml'))) &&
     Buffer.from(before.get('word/footer1.xml')).equals(Buffer.from(after.get('word/footer1.xml'))));
-  for (const [tag, want] of [['w:hyperlink', 1], ['w:sdt', 2], ['w:ins', 1], ['w:del', 1],
+  for (const [tag, want] of [['w:hyperlink', 2], ['w:sdt', 3], ['w:ins', 1], ['w:del', 1],
     ['w:commentRangeStart', 1], ['w:commentRangeEnd', 1], ['w:commentReference', 1],
+    ['w:footnoteReference', 1], ['w:bookmarkStart', 1], ['w:bookmarkEnd', 1],
+    ['w:fldChar', 6], ['w:instrText', 2],
     ['w:trPr', 1], ['w:drawing', 1], ['w:tbl', 1], ['w:tr', 2], ['w:tc', 4], ['w:numPr', 2],
     ['w:headerReference', 1], ['w:footerReference', 1]]) {
     check(`rich: ${tag} count ${want}`, countTag(xml1, tag) === want,
@@ -367,6 +397,23 @@ async function buildRichFixture() {
     richImgs2.length === 1 && richImgs2[0].image.relId === 'rId5' &&
     richImgs2[0].image.target === 'media/image1.png',
     `${richImgs2.length} image run(s)`);
+  // Ticket #14: headers/footers, footnotes, TOC and comments are model
+  // content, not raw XML pass-through.
+  check('rich: header is modeled',
+    DK.ops.headerFooterText(doc, 'header') === 'Fidelity Header');
+  check('rich: footer is modeled',
+    DK.ops.headerFooterText(doc, 'footer').includes('Fidelity Footer'));
+  check('rich: footnote is modeled',
+    DK.ops.footnoteText(doc, 2) === 'Catatan kaki penguji.');
+  check('rich: comment is modeled',
+    DK.ops.commentText(doc, 0) === 'Catatan penguji');
+  check('rich: TOC is detected (field, 1 entry)',
+    !!doc.toc && doc.toc.field === true && DK.ops.tocEntries(doc).length === 1 &&
+    DK.ops.tocEntries(doc)[0].text === 'Pendahuluan',
+    JSON.stringify(doc.toc));
+  check('rich: TOC field instruction kept', xml1.includes(' TOC \\o "1-3"'));
+  check('rich: footnotes part byte-identical',
+    Buffer.from(before.get('word/footnotes.xml')).equals(Buffer.from(after.get('word/footnotes.xml'))));
 
   // Edit round-trip: one small edit, everything else untouched.
   const dEdit = await DK.docx.parseDocx(origBytes);
@@ -376,14 +423,43 @@ async function buildRichFixture() {
   const editEntries = await entriesOf(editBytes);
   checkUntouchedParts('rich+edit', before, editEntries);
   const editXml = docXml(editEntries);
-  for (const [tag, want] of [['w:hyperlink', 1], ['w:sdt', 2], ['w:drawing', 1],
-    ['w:trPr', 1], ['w:commentRangeStart', 1]]) {
+  for (const [tag, want] of [['w:hyperlink', 2], ['w:sdt', 3], ['w:drawing', 1],
+    ['w:trPr', 1], ['w:commentRangeStart', 1], ['w:footnoteReference', 1]]) {
     check(`rich+edit: ${tag} still ${want}`, countTag(editXml, tag) === want,
       `${countTag(editXml, tag)}`);
   }
   const editText = DK.ops.docText(await DK.docx.parseDocx(editBytes));
   check('rich+edit: edited text present', editText.includes('Tahap satu') && editText.includes('Tahap dua'));
   check('rich+edit: sdt text still present', editText.includes('isi kontrol terpilih'));
+
+  // Ticket #14: editing a header rewrites only its part; adding a footnote
+  // adds a marker + entry without touching the other parts.
+  const dParts = await DK.docx.parseDocx(origBytes);
+  const n2 = DK.ops.replaceInParagraph(dParts.headers[0].blocks[0], 'Fidelity Header', 'Fidelity Kop');
+  check('rich+parts-edit: header edit applied', n2 === 1, `replaced=${n2}`);
+  const fnTarget = DK.ops.allParagraphs(dParts)
+    .find((e) => DK.ops.paragraphText(e.block).includes('Langkah satu'));
+  const fnAdded = DK.ops.addFootnote(dParts, fnTarget.block.id, 'Catatan baru.');
+  check('rich+parts-edit: footnote added', fnAdded.id === 3, `id=${fnAdded.id}`);
+  const partsBytes = await DK.docx.serializeDocx(dParts);
+  const partsEntries = await entriesOf(partsBytes);
+  const partsXml = docXml(partsEntries);
+  check('rich+parts-edit: header part carries the new text',
+    dec.decode(partsEntries.get('word/header1.xml')).includes('Fidelity Kop'));
+  check('rich+parts-edit: footer part byte-identical',
+    Buffer.from(before.get('word/footer1.xml')).equals(Buffer.from(partsEntries.get('word/footer1.xml'))));
+  check('rich+parts-edit: comments part byte-identical',
+    Buffer.from(before.get('word/comments.xml')).equals(Buffer.from(partsEntries.get('word/comments.xml'))));
+  check('rich+parts-edit: footnotes part carries the new footnote',
+    dec.decode(partsEntries.get('word/footnotes.xml')).includes('Catatan baru.'));
+  check('rich+parts-edit: footnote marker in document.xml',
+    countTag(partsXml, 'w:footnoteReference') === 2);
+  check('rich+parts-edit: headerReference still present',
+    countTag(partsXml, 'w:headerReference') === 1);
+  const dParts2 = await DK.docx.parseDocx(partsBytes);
+  check('rich+parts-edit: re-parse models the edited header + new footnote',
+    DK.ops.headerFooterText(dParts2, 'header') === 'Fidelity Kop' &&
+    DK.ops.footnoteText(dParts2, 3) === 'Catatan baru.');
 
   fs.writeFileSync('/tmp/dock-fidelity-rich.docx', Buffer.from(outBytes));
   const py = pyValidate('/tmp/dock-fidelity-rich.docx', `

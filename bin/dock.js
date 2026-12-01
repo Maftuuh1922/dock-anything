@@ -25,6 +25,24 @@
  *                                  [--width <px>] [--height <px>] [--out f] [--project P]
  *                                  insert an image (png, jpg, gif, bmp) as a real
  *                                  OOXML picture (word/media + relationship)
+ *   dock header set <file.docx> <text> [--type default|first|even] [--out f] [--project P]
+ *                                  set the header text (creates the header part
+ *                                  when the document has none)
+ *   dock footer set <file.docx> <text> [--type default|first|even] [--page-number]
+ *                                  [--out f] [--project P]
+ *                                  set the footer text; --page-number appends
+ *                                  a real PAGE field ("Page N")
+ *   dock footnote add <file.docx> --block <id> --text <text> [--out f] [--project P]
+ *                                  add a footnote anchored to a paragraph
+ *   dock comment add <file.docx> --block <id> --text <text> [--author <name>]
+ *                                  [--out f] [--project P]
+ *                                  add a comment anchored to a paragraph
+ *   dock toc update <file.docx> [--out f] [--project P]
+ *                                  rebuild the table of contents from the
+ *                                  document's headings (inserts one when missing)
+ *   dock parts <file.docx> [--json]
+ *                                  list headers, footers, footnotes, comments
+ *                                  and the table of contents
  *   dock goal "<tujuan>" [out.docx] [--max-iterations N] [--json]
  *                                  generate → verify → fix → verify loop until
  *                                  PASS or the iteration limit, then report the
@@ -443,7 +461,7 @@ async function main() {
       '',
       '## Tools',
       '',
-      '- MCP: `dock mcp` (20 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
+      '- MCP: `dock mcp` (25 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
       '- CLI: `dock template <name> <out.docx>`, `dock structure --json`, `dock verify --json`.',
       '- REST: `GET /api/v1/schema`, `POST /api/v1/render?format=docx|html|md|json`.',
       '',
@@ -482,6 +500,7 @@ async function main() {
       '',
       'Format blok: title, subtitle, heading {level}, paragraph {align,bold},',
       'list {ordered,items}, table {header,rows}, image {src data URL, alt, width, height},',
+      'header {text}, footer {text,pageNumber}, toc, paragraph {footnote, comment},',
       'pagebreak, spacer.',
       '',
     ].join('\n');
@@ -607,6 +626,112 @@ async function main() {
     };
     if (flag('--json')) console.log(JSON.stringify(result, null, 2));
     else console.log(`image → ${path.relative(process.cwd(), out)} (${img.target}, ${img.width}x${img.height} EMU, block ${p.id})`);
+    return;
+  }
+
+  if (cmd === 'header' || cmd === 'footer') {
+    const sub = process.argv[3];
+    if (sub !== 'set') throw new Error(`usage: dock ${cmd} set <file.docx> <text> [--type default|first|even]${cmd === 'footer' ? ' [--page-number]' : ''} [--out f] [--project P] [--json]`);
+    const target = resolveTarget(process.argv[4]);
+    const text = process.argv[5];
+    if (text === undefined) throw new Error(`usage: dock ${cmd} set <file.docx> <text> [--type default|first|even]${cmd === 'footer' ? ' [--page-number]' : ''} [--out f] [--project P] [--json]`);
+    const type = arg('--type', 'default');
+    const { doc } = await readDoc(target.file);
+    const hf = cmd === 'header'
+      ? DK.ops.setHeader(doc, text, { type })
+      : DK.ops.setFooter(doc, text, { type });
+    if (cmd === 'footer' && flag('--page-number')) DK.ops.addPageNumber(doc, 'footer', { type });
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`set ${cmd} (${type}) to ${JSON.stringify(text)} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, part: cmd, type, text, part_name: hf.part, rel_id: hf.relId, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`${cmd} (${type}) → ${path.relative(process.cwd(), out)} (${hf.part}, ${JSON.stringify(text)})`);
+    return;
+  }
+
+  if (cmd === 'footnote') {
+    const sub = process.argv[3];
+    if (sub !== 'add') throw new Error('usage: dock footnote add <file.docx> --block <id> --text <text> [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const blockId = arg('--block');
+    const text = arg('--text');
+    if (!blockId || !text) throw new Error('usage: dock footnote add <file.docx> --block <id> --text <text> [--out f] [--project P] [--json]');
+    const { doc } = await readDoc(target.file);
+    const added = DK.ops.addFootnote(doc, blockId, text);
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`add footnote ${added.id} to block ${blockId} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, footnote_id: added.id, number: DK.ops.footnoteNumbers(doc)[added.id], block_id: blockId, text, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`footnote ${added.id} (no. ${result.number}) → ${path.relative(process.cwd(), out)} (${JSON.stringify(text)})`);
+    return;
+  }
+
+  if (cmd === 'comment') {
+    const sub = process.argv[3];
+    if (sub !== 'add') throw new Error('usage: dock comment add <file.docx> --block <id> --text <text> [--author <name>] [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const blockId = arg('--block');
+    const text = arg('--text');
+    if (!blockId || !text) throw new Error('usage: dock comment add <file.docx> --block <id> --text <text> [--author <name>] [--out f] [--project P] [--json]');
+    const { doc } = await readDoc(target.file);
+    const added = DK.ops.addComment(doc, blockId, text, arg('--author', 'DockAnything'));
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`add comment ${added.id} by ${added.comment.author} to block ${blockId} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, comment_id: added.id, number: DK.ops.commentNumbers(doc)[added.id], block_id: blockId, author: added.comment.author, text, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`comment ${added.id} (no. ${result.number}, ${added.comment.author}) → ${path.relative(process.cwd(), out)} (${JSON.stringify(text)})`);
+    return;
+  }
+
+  if (cmd === 'toc') {
+    const sub = process.argv[3];
+    if (sub !== 'update') throw new Error('usage: dock toc update <file.docx> [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const { doc } = await readDoc(target.file);
+    const res = DK.ops.updateToc(doc);
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`update table of contents (${res.entries} entries from ${res.headings} headings) in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, updated: res.updated, entries: res.entries, headings: res.headings, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`toc → ${path.relative(process.cwd(), out)} (${res.entries} entries from ${res.headings} headings)`);
+    return;
+  }
+
+  if (cmd === 'parts') {
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock parts <file.docx> [--json]');
+    const { doc } = await readDoc(file);
+    const fnNums = DK.ops.footnoteNumbers(doc);
+    const cmtNums = DK.ops.commentNumbers(doc);
+    const parts = {
+      file,
+      headers: (doc.headers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(doc, 'header', h.type) })),
+      footers: (doc.footers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(doc, 'footer', h.type) })),
+      footnotes: (doc.footnotes || []).filter((f) => !f.special).map((f) => ({
+        id: f.id, number: fnNums[f.id] || null, text: DK.ops.footnoteText(doc, f.id),
+      })),
+      comments: (doc.comments || []).map((c) => ({
+        id: c.id, number: cmtNums[c.id] || null, author: c.author, date: c.date, text: DK.ops.commentText(doc, c.id),
+      })),
+      toc: doc.toc ? { field: doc.toc.field, entries: DK.ops.tocEntries(doc) } : null,
+    };
+    if (flag('--json')) { console.log(JSON.stringify(parts, null, 2)); return; }
+    for (const h of parts.headers) console.log(`header (${h.type}, ${h.part}): ${h.text}`);
+    for (const h of parts.footers) console.log(`footer (${h.type}, ${h.part}): ${h.text}`);
+    for (const f of parts.footnotes) console.log(`footnote ${f.id} (no. ${f.number}): ${f.text}`);
+    for (const c of parts.comments) console.log(`comment ${c.id} (no. ${c.number}, ${c.author}): ${c.text}`);
+    if (parts.toc) {
+      console.log(`toc (${parts.toc.field ? 'field' : 'plain'}, ${parts.toc.entries.length} entries):`);
+      for (const e of parts.toc.entries) console.log(`  ${'  '.repeat(e.level - 1)}- ${e.text}`);
+    } else console.log('toc: tidak ada');
     return;
   }
 

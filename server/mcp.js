@@ -58,6 +58,17 @@ function docSummary(entry) {
     tracked_runs: tracked,
     dirty: entry.dirty,
     preview: DK.ops.docText(entry.doc).slice(0, 400),
+    parts: {
+      headers: (entry.doc.headers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(entry.doc, 'header', h.type) })),
+      footers: (entry.doc.footers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(entry.doc, 'footer', h.type) })),
+      footnotes: (entry.doc.footnotes || []).filter((f) => !f.special).map((f) => ({
+        id: f.id, number: DK.ops.footnoteNumbers(entry.doc)[f.id] || null, text: DK.ops.footnoteText(entry.doc, f.id),
+      })),
+      comments: (entry.doc.comments || []).map((c) => ({
+        id: c.id, number: DK.ops.commentNumbers(entry.doc)[c.id] || null, author: c.author, text: DK.ops.commentText(entry.doc, c.id),
+      })),
+      toc: entry.doc.toc ? { field: entry.doc.toc.field, entries: DK.ops.tocEntries(entry.doc) } : null,
+    },
   };
 }
 
@@ -105,7 +116,7 @@ function dropOpenForFile(abs) {
 const TOOLS = [
   {
     name: 'dock_generate',
-    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold}, list {ordered,items}, table {header,rows}, pagebreak, spacer. Returns a document id that every other dock_* tool accepts. With a goal instead of blocks, runs the generate → verify → fix → verify loop (same loop as `dock goal`) and returns the loop result + final report: verify verdict, remaining placeholders, human decisions, assumptions.',
+    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold,footnote,comment}, list {ordered,items}, table {header,rows}, image {src data URL, alt, width, height}, header {text}, footer {text,pageNumber}, toc, pagebreak, spacer. Returns a document id that every other dock_* tool accepts. With a goal instead of blocks, runs the generate → verify → fix → verify loop (same loop as `dock goal`) and returns the loop result + final report: verify verdict, remaining placeholders, human decisions, assumptions.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -301,6 +312,72 @@ const TOOLS = [
         height: { type: 'number', description: 'Display height in pixels' },
       },
       required: ['id', 'image_base64', 'name'],
+    },
+  },
+  {
+    name: 'dock_header_set',
+    description: 'Set the header text of an open document (default, first-page, or even-pages header). Creates the header part (word/headerN.xml + relationship + content type + sectPr reference) when the document has none. Same operation as `dock header set`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        text: { type: 'string', description: 'Header text (replaces the header content)' },
+        type: { type: 'string', enum: ['default', 'first', 'even'], description: 'Which header (default: default)' },
+      },
+      required: ['id', 'text'],
+    },
+  },
+  {
+    name: 'dock_footer_set',
+    description: 'Set the footer text of an open document (default, first-page, or even-pages footer). Creates the footer part when the document has none. With page_number=true a real PAGE field ("Page N", recomputed per page by Word) is appended. Same operation as `dock footer set`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        text: { type: 'string', description: 'Footer text (replaces the footer content)' },
+        type: { type: 'string', enum: ['default', 'first', 'even'], description: 'Which footer (default: default)' },
+        page_number: { type: 'boolean', description: 'Append a PAGE field after the text' },
+      },
+      required: ['id', 'text'],
+    },
+  },
+  {
+    name: 'dock_footnote_add',
+    description: 'Add a footnote anchored at the end of a paragraph: a marker run in the paragraph and a footnote entry in word/footnotes.xml. Returns the footnote id and its display number. Same operation as `dock footnote add`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        block_id: { type: 'string', description: 'Paragraph block id to anchor the footnote to' },
+        text: { type: 'string', description: 'Footnote text' },
+      },
+      required: ['id', 'block_id', 'text'],
+    },
+  },
+  {
+    name: 'dock_comment_add',
+    description: 'Add a comment anchored to a paragraph: a comment range over the paragraph, a marker run, and a comment entry in word/comments.xml. Returns the comment id and its display number. Same operation as `dock comment add`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        block_id: { type: 'string', description: 'Paragraph block id to anchor the comment to' },
+        text: { type: 'string', description: 'Comment text' },
+        author: { type: 'string', description: 'Comment author (default: DockAnything)' },
+      },
+      required: ['id', 'block_id', 'text'],
+    },
+  },
+  {
+    name: 'dock_toc_update',
+    description: 'Rebuild the table of contents from the document\'s current headings: entry labels are rewritten, entries are added or removed to match the heading count, and hyperlinks/PAGEREF fields are re-linked. Inserts a Word field TOC at the top when the document has none. Same operation as `dock toc update`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        after_block_id: { type: 'string', description: 'Block id to insert a new TOC after; omit to insert at the top (only used when no TOC exists yet)' },
+      },
+      required: ['id'],
     },
   },
   {
@@ -575,6 +652,58 @@ async function callTool(name, args) {
         },
         dirty: true,
       };
+    }
+    case 'dock_header_set': {
+      const entry = requireDoc(args.id);
+      if (typeof args.text !== 'string') throw new Error('dock_header_set needs {id, text}');
+      const hf = DK.ops.setHeader(entry.doc, args.text, { type: args.type || 'default' });
+      entry.dirty = true;
+      return {
+        part: hf.part, type: hf.type, rel_id: hf.relId,
+        text: DK.ops.headerFooterText(entry.doc, 'header', hf.type), dirty: true,
+      };
+    }
+    case 'dock_footer_set': {
+      const entry = requireDoc(args.id);
+      if (typeof args.text !== 'string') throw new Error('dock_footer_set needs {id, text}');
+      const hf = DK.ops.setFooter(entry.doc, args.text, { type: args.type || 'default' });
+      if (args.page_number) DK.ops.addPageNumber(entry.doc, 'footer', { type: args.type || 'default' });
+      entry.dirty = true;
+      return {
+        part: hf.part, type: hf.type, rel_id: hf.relId,
+        text: DK.ops.headerFooterText(entry.doc, 'footer', hf.type),
+        page_number: !!args.page_number, dirty: true,
+      };
+    }
+    case 'dock_footnote_add': {
+      const entry = requireDoc(args.id);
+      if (typeof args.block_id !== 'string' || typeof args.text !== 'string') {
+        throw new Error('dock_footnote_add needs {id, block_id, text}');
+      }
+      const added = DK.ops.addFootnote(entry.doc, args.block_id, args.text);
+      entry.dirty = true;
+      return {
+        footnote_id: added.id, number: DK.ops.footnoteNumbers(entry.doc)[added.id],
+        block_id: args.block_id, text: args.text, dirty: true,
+      };
+    }
+    case 'dock_comment_add': {
+      const entry = requireDoc(args.id);
+      if (typeof args.block_id !== 'string' || typeof args.text !== 'string') {
+        throw new Error('dock_comment_add needs {id, block_id, text}');
+      }
+      const added = DK.ops.addComment(entry.doc, args.block_id, args.text, args.author || 'DockAnything');
+      entry.dirty = true;
+      return {
+        comment_id: added.id, number: DK.ops.commentNumbers(entry.doc)[added.id],
+        block_id: args.block_id, author: added.comment.author, text: args.text, dirty: true,
+      };
+    }
+    case 'dock_toc_update': {
+      const entry = requireDoc(args.id);
+      const res = DK.ops.updateToc(entry.doc, args.after_block_id || null);
+      entry.dirty = true;
+      return { updated: res.updated, entries: res.entries, headings: res.headings, dirty: true };
     }
     case 'dock_set_page': {
       const entry = requireDoc(args.id);

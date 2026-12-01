@@ -107,8 +107,10 @@ try {
     'dock_insert_paragraph', 'dock_delete_block', 'dock_format', 'dock_review',
     'dock_save', 'dock_list', 'dock_set_paragraph', 'dock_set_list',
     'dock_insert_table', 'dock_set_page', 'dock_image_insert',
+    'dock_header_set', 'dock_footer_set', 'dock_footnote_add', 'dock_comment_add',
+    'dock_toc_update',
     'dock_negotiate', 'dock_chat', 'dock_bind', 'dock_refresh'];
-  check('tools/list has all 20 tools',
+  check('tools/list has all 25 tools',
     toolNames.length === expected.length && expected.every((t) => toolNames.includes(t)),
     `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
