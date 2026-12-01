@@ -90,9 +90,10 @@ try {
   const toolNames = (list.result.tools || []).map((t) => t.name);
   const expected = ['dock_open', 'dock_read', 'dock_structure', 'dock_replace',
     'dock_insert_paragraph', 'dock_delete_block', 'dock_format', 'dock_review',
-    'dock_save', 'dock_list'];
-  check('tools/list has all 10 tools',
-    expected.every((t) => toolNames.includes(t)), toolNames.join(', '));
+    'dock_save', 'dock_list', 'dock_set_paragraph', 'dock_set_list',
+    'dock_insert_table', 'dock_set_page'];
+  check('tools/list has all 14 tools',
+    expected.every((t) => toolNames.includes(t)), `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
   check('tool schemas present', openSchema && openSchema.required.includes('file'));
 
@@ -171,6 +172,35 @@ print('accept applied, w:del gone, text kept')
   const st2 = await tool('dock_structure', { id: opened.id });
   check('insert then delete leaves no trace',
     !st2.blocks.some((b) => b.text === 'BARIS-BARU-MCP'));
+
+  // 10b. Word-level formatting through MCP
+  const parBlock = structure.blocks.find((b) => b.type === 'paragraph');
+  const fmt = await tool('dock_set_paragraph', {
+    id: opened.id, block_id: parBlock.id, align: 'center', line_spacing: 1.5,
+  });
+  check('dock_set_paragraph applies', fmt.dirty === true && fmt.applied.jc === 'center');
+  const lst = await tool('dock_set_list', { id: opened.id, block_id: parBlock.id, kind: 'bullet' });
+  check('dock_set_list returns numId', !!lst.num_id, `numId=${lst.num_id}`);
+  const tbl = await tool('dock_insert_table', {
+    id: opened.id, after_block_id: parBlock.id, rows: 2, cols: 2,
+  });
+  check('dock_insert_table creates table', tbl.rows === 2, `table=${tbl.table_id}`);
+  const pg = await tool('dock_set_page', { id: opened.id, size: 'a4', orientation: 'landscape' });
+  check('dock_set_page updates geometry', pg.page.w > pg.page.h,
+    `${pg.page.w}x${pg.page.h} ${pg.page.orient}`);
+  await tool('dock_save', { id: opened.id });
+  const py3 = execFileSync('python3', ['-c', `
+import zipfile, sys
+z = zipfile.ZipFile(sys.argv[1])
+d = z.read('word/document.xml').decode()
+assert 'w:jc w:val="center"' in d, 'alignment missing'
+assert 'w:line="360"' in d, 'line spacing missing'
+assert '<w:numPr>' in d, 'list missing'
+assert len(d.split('<w:tbl>')) >= 3, 'table missing'
+assert 'word/numbering.xml' in z.namelist(), 'numbering part missing'
+print('center + 1.5 spacing + list + table + numbering all persisted')
+`, path.join(ws, 'sample.docx')], { encoding: 'utf8' }).trim();
+  check('Word-level edits persist in saved DOCX', true, py3);
 
   // 11. workspace escape is blocked
   let escaped = false;

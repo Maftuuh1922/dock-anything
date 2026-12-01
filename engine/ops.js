@@ -227,6 +227,210 @@
     return true;
   }
 
+  // --- Word-level operations -------------------------------------------------
+
+  /** Find a block anywhere in the document (top level or inside table cells). */
+  function findBlockDeep(doc, id) {
+    var found = null;
+    function walk(blocks) {
+      for (var i = 0; i < blocks.length && !found; i++) {
+        var b = blocks[i];
+        if (b.id === id) { found = b; return; }
+        if (b.type === 'table') {
+          b.rows.forEach(function (row) {
+            row.forEach(function (cell) { walk(cell.blocks); });
+          });
+        }
+      }
+    }
+    walk(doc.blocks);
+    return found;
+  }
+
+  function newParagraph(text, style) {
+    return {
+      type: 'paragraph',
+      id: ns.docx.nextId(),
+      style: style || null,
+      numId: null, ilvl: null, jc: null,
+      spacing: null, ind: null, shading: null, pageBreakBefore: false,
+      pPrRaw: null,
+      runs: text ? [{ text: text }] : [],
+      inlines: [],
+    };
+  }
+
+  /** Read the list label for a paragraph ("•", "1.", "a)" ...) or null. */
+  function listLabel(doc, p) {
+    if (p.numId === null || p.numId === undefined) return null;
+    var level = ns.docx.levelFor(doc.numbering, p.numId, parseInt(p.ilvl || '0', 10));
+    if (!level) return null;
+    if (level.numFmt === 'bullet') return level.lvlText || '\u2022';
+    return null; // numbered labels need sibling position; computed in listLabels()
+  }
+
+  /**
+   * Compute list labels for a whole block sequence: { blockId: label }.
+   * Numbered lists count preceding siblings sharing the same numId + ilvl.
+   */
+  function listLabels(doc) {
+    var out = {};
+    function walk(blocks) {
+      var counters = {};
+      blocks.forEach(function (b) {
+        if (b.type !== 'paragraph') return;
+        if (b.numId === null || b.numId === undefined) return;
+        var ilvl = parseInt(b.ilvl || '0', 10);
+        var level = ns.docx.levelFor(doc.numbering, b.numId, ilvl);
+        if (!level) return;
+        if (level.numFmt === 'bullet') { out[b.id] = level.lvlText || '\u2022'; return; }
+        var key = String(b.numId) + ':' + ilvl;
+        counters[key] = (counters[key] === undefined) ? (level.start || 1) : counters[key] + 1;
+        out[b.id] = formatNum(counters[key], level.numFmt, level.lvlText);
+      });
+    }
+    walk(doc.blocks);
+    doc.blocks.forEach(function (b) {
+      if (b.type === 'table') b.rows.forEach(function (row) {
+        row.forEach(function (cell) { walk(cell.blocks); });
+      });
+    });
+    return out;
+  }
+
+  function formatNum(n, fmt, lvlText) {
+    var num = String(n);
+    if (fmt === 'lowerLetter') num = String.fromCharCode(96 + ((n - 1) % 26) + 1);
+    else if (fmt === 'upperLetter') num = String.fromCharCode(64 + ((n - 1) % 26) + 1);
+    else if (fmt === 'lowerRoman') num = roman(n).toLowerCase();
+    else if (fmt === 'upperRoman') num = roman(n);
+    var text = (lvlText || '%1.').replace(/%[1-9]/g, num);
+    return text;
+  }
+
+  function roman(n) {
+    var map = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
+      [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    var out = '';
+    map.forEach(function (pair) {
+      while (n >= pair[0]) { out += pair[1]; n -= pair[0]; }
+    });
+    return out;
+  }
+
+  /** Update paragraph properties (Word's Home → Paragraph group). */
+  function setParagraphFormat(doc, blockId, attrs) {
+    var b = findBlockDeep(doc, blockId);
+    if (!b || b.type !== 'paragraph') throw new Error('setParagraphFormat: paragraph ' + blockId + ' not found');
+    ['jc', 'style', 'shading', 'pageBreakBefore'].forEach(function (k) {
+      if (attrs[k] !== undefined) b[k] = attrs[k];
+    });
+    if (attrs.spacing !== undefined) {
+      b.spacing = Object.assign({}, b.spacing || {}, attrs.spacing);
+      Object.keys(b.spacing).forEach(function (k) {
+        if (b.spacing[k] === null) delete b.spacing[k];
+      });
+      if (!Object.keys(b.spacing).length) b.spacing = null;
+    }
+    if (attrs.ind !== undefined) {
+      b.ind = Object.assign({}, b.ind || {}, attrs.ind);
+      Object.keys(b.ind).forEach(function (k) {
+        if (b.ind[k] === null) delete b.ind[k];
+      });
+      if (!Object.keys(b.ind).length) b.ind = null;
+    }
+    b.pPrEdited = true;
+    return b;
+  }
+
+  /** Toggle bullet/numbered list on one paragraph. kind: 'bullet' | 'number' | null */
+  function toggleList(doc, blockId, kind) {
+    var b = findBlockDeep(doc, blockId);
+    if (!b || b.type !== 'paragraph') throw new Error('toggleList: paragraph ' + blockId + ' not found');
+    var currentFmt = null;
+    if (b.numId !== null && b.numId !== undefined) {
+      var lv = ns.docx.levelFor(doc.numbering, b.numId, parseInt(b.ilvl || '0', 10));
+      currentFmt = lv ? (lv.numFmt === 'bullet' ? 'bullet' : 'number') : null;
+    }
+    if (!kind || currentFmt === kind) {
+      b.numId = null; b.ilvl = null; b.pPrEdited = true;
+      return null;
+    }
+    var ids = ns.docx.ensureNumbering(doc);
+    b.numId = kind === 'bullet' ? ids.bullet : ids.decimal;
+    b.ilvl = b.ilvl || 0;
+    b.pPrEdited = true;
+    return b.numId;
+  }
+
+  /** Increase/decrease indent by 720 twips (0.5 inch). */
+  function adjustIndent(doc, blockId, delta) {
+    var b = findBlockDeep(doc, blockId);
+    if (!b || b.type !== 'paragraph') throw new Error('adjustIndent: paragraph ' + blockId + ' not found');
+    var ind = Object.assign({}, b.ind || {});
+    var left = ind.left || 0;
+    left = Math.max(0, left + delta);
+    if (left === 0) delete ind.left; else ind.left = left;
+    b.ind = Object.keys(ind).length ? ind : null;
+    b.pPrEdited = true;
+    return b.ind;
+  }
+
+  /** Insert a table after a block id. */
+  function insertTable(doc, afterId, rows, cols) {
+    var table = { type: 'table', id: ns.docx.nextId(), tblPrRaw: null, tblGrid: null, rows: [] };
+    for (var r = 0; r < rows; r++) {
+      var row = [];
+      for (var c = 0; c < cols; c++) row.push({ tcPrRaw: null, blocks: [newParagraph('')] });
+      table.rows.push(row);
+    }
+    if (!afterId) { doc.blocks.unshift(table); return table; }
+    var idx = doc.blocks.findIndex(function (b) { return b.id === afterId; });
+    if (idx === -1) doc.blocks.push(table);
+    else doc.blocks.splice(idx + 1, 0, table);
+    return table;
+  }
+
+  /** Insert a page break before a new paragraph placed after `afterId`. */
+  function insertPageBreak(doc, afterId) {
+    var p = newParagraph('');
+    p.pageBreakBefore = true;
+    var idx = doc.blocks.findIndex(function (b) { return b.id === afterId; });
+    if (idx === -1) doc.blocks.push(p); else doc.blocks.splice(idx + 1, 0, p);
+    return p;
+  }
+
+  /** Remove character formatting from a paragraph (Clear All Formatting). */
+  function clearFormatting(p) {
+    p.runs.forEach(function (r) {
+      ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript',
+        'color', 'size', 'font', 'highlight'].forEach(function (k) { delete r[k]; });
+      r.rPrRaw = null;
+      r.rPrEdited = true;
+    });
+    return p;
+  }
+
+  /** Word/character counts like Word's status bar. */
+  function wordCount(doc) {
+    var text = docText(doc);
+    var words = text.split(/\s+/).filter(function (w) { return w.length > 0; }).length;
+    var chars = text.replace(/[\s\u000c]/g, '').length;
+    return { words: words, chars: chars, charsWithSpaces: text.length };
+  }
+
+  /** Page setup (Layout tab): patch margins, orientation, size. */
+  function setPage(doc, patch) {
+    doc.page = Object.assign({}, doc.page || {}, patch, { edited: true });
+    if (patch.orientation) {
+      var w = doc.page.w, h = doc.page.h;
+      if (patch.orientation === 'landscape' && w < h) { doc.page.w = h; doc.page.h = w; }
+      if (patch.orientation === 'portrait' && w > h) { doc.page.w = h; doc.page.h = w; }
+      doc.page.orient = patch.orientation;
+    }
+    return doc.page;
+  }
+
   ns.ops = {
     docText: docText,
     paragraphText: paragraphText,
@@ -239,5 +443,17 @@
     deleteBlock: deleteBlock,
     formatRange: formatRange,
     forEachBlock: forEachBlock,
+    findBlockDeep: findBlockDeep,
+    newParagraph: newParagraph,
+    listLabel: listLabel,
+    listLabels: listLabels,
+    setParagraphFormat: setParagraphFormat,
+    toggleList: toggleList,
+    adjustIndent: adjustIndent,
+    insertTable: insertTable,
+    insertPageBreak: insertPageBreak,
+    clearFormatting: clearFormatting,
+    wordCount: wordCount,
+    setPage: setPage,
   };
 })(globalThis.DockAnything = globalThis.DockAnything || {});

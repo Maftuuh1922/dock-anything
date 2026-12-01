@@ -202,6 +202,72 @@ const TOOLS = [
       properties: { dir: { type: 'string', description: 'Subdirectory of the workspace (default: root)' } },
     },
   },
+  {
+    name: 'dock_set_paragraph',
+    description: 'Set paragraph formatting: alignment, style (Heading1/Heading2/Title...), indent, line spacing, shading.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        block_id: { type: 'string' },
+        align: { type: 'string', enum: ['left', 'center', 'right', 'both'] },
+        style: { type: 'string', description: 'Normal | Heading1 | Heading2 | Heading3 | Title | NoSpacing' },
+        indent_left: { type: 'number', description: 'Left indent in twips (720 = 0.5 inch)' },
+        line_spacing: { type: 'number', description: 'Line spacing as a multiple (1.0, 1.15, 1.5, 2.0)' },
+        space_before: { type: 'number', description: 'Space before in twips' },
+        space_after: { type: 'number', description: 'Space after in twips' },
+        shading: { type: 'string', description: 'Hex fill like FFF2CC' },
+      },
+      required: ['id', 'block_id'],
+    },
+  },
+  {
+    name: 'dock_set_list',
+    description: 'Turn a paragraph into a bullet or numbered list item, or remove list formatting.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        block_id: { type: 'string' },
+        kind: { type: 'string', enum: ['bullet', 'number', 'none'] },
+      },
+      required: ['id', 'block_id', 'kind'],
+    },
+  },
+  {
+    name: 'dock_insert_table',
+    description: 'Insert a table after a block (or at the end) with the given rows and columns.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        after_block_id: { type: 'string' },
+        rows: { type: 'number' },
+        cols: { type: 'number' },
+      },
+      required: ['id', 'rows', 'cols'],
+    },
+  },
+  {
+    name: 'dock_set_page',
+    description: 'Page setup: margins (twips), orientation (portrait/landscape), page size (letter/a4).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        margins: {
+          type: 'object',
+          properties: {
+            top: { type: 'number' }, right: { type: 'number' },
+            bottom: { type: 'number' }, left: { type: 'number' },
+          },
+        },
+        orientation: { type: 'string', enum: ['portrait', 'landscape'] },
+        size: { type: 'string', enum: ['letter', 'a4'] },
+      },
+      required: ['id'],
+    },
+  },
 ];
 
 // --- tool execution ----------------------------------------------------------
@@ -281,6 +347,51 @@ async function callTool(name, args) {
     case 'dock_save': {
       const entry = requireDoc(args.id);
       return saveDoc(entry);
+    }
+    case 'dock_set_paragraph': {
+      const entry = requireDoc(args.id);
+      const attrs = {};
+      if (args.align) attrs.jc = args.align;
+      if (args.style !== undefined) attrs.style = args.style === 'Normal' ? null : args.style;
+      if (args.shading !== undefined) attrs.shading = args.shading;
+      if (args.indent_left !== undefined) attrs.ind = { left: args.indent_left };
+      if (args.line_spacing !== undefined) {
+        attrs.spacing = { line: Math.round(args.line_spacing * 240), lineRule: 'auto' };
+      }
+      if (args.space_before !== undefined || args.space_after !== undefined) {
+        attrs.spacing = Object.assign(attrs.spacing || {}, {
+          ...(args.space_before !== undefined ? { before: args.space_before } : {}),
+          ...(args.space_after !== undefined ? { after: args.space_after } : {}),
+        });
+      }
+      DK.ops.setParagraphFormat(entry.doc, args.block_id, attrs);
+      entry.dirty = true;
+      return { block_id: args.block_id, applied: attrs, dirty: true };
+    }
+    case 'dock_set_list': {
+      const entry = requireDoc(args.id);
+      const numId = DK.ops.toggleList(entry.doc, args.block_id,
+        args.kind === 'none' ? null : args.kind);
+      entry.dirty = true;
+      return { block_id: args.block_id, num_id: numId, kind: args.kind, dirty: true };
+    }
+    case 'dock_insert_table': {
+      const entry = requireDoc(args.id);
+      const table = DK.ops.insertTable(entry.doc, args.after_block_id || null,
+        Math.max(1, Math.min(50, args.rows)), Math.max(1, Math.min(20, args.cols)));
+      entry.dirty = true;
+      return { table_id: table.id, rows: table.rows.length, dirty: true };
+    }
+    case 'dock_set_page': {
+      const entry = requireDoc(args.id);
+      const patch = {};
+      if (args.margins) Object.assign(patch, args.margins);
+      if (args.orientation) patch.orientation = args.orientation;
+      if (args.size === 'letter') { patch.w = 12240; patch.h = 15840; }
+      if (args.size === 'a4') { patch.w = 11906; patch.h = 16838; }
+      const page = DK.ops.setPage(entry.doc, patch);
+      entry.dirty = true;
+      return { page: { w: page.w, h: page.h, orient: page.orient, top: page.top, left: page.left }, dirty: true };
     }
     case 'dock_list': {
       const dir = path.resolve(WORKSPACE, args.dir || '.');

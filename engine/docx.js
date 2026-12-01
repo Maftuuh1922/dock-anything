@@ -6,14 +6,16 @@
  * XML so round-trips never lose content the model does not understand.
  *
  * Model:
- *   doc   = { blocks: Block[], sectPr: string|null }
+ *   doc   = { blocks, sectPr, page, numbering, entries, rootAttrs }
  *   Block = paragraph | table | raw
- *   paragraph = { type:'paragraph', id, style, numId, ilvl, jc, pPrRaw, runs: Run[] }
- *   table     = { type:'table', id, rows: [[ paragraph[] ]] }
- *   raw       = { type:'raw', xml }            // anything we don't model yet
+ *   paragraph = { type:'paragraph', id, style, numId, ilvl, jc,
+ *                 spacing:{before,after,line,lineRule}, ind:{left,right,firstLine,hanging},
+ *                 shading, pageBreakBefore, pPrRaw, runs, inlines }
+ *   table     = { type:'table', id, rows: [[cell]], tblPrRaw, tblGrid }
+ *   cell      = { tcPrRaw, blocks }
  *   Run       = { text, bold, italic, underline, strike, superscript, subscript,
- *                 color, size, highlight, link, insAuthor, insDate, delAuthor, delDate,
- *                 rPrRaw }
+ *                 color, size, font, highlight, link, insAuthor, insDate, delAuthor, delDate }
+ *   page      = { w, h, orient, top, right, bottom, left, header, footer, cols }
  */
 (function (ns) {
   'use strict';
@@ -59,6 +61,11 @@
       var sv = parseInt(X.attr(sz, W + 'val'), 10);
       if (Number.isFinite(sv)) f.size = sv / 2; // half-points -> points
     }
+    var fonts = X.firstNamed(rPr, W + 'rFonts');
+    if (fonts) {
+      var ff = X.attr(fonts, W + 'ascii') || X.attr(fonts, W + 'hAnsi') || X.attr(fonts, W + 'cs');
+      if (ff) f.font = ff;
+    }
     var hl = X.firstNamed(rPr, W + 'highlight');
     if (hl) {
       var hv = X.attr(hl, W + 'val');
@@ -73,15 +80,20 @@
     // When formatting was edited through DockAnything, rebuild from the model;
     // when untouched, rPrRaw reproduces the original exactly.
     var parts = [];
+    if (fmt.font) {
+      parts.push('<w:rFonts w:ascii="' + X.escapeAttr(fmt.font) +
+        '" w:hAnsi="' + X.escapeAttr(fmt.font) +
+        '" w:cs="' + X.escapeAttr(fmt.font) + '"/>');
+    }
     if (fmt.bold) parts.push('<w:b/>');
     if (fmt.italic) parts.push('<w:i/>');
-    if (fmt.underline) parts.push('<w:u w:val="single"/>');
     if (fmt.strike) parts.push('<w:strike/>');
-    if (fmt.superscript) parts.push('<w:vertAlign w:val="superscript"/>');
-    if (fmt.subscript) parts.push('<w:vertAlign w:val="subscript"/>');
     if (fmt.color) parts.push('<w:color w:val="' + X.escapeAttr(fmt.color) + '"/>');
     if (fmt.size) parts.push('<w:sz w:val="' + Math.round(fmt.size * 2) + '"/>');
     if (fmt.highlight) parts.push('<w:highlight w:val="' + X.escapeAttr(fmt.highlight) + '"/>');
+    if (fmt.underline) parts.push('<w:u w:val="single"/>');
+    if (fmt.superscript) parts.push('<w:vertAlign w:val="superscript"/>');
+    if (fmt.subscript) parts.push('<w:vertAlign w:val="subscript"/>');
     if (!parts.length) return '';
     return '<w:rPr>' + parts.join('') + '</w:rPr>';
   }
@@ -100,7 +112,10 @@
       if (c.type !== 'el') { if (c.type === 'text') text += c.value; continue; }
       if (c.name === W + 'rPr') continue;
       if (c.name === W + 't' || c.name === W + 'delText') { text += X.textOf(c); continue; }
-      if (c.name === W + 'br') { text += '\n'; continue; }
+      if (c.name === W + 'br') {
+        text += X.attr(c, W + 'type') === 'page' ? '\n\u000c' : '\n';
+        continue;
+      }
       if (c.name === W + 'tab') { text += '\t'; continue; }
       if (c.name === W + 'noBreakHyphen') { text += '-'; continue; }
       unknown.push(X.serializeXml(c));
@@ -114,6 +129,14 @@
     return run;
   }
 
+  function twips(el, attr) {
+    if (!el) return null;
+    var v = X.attr(el, W + (attr || 'val'));
+    if (v === null || v === undefined || v === '') return null;
+    var n = parseInt(v, 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
   function parseParagraph(p, id) {
     var pPr = X.firstNamed(p, W + 'pPr');
     var block = {
@@ -123,6 +146,10 @@
       numId: null,
       ilvl: null,
       jc: null,
+      spacing: null,
+      ind: null,
+      shading: null,
+      pageBreakBefore: false,
       pPrRaw: null,
       runs: [],
       inlines: [], // raw XML for unmodeled inline children, {at, xml}
@@ -132,6 +159,7 @@
       block.pPrRaw = X.serializeXml(pPr);
       var pStyle = X.firstNamed(pPr, W + 'pStyle');
       if (pStyle) block.style = X.attr(pStyle, W + 'val');
+      if (X.firstNamed(pPr, W + 'pageBreakBefore')) block.pageBreakBefore = true;
       var numPr = X.firstNamed(pPr, W + 'numPr');
       if (numPr) {
         var numId = X.firstNamed(numPr, W + 'numId');
@@ -139,8 +167,30 @@
         if (numId) block.numId = X.attr(numId, W + 'val');
         if (ilvl) block.ilvl = X.attr(ilvl, W + 'val');
       }
+      var sp = X.firstNamed(pPr, W + 'spacing');
+      if (sp) {
+        var before = twips(sp, 'before'), after = twips(sp, 'after');
+        var line = twips(sp, 'line');
+        var rule = X.attr(sp, W + 'lineRule');
+        if (before !== null || after !== null || line !== null) {
+          block.spacing = { before: before, after: after, line: line, lineRule: rule || null };
+        }
+      }
+      var ind = X.firstNamed(pPr, W + 'ind');
+      if (ind) {
+        var l = twips(ind, 'left'), r2 = twips(ind, 'right');
+        var fl = twips(ind, 'firstLine'), hg = twips(ind, 'hanging');
+        if (l !== null || r2 !== null || fl !== null || hg !== null) {
+          block.ind = { left: l, right: r2, firstLine: fl, hanging: hg };
+        }
+      }
+      var shd = X.firstNamed(pPr, W + 'shd');
+      if (shd) {
+        var fill = X.attr(shd, W + 'fill');
+        if (fill && fill !== 'auto') block.shading = fill;
+      }
       var jc = X.firstNamed(pPr, W + 'jc');
-      if (jc) blockjc(block, jc);
+      if (jc) block.jc = X.attr(jc, W + 'val') || 'left';
     }
 
     var ctx = { track: null, author: null, date: null };
@@ -185,16 +235,14 @@
     return block;
   }
 
-  function blockjc(block, jc) {
-    block.jc = X.attr(jc, W + 'val') || 'left';
-  }
-
   // --- table parsing ---------------------------------------------------------
 
   function parseTable(tbl) {
-    var table = { type: 'table', id: nextId(), tblPrRaw: null, rows: [] };
+    var table = { type: 'table', id: nextId(), tblPrRaw: null, tblGrid: null, rows: [] };
     var tblPr = X.firstNamed(tbl, W + 'tblPr');
     if (tblPr) table.tblPrRaw = X.serializeXml(tblPr);
+    var grid = X.firstNamed(tbl, W + 'tblGrid');
+    if (grid) table.tblGrid = X.serializeXml(grid);
 
     for (var i = 0; i < tbl.children.length; i++) {
       var tr = tbl.children[i];
@@ -220,10 +268,113 @@
     return table;
   }
 
+  // --- numbering part --------------------------------------------------------
+
+  function parseNumbering(xmlStr) {
+    var out = { abstract: [], nums: {} };
+    if (!xmlStr) return out;
+    var root = X.parseXml(xmlStr);
+    for (var i = 0; i < root.children.length; i++) {
+      var el = root.children[i];
+      if (el.type !== 'el') continue;
+      if (el.name === W + 'abstractNum') {
+        var an = { id: X.attr(el, W + 'abstractNumId'), levels: [] };
+        for (var j = 0; j < el.children.length; j++) {
+          var lvl = el.children[j];
+          if (lvl.type !== 'el' || lvl.name !== W + 'lvl') continue;
+          var numFmtEl = X.firstNamed(lvl, W + 'numFmt');
+          var lvlTextEl = X.firstNamed(lvl, W + 'lvlText');
+          var startEl = X.firstNamed(lvl, W + 'start');
+          var pPrEl = X.firstNamed(lvl, W + 'pPr');
+          var indEl = pPrEl ? X.firstNamed(pPrEl, W + 'ind') : null;
+          an.levels.push({
+            ilvl: parseInt(X.attr(lvl, W + 'ilvl') || '0', 10),
+            numFmt: numFmtEl ? X.attr(numFmtEl, W + 'val') : 'decimal',
+            lvlText: lvlTextEl ? X.attr(lvlTextEl, W + 'val') : '',
+            start: startEl ? parseInt(X.attr(startEl, W + 'val'), 10) : 1,
+            left: indEl ? twips(indEl, 'left') : null,
+            hanging: indEl ? twips(indEl, 'hanging') : null,
+          });
+        }
+        out.abstract.push(an);
+      } else if (el.name === W + 'num') {
+        var absEl = X.firstNamed(el, W + 'abstractNumId');
+        out.nums[X.attr(el, W + 'numId')] = absEl ? X.attr(absEl, W + 'val') : null;
+      }
+    }
+    return out;
+  }
+
+  function abstractFor(numbering, numId) {
+    if (!numbering) return null;
+    var absId = numbering.nums[String(numId)];
+    if (absId === undefined || absId === null) return null;
+    for (var i = 0; i < numbering.abstract.length; i++) {
+      if (String(numbering.abstract[i].id) === String(absId)) return numbering.abstract[i];
+    }
+    return null;
+  }
+
+  function levelFor(numbering, numId, ilvl) {
+    var abs = abstractFor(numbering, numId);
+    if (!abs) return null;
+    var lv = ilvl || 0;
+    for (var i = 0; i < abs.levels.length; i++) {
+      if (abs.levels[i].ilvl === lv) return abs.levels[i];
+    }
+    return abs.levels[0] || null;
+  }
+
+  // --- page setup ------------------------------------------------------------
+
+  function parseSectPr(sectPr) {
+    var page = {
+      w: 12240, h: 15840, orient: 'portrait',
+      top: 1440, right: 1440, bottom: 1440, left: 1440,
+      header: 720, footer: 720, cols: 1,
+    };
+    if (!sectPr) return page;
+    var pgSz = X.firstNamed(sectPr, W + 'pgSz');
+    if (pgSz) {
+      var w = twips(pgSz, 'w'), h = twips(pgSz, 'h');
+      if (w) page.w = w;
+      if (h) page.h = h;
+      var orient = X.attr(pgSz, W + 'orient');
+      if (orient) page.orient = orient;
+    }
+    var pgMar = X.firstNamed(sectPr, W + 'pgMar');
+    if (pgMar) {
+      ['top', 'right', 'bottom', 'left', 'header', 'footer'].forEach(function (k) {
+        var v = twips(pgMar, k);
+        if (v !== null) page[k] = v;
+      });
+    }
+    var cols = X.firstNamed(sectPr, W + 'cols');
+    if (cols) {
+      var num = parseInt(X.attr(cols, W + 'num') || '1', 10);
+      if (Number.isFinite(num) && num > 0) page.cols = num;
+    }
+    page.raw = X.serializeXml(sectPr);
+    return page;
+  }
+
+  function serializeSectPr(page) {
+    if (page.raw && !page.edited) return page.raw;
+    var parts = [];
+    parts.push('<w:pgSz w:w="' + page.w + '" w:h="' + page.h + '"' +
+      (page.orient === 'landscape' ? ' w:orient="landscape"' : '') + '/>');
+    parts.push('<w:pgMar w:top="' + page.top + '" w:right="' + page.right +
+      '" w:bottom="' + page.bottom + '" w:left="' + page.left +
+      '" w:header="' + (page.header != null ? page.header : 720) +
+      '" w:footer="' + (page.footer != null ? page.footer : 720) +
+      '" w:gutter="0"/>');
+    if (page.cols && page.cols > 1) parts.push('<w:cols w:num="' + page.cols + '"/>');
+    return '<w:sectPr>' + parts.join('') + '</w:sectPr>';
+  }
+
   // --- document parse/serialize ---------------------------------------------
 
   function parseDocx(bytes) {
-    // sync-friendly core is async only for zip inflate; callers await.
     return ns.zip.readZip(bytes).then(function (entries) {
       var docEntry = entries.get('word/document.xml');
       if (!docEntry) throw new Error('not a DOCX: word/document.xml missing');
@@ -234,15 +385,32 @@
       var body = X.firstNamed(root, W + 'body');
       if (!body) throw new Error('not a DOCX: w:body missing');
 
-      var doc = { blocks: [], sectPr: null, rootAttrs: root.attrs.slice(), entries: entries };
+      var doc = {
+        blocks: [],
+        sectPr: null,
+        page: null,
+        numbering: { abstract: [], nums: {} },
+        rootAttrs: root.attrs.slice(),
+        entries: entries,
+      };
+
+      var numEntry = entries.get('word/numbering.xml');
+      if (numEntry) {
+        try { doc.numbering = parseNumbering(new TextDecoder().decode(numEntry.data)); }
+        catch (e) { doc.numbering = { abstract: [], nums: {} }; }
+      }
+
       for (var i = 0; i < body.children.length; i++) {
         var c = body.children[i];
         if (c.type !== 'el') continue;
         if (c.name === W + 'p') doc.blocks.push(parseParagraph(c));
         else if (c.name === W + 'tbl') doc.blocks.push(parseTable(c));
-        else if (c.name === W + 'sectPr') doc.sectPr = X.serializeXml(c);
-        else doc.blocks.push({ type: 'raw', id: nextId(), xml: X.serializeXml(c) });
+        else if (c.name === W + 'sectPr') {
+          doc.sectPr = X.serializeXml(c);
+          doc.page = parseSectPr(c);
+        } else doc.blocks.push({ type: 'raw', id: nextId(), xml: X.serializeXml(c) });
       }
+      if (!doc.page) doc.page = parseSectPr(null);
       return doc;
     });
   }
@@ -253,27 +421,40 @@
     else {
       var inner = '';
       if (block.style) inner += '<w:pStyle w:val="' + X.escapeAttr(block.style) + '"/>';
+      if (block.pageBreakBefore) inner += '<w:pageBreakBefore/>';
       if (block.numId !== null && block.numId !== undefined) {
         inner += '<w:numPr><w:ilvl w:val="' + X.escapeAttr(String(block.ilvl || 0)) +
           '"/><w:numId w:val="' + X.escapeAttr(String(block.numId)) + '"/></w:numPr>';
       }
-      if (block.jc) inner += '<w:jc w:val="' + X.escapeAttr(block.jc) + '"/>';
+      if (block.spacing) {
+        var sp = block.spacing;
+        var attrs = '';
+        if (sp.before != null) attrs += ' w:before="' + sp.before + '"';
+        if (sp.after != null) attrs += ' w:after="' + sp.after + '"';
+        if (sp.line != null) attrs += ' w:line="' + sp.line + '"';
+        if (sp.lineRule) attrs += ' w:lineRule="' + X.escapeAttr(sp.lineRule) + '"';
+        if (attrs) inner += '<w:spacing' + attrs + '/>';
+      }
+      if (block.ind) {
+        var ind = block.ind;
+        var ia = '';
+        if (ind.left != null) ia += ' w:left="' + ind.left + '"';
+        if (ind.right != null) ia += ' w:right="' + ind.right + '"';
+        if (ind.firstLine != null) ia += ' w:firstLine="' + ind.firstLine + '"';
+        if (ind.hanging != null) ia += ' w:hanging="' + ind.hanging + '"';
+        if (ia) inner += '<w:ind' + ia + '/>';
+      }
+      if (block.jc && block.jc !== 'left') inner += '<w:jc w:val="' + X.escapeAttr(block.jc) + '"/>';
+      if (block.shading) inner += '<w:shd w:val="clear" w:color="auto" w:fill="' +
+        X.escapeAttr(block.shading) + '"/>';
       pPr = inner ? '<w:pPr>' + inner + '</w:pPr>' : '';
     }
-
-    var insBy = {}, delBy = {};
-    block.runs.forEach(function (r, idx) {
-      if (r.insAuthor) (insBy[idx] = r.insAuthor);
-      if (r.delAuthor) (delBy[idx] = r.delAuthor);
-    });
 
     var out = [];
     var i = 0;
     var runs = block.runs;
     while (i < runs.length) {
       var r = runs[i];
-      // flush raw inlines positioned before this run
-      (block.inlines || []).forEach(function () {});
 
       if (r.insAuthor) {
         var author = r.insAuthor, date = r.insDate || '';
@@ -304,19 +485,17 @@
       if (inl.at >= runs.length) out.push(inl.xml);
     });
 
-    return '<w:p>' + pPr + out.join('') + '</w:p>';
+    var body = out.join('');
+    if (!body) body = '<w:r><w:t xml:space="preserve"></w:t></w:r>';
+    return '<w:p>' + pPr + body + '</w:p>';
   }
 
   function serializeRun(run, isDel) {
     var rPr = '';
     if (run.rPrRaw && !run.rPrEdited) rPr = run.rPrRaw;
-    else {
-      var rebuilt = serializeRPr(run);
-      rPr = rebuilt;
-    }
+    else rPr = serializeRPr(run);
     var parts = [];
     var text = run.text == null ? '' : String(run.text);
-    // Split on \n -> w:br, \t -> w:tab
     var segments = text.split('\n');
     segments.forEach(function (seg, idx) {
       if (idx > 0) parts.push('<w:br/>');
@@ -337,13 +516,32 @@
 
   function serializeTable(table) {
     var out = ['<w:tbl>'];
-    out.push(table.tblPrRaw || '<w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>');
+    out.push(table.tblPrRaw ||
+      '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' +
+      '<w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+      '<w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+      '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+      '<w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+      '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+      '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+      '</w:tblBorders></w:tblPr>');
+    if (table.tblGrid) out.push(table.tblGrid);
+    else {
+      var cols = table.rows[0] ? table.rows[0].length : 0;
+      if (cols) {
+        var wpt = Math.floor(9360 / cols);
+        out.push('<w:tblGrid>' + Array.from({ length: cols }, function () {
+          return '<w:gridCol w:w="' + wpt + '"/>';
+        }).join('') + '</w:tblGrid>');
+      }
+    }
     table.rows.forEach(function (row) {
       out.push('<w:tr>');
       row.forEach(function (cell) {
         out.push('<w:tc>');
-        out.push(cell.tcPrRaw || '<w:tcPr/>');
-        cell.blocks.forEach(function (b) { out.push(serializeBlock(b)); });
+        out.push(cell.tcPrRaw || '<w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>');
+        if (!cell.blocks.length) out.push('<w:p/>');
+        else cell.blocks.forEach(function (b) { out.push(serializeBlock(b)); });
         out.push('</w:tc>');
       });
       out.push('</w:tr>');
@@ -360,7 +558,9 @@
 
   function serializeDocx(doc) {
     var bodyInner = doc.blocks.map(serializeBlock).join('');
-    if (doc.sectPr) bodyInner += doc.sectPr;
+    if (doc.sectPr || doc.page) {
+      bodyInner += serializeSectPr(doc.page || parseSectPr(null));
+    }
     var rootAttrs = doc.rootAttrs && doc.rootAttrs.length
       ? doc.rootAttrs
       : [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']];
@@ -377,12 +577,125 @@
     return ns.zip.writeZip(entries);
   }
 
+  // --- numbering injection ---------------------------------------------------
+
+  var BULLET_ABSTRACT = '<w:abstractNum w:abstractNumId="__ID__">' +
+    '<w:multiLevelType w:val="hybridMultilevel"/>' +
+    '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/>' +
+    '<w:lvlText w:val="\u2022"/><w:lvlJc w:val="left"/>' +
+    '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>' +
+    '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="bullet"/>' +
+    '<w:lvlText w:val="o"/><w:lvlJc w:val="left"/>' +
+    '<w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>' +
+    '<w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="bullet"/>' +
+    '<w:lvlText w:val="\u25aa"/><w:lvlJc w:val="left"/>' +
+    '<w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr></w:lvl>' +
+    '</w:abstractNum>';
+
+  var DECIMAL_ABSTRACT = '<w:abstractNum w:abstractNumId="__ID__">' +
+    '<w:multiLevelType w:val="hybridMultilevel"/>' +
+    '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>' +
+    '<w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>' +
+    '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>' +
+    '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/>' +
+    '<w:lvlText w:val="%2)"/><w:lvlJc w:val="left"/>' +
+    '<w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>' +
+    '<w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="lowerRoman"/>' +
+    '<w:lvlText w:val="%3."/><w:lvlJc w:val="left"/>' +
+    '<w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr></w:lvl>' +
+    '</w:abstractNum>';
+
+  /**
+   * Ensure the document has numbering definitions for bullets and decimal lists.
+   * Returns { bullet: numId, decimal: numId }. Existing numbering definitions are
+   * preserved; new parts are added to the package only when needed.
+   */
+  function ensureNumbering(doc) {
+    if (doc._numberingIds) return doc._numberingIds;
+
+    var existing = doc.entries.get('word/numbering.xml');
+    var xmlStr = existing ? new TextDecoder().decode(existing.data) : null;
+    var nextAbstract = 0;
+    var nextNum = 1;
+
+    if (xmlStr) {
+      var ids = [], m;
+      var re = /w:abstractNumId="(\d+)"/g;
+      while ((m = re.exec(xmlStr))) ids.push(parseInt(m[1], 10));
+      nextAbstract = ids.length ? Math.max.apply(null, ids) + 1 : 0;
+      var numIds = [];
+      var re2 = /<w:num w:numId="(\d+)"/g;
+      while ((m = re2.exec(xmlStr))) numIds.push(parseInt(m[1], 10));
+      nextNum = numIds.length ? Math.max.apply(null, numIds) + 1 : 1;
+    }
+
+    var absBullet = nextAbstract, absDecimal = nextAbstract + 1;
+    var numBullet = nextNum, numDecimal = nextNum + 1;
+
+    var abstractChunk =
+      BULLET_ABSTRACT.replace('__ID__', String(absBullet)) +
+      DECIMAL_ABSTRACT.replace('__ID__', String(absDecimal));
+    var numChunk =
+      '<w:num w:numId="' + numBullet + '"><w:abstractNumId w:val="' + absBullet + '"/></w:num>' +
+      '<w:num w:numId="' + numDecimal + '"><w:abstractNumId w:val="' + absDecimal + '"/></w:num>';
+
+    var newXml;
+    if (xmlStr) {
+      // <w:num> elements must follow every <w:abstractNum>; insert abstract
+      // definitions before the first <w:num and nums before </w:numbering>.
+      var firstNum = xmlStr.indexOf('<w:num ');
+      if (firstNum === -1) {
+        newXml = xmlStr.replace('</w:numbering>', abstractChunk + numChunk + '</w:numbering>');
+      } else {
+        newXml = xmlStr.slice(0, firstNum) + abstractChunk + xmlStr.slice(firstNum)
+          .replace('</w:numbering>', numChunk + '</w:numbering>');
+      }
+    } else {
+      newXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        abstractChunk + numChunk + '</w:numbering>';
+    }
+
+    doc.entries.set('word/numbering.xml', { data: new TextEncoder().encode(newXml) });
+    patchContentTypes(doc);
+    patchRels(doc);
+
+    doc.numbering = parseNumbering(newXml);
+    doc._numberingIds = { bullet: numBullet, decimal: numDecimal };
+    return doc._numberingIds;
+  }
+
+  function patchContentTypes(doc) {
+    var ct = doc.entries.get('[Content_Types].xml');
+    if (!ct) return;
+    var s = new TextDecoder().decode(ct.data);
+    if (s.indexOf('/word/numbering.xml') !== -1) return;
+    s = s.replace('</Types>',
+      '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>');
+    doc.entries.set('[Content_Types].xml', { data: new TextEncoder().encode(s) });
+  }
+
+  function patchRels(doc) {
+    var rels = doc.entries.get('word/_rels/document.xml.rels');
+    if (!rels) return;
+    var s = new TextDecoder().decode(rels.data);
+    if (s.indexOf('numbering.xml') !== -1) return;
+    s = s.replace('</Relationships>',
+      '<Relationship Id="rIdDockNum1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>');
+    doc.entries.set('word/_rels/document.xml.rels', { data: new TextEncoder().encode(s) });
+  }
+
   ns.docx = {
     parseDocx: parseDocx,
     serializeDocx: serializeDocx,
     parseParagraph: parseParagraph,
     serializeParagraph: serializeParagraph,
     serializeBlock: serializeBlock,
+    parseSectPr: parseSectPr,
+    serializeSectPr: serializeSectPr,
+    levelFor: levelFor,
+    abstractFor: abstractFor,
+    ensureNumbering: ensureNumbering,
     nextId: nextId,
   };
 })(globalThis.DockAnything = globalThis.DockAnything || {});

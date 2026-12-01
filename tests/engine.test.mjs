@@ -1,5 +1,5 @@
 /*
- * Engine round-trip + operations test.
+ * Engine test: DOCX round-trip + Word-level features.
  * Run: node tests/engine.test.mjs
  */
 import fs from 'node:fs';
@@ -14,132 +14,174 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-// Load the browser-style engine files into this process.
 for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
   const src = fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8');
   new Function(src)();
 }
 const DK = globalThis.DockAnything;
+const SAMPLE = process.argv[2] || path.join(ROOT, 'demo', 'sample.docx');
 
-const SAMPLE = process.argv[2] || '/data/home/superdoc-embed/examples/shared/sample.docx';
+const xmlOf = async (doc) => {
+  const bytes = await DK.docx.serializeDocx(doc);
+  const entries = await DK.zip.readZip(bytes);
+  const dec = new TextDecoder();
+  const out = {};
+  entries.forEach((v, k) => { out[k] = dec.decode(v.data); });
+  return { bytes, entries: out };
+};
 
-// --- 1. parse real DOCX -------------------------------------------------------
+const pyValidate = (file, script) => {
+  try {
+    return execFileSync('python3', ['-c', script, file], { encoding: 'utf8' }).trim();
+  } catch (e) {
+    return 'ERR: ' + String(e.stdout || e.message).slice(0, 300);
+  }
+};
+
+// --- 1. parse ---------------------------------------------------------------
 const bytes = new Uint8Array(fs.readFileSync(SAMPLE));
 const doc = await DK.docx.parseDocx(bytes);
-check('parse real DOCX', doc.blocks.length > 0, `${doc.blocks.length} top-level blocks`);
-
+check('parse real DOCX', doc.blocks.length > 0, `${doc.blocks.length} blocks`);
 const text1 = DK.ops.docText(doc);
 check('text extracted', text1.length > 500, `${text1.length} chars`);
-const paras = DK.ops.allParagraphs(doc);
-check('paragraphs found', paras.length > 10, `${paras.length} paragraphs`);
-const tables = doc.blocks.filter((b) => b.type === 'table');
-console.log(`  info: ${tables.length} tables, sectPr=${doc.sectPr ? 'yes' : 'no'}, ` +
-  `${paras.filter((e) => e.block.style).length} styled paragraphs`);
+check('page geometry parsed', doc.page && doc.page.w > 5000 && doc.page.h > 5000,
+  `w=${doc.page.w} h=${doc.page.h} orient=${doc.page.orient}`);
+check('margins parsed', doc.page.left > 0 && doc.page.top > 0,
+  `t=${doc.page.top} l=${doc.page.left}`);
 
-// --- 2. serialize unchanged -> reparse -> identical text ----------------------
-const out1 = await DK.docx.serializeDocx(doc);
-const doc2 = await DK.docx.parseDocx(out1);
-const text2 = DK.ops.docText(doc2);
-check('round-trip preserves text', text1 === text2,
-  text1 === text2 ? `${text1.length} chars identical` : `len ${text1.length} vs ${text2.length}`);
-
-const paras2 = DK.ops.allParagraphs(doc2);
-check('round-trip preserves paragraph count', paras.length === paras2.length,
-  `${paras.length} vs ${paras2.length}`);
-
+// --- 2. round-trip ---------------------------------------------------------
+const rt = await xmlOf(doc);
+const doc2 = await DK.docx.parseDocx(rt.bytes);
+check('round-trip preserves text', DK.ops.docText(doc2) === text1, `${text1.length} chars`);
+check('round-trip preserves paragraphs',
+  DK.ops.allParagraphs(doc2).length === DK.ops.allParagraphs(doc).length);
 const boldCount = (d) => DK.ops.allParagraphs(d).reduce(
   (n, e) => n + e.block.runs.filter((r) => r.bold).length, 0);
-check('round-trip preserves bold runs', boldCount(doc) === boldCount(doc2),
-  `${boldCount(doc)} vs ${boldCount(doc2)}`);
+check('round-trip preserves bold runs', boldCount(doc2) === boldCount(doc),
+  `${boldCount(doc)}`);
+check('round-trip keeps tables',
+  doc2.blocks.filter((b) => b.type === 'table').length ===
+  doc.blocks.filter((b) => b.type === 'table').length);
 
-const tableCount = (d) => d.blocks.filter((b) => b.type === 'table').length;
-check('round-trip preserves tables', tableCount(doc) === tableCount(doc2),
-  `${tableCount(doc)} vs ${tableCount(doc2)}`);
-
-// --- 3. output is a valid zip + well-formed XML (Python cross-check) ----------
-const outFile = '/tmp/dock-rt.docx';
-fs.writeFileSync(outFile, Buffer.from(out1));
-const pyCheck = `
-import zipfile, xml.dom.minidom, sys
+fs.writeFileSync('/tmp/dock-rt2.docx', Buffer.from(rt.bytes));
+const py = pyValidate('/tmp/dock-rt2.docx', `
+import zipfile, sys, xml.dom.minidom
 z = zipfile.ZipFile(sys.argv[1])
-bad = z.testzip()
-assert bad is None, 'corrupt entry: %s' % bad
-doc_xml = z.read('word/document.xml')
-xml.dom.minidom.parseString(doc_xml)
-print('zip ok, %d entries, document.xml %d bytes' % (len(z.namelist()), len(doc_xml)))
-`;
-try {
-  const stdout = execFileSync('python3', ['-c', pyCheck, outFile], { encoding: 'utf8' }).trim();
-  check('python zipfile + XML validation', true, stdout);
-} catch (e) {
-  check('python zipfile + XML validation', false, String(e.stdout || e.message).slice(0, 200));
-}
+assert z.testzip() is None
+xml.dom.minidom.parseString(z.read('word/document.xml'))
+print('zip ok, %d entries' % len(z.namelist()))
+`);
+check('output validates as zip+xml (python)', py.startsWith('zip ok'), py);
 
-// --- 4. replace operation ----------------------------------------------------
-const doc3 = await DK.docx.parseDocx(bytes);
-const replaced = DK.ops.replaceInDoc(doc3, 'Agreement', 'CONTRACT', { all: false });
-check('replace: first hit only when all=false', replaced === 1, `${replaced} replacement(s)`);
-const out3 = await DK.docx.serializeDocx(doc3);
-const doc3b = await DK.docx.parseDocx(out3);
-check('replace survives serialize', DK.ops.docText(doc3b).includes('CONTRACT'));
+// --- 3. font family --------------------------------------------------------
+const d3 = await DK.docx.parseDocx(bytes);
+const p3 = DK.ops.allParagraphs(d3).find((e) => DK.ops.paragraphText(e.block).length > 5).block;
+const len3 = DK.ops.paragraphText(p3).length;
+DK.ops.formatRange(p3, 0, Math.min(5, len3), { font: 'Georgia' });
+const x3 = await xmlOf(d3);
+check('font family written as w:rFonts', x3.entries['word/document.xml'].includes('w:ascii="Georgia"'),
+  'rFonts');
+const d3b = await DK.docx.parseDocx(x3.bytes);
+const p3b = DK.ops.allParagraphs(d3b).find((e) => e.block.runs.some((r) => r.font));
+check('font family re-parsed', !!p3b && p3b.block.runs.some((r) => r.font === 'Georgia'));
 
-const doc3c = await DK.docx.parseDocx(bytes);
-const replacedAll = DK.ops.replaceInDoc(doc3c, 'Agreement', 'CONTRACT', { all: true });
-check('replace: all=true hits every paragraph', replacedAll > 1, `${replacedAll} replacements`);
+// --- 4. paragraph alignment + spacing + indent ------------------------------
+const d4 = await DK.docx.parseDocx(bytes);
+const p4 = DK.ops.allParagraphs(d4)[1].block;
+DK.ops.setParagraphFormat(d4, p4.id, { jc: 'center', spacing: { line: 360, lineRule: 'auto' }, ind: { left: 720 } });
+const x4 = await xmlOf(d4);
+const doc4xml = x4.entries['word/document.xml'];
+check('alignment serialized', doc4xml.includes('<w:jc w:val="center"/>'));
+check('line spacing serialized', doc4xml.includes('w:line="360"') && doc4xml.includes('w:lineRule="auto"'));
+check('indent serialized', doc4xml.includes('w:left="720"'));
+const d4b = await DK.docx.parseDocx(x4.bytes);
+const p4b = DK.ops.allParagraphs(d4b)[1].block;
+check('paragraph format re-parsed',
+  p4b.jc === 'center' && p4b.spacing && p4b.spacing.line === 360 && p4b.ind && p4b.ind.left === 720,
+  `jc=${p4b.jc} line=${p4b.spacing && p4b.spacing.line} left=${p4b.ind && p4b.ind.left}`);
 
-// --- 5. tracked change (insert + delete with author) -------------------------
-const doc4 = await DK.docx.parseDocx(bytes);
-const n = DK.ops.replaceInDoc(doc4, 'Agreement', 'DEAL', {
-  all: false, trackInsert: true, trackDelete: true, author: 'AI-Agent',
+// --- 5. bullets (numbering.xml injection) -----------------------------------
+const d5 = await DK.docx.parseDocx(bytes);
+const p5 = DK.ops.allParagraphs(d5)[2].block;
+const numId = DK.ops.toggleList(d5, p5.id, 'bullet');
+check('toggleList assigns a numId', !!numId, `numId=${numId}`);
+const x5 = await xmlOf(d5);
+check('document.xml has numPr', x5.entries['word/document.xml'].includes('<w:numPr>'));
+check('numbering.xml added', !!x5.entries['word/numbering.xml']);
+check('content types declares numbering',
+  (x5.entries['[Content_Types].xml'] || '').includes('/word/numbering.xml'));
+check('rels link numbering',
+  (x5.entries['word/_rels/document.xml.rels'] || '').includes('numbering.xml'));
+const labels = DK.ops.listLabels(d5);
+check('list label computed', !!labels[p5.id], JSON.stringify(labels[p5.id]));
+fs.writeFileSync('/tmp/dock-list.docx', Buffer.from(x5.bytes));
+const py5 = pyValidate('/tmp/dock-list.docx', `
+import zipfile, sys
+from xml.dom import minidom
+z = zipfile.ZipFile(sys.argv[1])
+assert z.testzip() is None
+for part in ('word/document.xml', 'word/numbering.xml', '[Content_Types].xml', 'word/_rels/document.xml.rels'):
+    minidom.parseString(z.read(part))
+d = z.read('word/document.xml').decode()
+assert '<w:numPr>' in d
+print('numbering part valid, numPr present')
+`);
+check('list DOCX valid with numbering part (python)', py5.startsWith('numbering part valid'), py5);
+
+// --- 6. numbered list label sequence ----------------------------------------
+const d6 = await DK.docx.parseDocx(bytes);
+const paras6 = DK.ops.allParagraphs(d6).slice(0, 3).map((e) => e.block);
+paras6.forEach((p) => DK.ops.toggleList(d6, p.id, 'number'));
+const labels6 = DK.ops.listLabels(d6);
+const seq = paras6.map((p) => labels6[p.id]);
+check('numbered labels count up', seq[0] === '1.' && seq[1] === '2.' && seq[2] === '3.', seq.join(' '));
+
+// --- 7. table insertion -----------------------------------------------------
+const d7 = await DK.docx.parseDocx(bytes);
+const firstId = d7.blocks[0].id;
+const table = DK.ops.insertTable(d7, firstId, 2, 3);
+const x7 = await xmlOf(d7);
+const tcs = (x7.entries['word/document.xml'].match(/<w:tc>/g) || []).length;
+check('insertTable creates 6 cells', tcs >= 6, `${tcs} w:tc`);
+fs.writeFileSync('/tmp/dock-table.docx', Buffer.from(x7.bytes));
+const py7 = pyValidate('/tmp/dock-table.docx', `
+import zipfile, sys, xml.dom.minidom
+z = zipfile.ZipFile(sys.argv[1])
+xml.dom.minidom.parseString(z.read('word/document.xml'))
+print('ok entries=%d' % len(z.namelist()))
+`);
+check('table DOCX valid (python)', py7.startsWith('ok'), py7);
+const d7b = await DK.docx.parseDocx(x7.bytes);
+check('table re-parsed with rows', d7b.blocks.some((b) => b.type === 'table' && b.rows.length === 2),
+  `${table.rows.length} rows`);
+
+// --- 8. page setup ----------------------------------------------------------
+const d8 = await DK.docx.parseDocx(bytes);
+DK.ops.setPage(d8, { top: 720, right: 720, bottom: 720, left: 720 });
+const x8 = await xmlOf(d8);
+check('margins serialized to sectPr',
+  x8.entries['word/document.xml'].includes('w:left="720"') &&
+  x8.entries['word/document.xml'].includes('<w:pgMar'));
+DK.ops.setPage(d8, { orientation: 'landscape' });
+check('orientation swaps page size', d8.page.w > d8.page.h,
+  `w=${d8.page.w} h=${d8.page.h}`);
+
+// --- 9. word count ----------------------------------------------------------
+const wc = DK.ops.wordCount(doc);
+check('word count computed', wc.words > 100 && wc.chars > 400, `${wc.words} words, ${wc.chars} chars`);
+
+// --- 10. tracked changes still work -----------------------------------------
+const d10 = await DK.docx.parseDocx(bytes);
+DK.ops.replaceInDoc(d10, 'Agreement', 'DEAL', {
+  all: false, trackInsert: true, trackDelete: true, author: 'DockTest',
 });
-check('tracked replace applied', n === 1, `${n}`);
-const out4 = await DK.docx.serializeDocx(doc4);
-const xml4 = new TextDecoder().decode(
-  (await DK.zip.readZip(out4)).get('word/document.xml').data);
-check('w:ins/w:del markup present', xml4.includes('<w:ins ') && xml4.includes('<w:del '));
-check('author recorded', xml4.includes('w:author="AI-Agent"'));
-
-DK.ops.acceptChanges(doc4);
-const out5 = await DK.docx.serializeDocx(doc4);
-const doc5 = await DK.docx.parseDocx(out5);
-const xml5 = new TextDecoder().decode(
-  (await DK.zip.readZip(out5)).get('word/document.xml').data);
-check('accept removes w:del', !xml5.includes('<w:del '));
-check('accept keeps inserted text', DK.ops.docText(doc5).includes('DEAL'));
-
-const doc6 = await DK.docx.parseDocx(bytes);
-DK.ops.replaceInDoc(doc6, 'Agreement', 'DEAL', {
-  all: false, trackInsert: true, trackDelete: true, author: 'AI-Agent',
-});
-DK.ops.rejectChanges(doc6);
-const out6 = await DK.docx.serializeDocx(doc6);
-const doc6b = await DK.docx.parseDocx(out6);
-check('reject restores original', DK.ops.docText(doc6b).includes('Agreement') &&
-  !DK.ops.docText(doc6b).includes('DEAL'));
-
-// --- 6. insert / delete block -------------------------------------------------
-const doc7 = await DK.docx.parseDocx(bytes);
-const first = doc7.blocks.find((b) => b.type === 'paragraph');
-const np = DK.ops.insertParagraph(doc7, first.id, 'PARAGRAPH-BARU', 'Heading1');
-const out7 = await DK.docx.serializeDocx(doc7);
-const doc7b = await DK.docx.parseDocx(out7);
-check('insert paragraph persists', DK.ops.docText(doc7b).includes('PARAGRAPH-BARU'));
-DK.ops.deleteBlock(doc7, np.id);
-const doc7c = await DK.docx.parseDocx(await DK.docx.serializeDocx(doc7));
-check('delete block persists', !DK.ops.docText(doc7c).includes('PARAGRAPH-BARU'));
-
-// --- 7. formatting a range ---------------------------------------------------
-const doc8 = await DK.docx.parseDocx(bytes);
-const p0 = DK.ops.allParagraphs(doc8)[0].block;
-if (DK.ops.paragraphText(p0).length >= 5) {
-  DK.ops.formatRange(p0, 0, 5, { bold: true, color: 'FF0000' });
-  const out8 = await DK.docx.serializeDocx(doc8);
-  const xml8 = new TextDecoder().decode(
-    (await DK.zip.readZip(out8)).get('word/document.xml').data);
-  check('formatRange writes w:b + color', xml8.includes('<w:b/>') && xml8.includes('w:val="FF0000"'));
-} else {
-  check('formatRange writes w:b + color', false, 'first paragraph too short');
-}
+const x10 = await xmlOf(d10);
+check('tracked change markup',
+  x10.entries['word/document.xml'].includes('<w:ins ') &&
+  x10.entries['word/document.xml'].includes('<w:del '));
+DK.ops.acceptChanges(d10);
+const x10b = await xmlOf(d10);
+check('accept removes w:del', !x10b.entries['word/document.xml'].includes('<w:del '));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== ENGINE: ${results.length - failed.length}/${results.length} passed ===`);

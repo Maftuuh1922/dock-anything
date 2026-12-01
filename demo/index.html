@@ -3,81 +3,35 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DockAnything — editor DOCX sendiri</title>
+  <title>DockAnything — editor DOCX ala Word</title>
   <style>
-    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
-      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: #f6f8fa;
+      background: #ebebeb;
+      font: 13px/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
       color: #1f2328;
     }
-    header { padding: 18px 24px 6px; max-width: 1100px; margin: 0 auto; }
-    h1 { font-size: 19px; margin: 0 0 4px; }
-    p.sub { margin: 0; color: #57606a; font-size: 13px; }
-    main { max-width: 1100px; margin: 0 auto; padding: 14px 24px 40px; }
-    #editor { height: 78vh; }
-    #log {
-      margin-top: 12px; background: #0d1117; color: #7ee787;
-      font: 12px/1.6 ui-monospace, Menlo, monospace;
-      padding: 10px 12px; border-radius: 8px; max-height: 130px; overflow: auto;
-      white-space: pre-wrap;
-    }
-    .hint { color: #57606a; font-size: 13px; margin-top: 8px; }
-    code { background: #eff1f3; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+    .wrap { height: 100%; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; }
+    #editor { flex: 1; min-height: 0; }
   </style>
 </head>
 <body>
-  <header>
-    <h1>DockAnything — editor DOCX</h1>
-    <p class="sub">
-      Engine DOCX, parser, serializer, dan renderer ditulis dari nol — bukan wrapper.
-      Backend cukup dua endpoint: <code>GET /doc</code> dan <code>POST /save</code>.
-    </p>
-  </header>
-
-  <main>
+  <div class="wrap">
     <div
       id="editor"
       data-dock-anything
       data-src="/doc"
       data-save-url="/save"
       data-locale="id"
-      data-export-name="dokumen"
       data-file-name="dokumen.docx"
-      style="height:78vh"
+      data-user-name="DockAnything"
     ></div>
-
-    <div id="log">menunggu event…</div>
-
-    <p class="hint">
-      Event: <code>dock:ready</code>, <code>dock:save</code>, <code>dock:download</code>,
-      <code>dock:open</code>, <code>dock:change</code>, <code>dock:error</code> — semua <code>bubbles</code>.
-      MCP server: <code>node server/mcp.js</code> untuk Hermes / opencode / Claude Code.
-    </p>
-  </main>
+  </div>
 
   <script src="/engine/zip.js"></script>
   <script src="/engine/xml.js"></script>
   <script src="/engine/docx.js"></script>
   <script src="/engine/ops.js"></script>
   <script src="/dock-anything.js"></script>
-  <script>
-    var logEl = document.getElementById('log');
-    function log(msg) {
-      logEl.textContent = new Date().toISOString().slice(11, 19) + '  ' + msg + '\n' + logEl.textContent;
-    }
-    ['dock:ready', 'dock:save', 'dock:download', 'dock:open', 'dock:change', 'dock:error']
-      .forEach(function (name) {
-        document.getElementById('editor').addEventListener(name, function (e) {
-          var extra = '';
-          if (name === 'dock:save') extra = JSON.stringify(e.detail.response || {});
-          if (name === 'dock:error') extra = (e.detail.phase || '') + ' ' + ((e.detail.error && e.detail.error.message) || '');
-          if (name === 'dock:change') extra = e.detail.reason;
-          if (name === 'dock:open') extra = e.detail.name;
-          log(name + (extra ? ' → ' + extra : ''));
-        });
-      });
-  </script>
 </body>
 </html>

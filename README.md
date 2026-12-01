@@ -1,48 +1,70 @@
 # DockAnything
 
-**Document engine, editor, and MCP server — built from scratch, not a wrapper.**
+**Own DOCX engine + Word-style web editor + MCP server for AI agents. Zero dependencies.**
 
 ![DockAnything editor](docs/screenshot.png)
 
-*The editor rendering a real DOCX: own ZIP+XML parser, own OOXML serializer, own
-renderer — typing, bold toolbar, tracked save (`dock:save` → 22.5 KB) all live in
-this frame.*
+*A real .docx opened in the editor: Word 365 ribbon (File · Home · Insert · Layout ·
+Review · Help), Clipboard/Font/Paragraph/Styles/Editing groups, paginated A4/Letter
+pages with margins and shadows, and a Word status bar (page x of y, words, zoom).*
 
-DockAnything reads, edits, and writes Word (DOCX) files with its own ZIP parser,
-XML parser, OOXML model, serializer, and browser renderer. It ships as:
-
-- an **engine** you can run in Node or the browser (zero dependencies),
-- an **embeddable web editor** (own renderer, not ProseMirror, not SuperDoc),
-- an **MCP server** so AI agents (Hermes, opencode, Claude Code, Cursor…) can read
-  and edit DOCX files with tracked changes,
-- a **CLI-style HTTP contract** any backend can serve: `GET` a file, `POST` a file.
+DockAnything reads, edits and writes Word (DOCX) files with its own ZIP parser, XML
+parser, OOXML model, serializer and renderer — no Office, no SuperDoc, no ProseMirror,
+no runtime dependencies.
 
 ```
-engine/zip.js      ZIP reader/writer (store + deflate, browser & Node)
-engine/xml.js      XML parser/serializer for OOXML
-engine/docx.js     document.xml -> model -> document.xml (round-trip safe)
-engine/ops.js      replace / tracked changes / format / insert / delete
-editor/dock-anything.js   browser widget (render, edit, toolbar, save)
-server/mcp.js      MCP server (JSON-RPC over stdio, 10 tools)
-server/http.js     reference HTTP server + demo
-demo/index.html    self-contained demo page
+engine/zip.js             ZIP reader/writer (store + deflate, browser & Node)
+engine/xml.js             XML parser/serializer for OOXML
+engine/docx.js            document.xml ⇄ model, numbering part, page setup
+engine/ops.js             text + Word-level operations
+editor/dock-anything.js   Word-style editor widget (ribbon, pages, status bar)
+server/mcp.js             MCP server (JSON-RPC over stdio, 14 tools)
+server/http.js            reference HTTP server + demo
+demo/index.html           self-contained demo page
 ```
 
-## Engine guarantees (tested)
+## Word-style editor
 
-- **Round-trip fidelity**: parse a real DOCX → serialize → parse again → identical
-  text, paragraph count, bold runs, and tables. Unmodeled OOXML constructs are kept
-  as raw XML, so nothing is silently dropped.
-- **Valid output**: written files pass Python `zipfile.testzip()` + XML
-  well-formedness checks, and reopen in the engine.
-- **Tracked changes**: `w:ins` / `w:del` with author + date, accept/reject flow.
+| Ribbon tab | Groups | Controls |
+|---|---|---|
+| **File** | — | Open, Save, Download |
+| **Home** | Clipboard | Paste, Cut, Copy, Format Painter |
+| | Font | Font family, size, grow/shrink, **B** *I* <u>U</u> ~~S~~, x₂, x², font color, highlight, clear formatting |
+| | Paragraph | Bullets, numbering, indent ±, align left/center/right/justify, line spacing, shading |
+| | Styles | Normal · No Spacing · Heading 1–3 · Title gallery |
+| | Editing | Find, Replace, Select All |
+| **Insert** | Table / Pages / Symbol | 8×8 table picker, page break, date, symbol palette |
+| **Layout** | Page Setup | Margins (Normal/Narrow/Wide), orientation, Letter/A4, indent |
+| **Review** | Changes | Track Changes, Accept All, Reject All, Word Count |
+| **Help** | — | About, keyboard shortcuts |
+
+Also: title bar with quick access (save/undo/redo), search, Comments/Editing/Share,
+status bar with **Page x of y**, **word count**, language and **zoom slider (50–200 %)**,
+Ctrl+B/I/U, Ctrl+Z/Y, Ctrl+F, Ctrl+H, Ctrl+S, and pagination that measures content and
+splits A4/Letter pages with real margins from `sectPr`.
+
+### Engine features behind it
+
+- **Round-trip safe**: unmodeled OOXML is preserved as raw XML; only
+  `word/document.xml` is regenerated, every other part is copied byte-for-byte.
+- **Character formatting**: bold, italic, underline, strike, sub/superscript, color,
+  size, **font family (`w:rFonts`)**, highlight.
+- **Paragraph formatting**: alignment, style (`w:pStyle`), spacing before/after/line,
+  indent (`w:ind` left/right/first-line/hanging), shading, page-break-before.
+- **Real lists**: bullets and numbering via `w:numPr`, with automatic `numbering.xml`
+  injection (abstract definitions, `[Content_Types].xml` override and relationship)
+  when the document has none — Word opens the result with proper list formatting.
+- **Tables**: parse, render and insert (`w:tbl` + `w:tblGrid` + borders).
+- **Page setup**: `w:pgSz` / `w:pgMar` parsed to a page model, edited from the Layout
+  tab and serialized back (orientation swaps width/height).
+- **Tracked changes**: `w:ins`/`w:del` with author + date, accept/reject flow.
 
 ## Quick start — web
 
 ```html
 <div id="editor" data-dock-anything
      data-src="/doc" data-save-url="/save"
-     data-locale="id" style="height:80vh"></div>
+     data-locale="id" style="height:100vh"></div>
 
 <script src="engine/zip.js"></script>
 <script src="engine/xml.js"></script>
@@ -56,44 +78,46 @@ Your backend implements exactly two endpoints:
 | Endpoint | Method | Body | Response |
 |---|---|---|---|
 | `/doc` | GET | — | raw `.docx` bytes |
-| `/save` | POST | raw `.docx` bytes (`Content-Type: …wordprocessingml.document`) | `{"ok":true,"saved":"…","bytes":N}` |
+| `/save` | POST | raw `.docx` bytes | `{"ok":true,"saved":"…","bytes":N}` |
 
 Run the demo:
 
 ```bash
-node server/http.js 8000     # then open http://127.0.0.1:8000
+node server/http.js 8000     # http://127.0.0.1:8000
 ```
 
 ### Widget API
 
 ```js
 const ed = DockAnythingEditor.mount('#editor', { src: '/doc', saveUrl: '/save' });
-ed.document    // live model (blocks/paragraphs/runs)
-ed.save();      // serialize + POST
-ed.download();  // serialize + browser download
-ed.reload();    // re-fetch data-src
+ed.document    // live model (blocks, runs, page, numbering)
+ed.save();     // serialize + POST
+ed.download(); // serialize + browser download
+ed.undo(); ed.redo(); ed.setZoom(1.3);
+ed.find(); ed.replace();
+ed.pageCount;  // rendered page count
 ed.destroy();
 ```
 
-Events (all bubble): `dock:ready`, `dock:save`, `dock:download`, `dock:open`,
-`dock:change`, `dock:error`. State attributes: `data-dock-state`,
-`data-dock-save`, `data-dock-dirty`.
+Events (bubble): `dock:ready`, `dock:save`, `dock:download`, `dock:open`,
+`dock:change`, `dock:error`. Attributes: `data-dock-state`, `data-dock-save`,
+`data-dock-dirty`.
 
 ## Quick start — AI agents (MCP)
 
 ```bash
-node server/mcp.js                    # stdio transport
-DOCK_WORKSPACE=/path/to/docs node server/mcp.js   # restrict file access
+node server/mcp.js                                  # stdio
+DOCK_WORKSPACE=/path/to/docs node server/mcp.js     # restrict file access
 ```
 
 Register with Hermes:
 
 ```bash
-hermes mcp add dock-anything --command node --args /data/home/dock-anything/server/mcp.js
+hermes mcp add dock-anything --command node --args /path/to/server/mcp.js
 hermes mcp test dock-anything
 ```
 
-Or with any other MCP client (Claude Code, opencode, Cursor):
+Any MCP client (Claude Code, opencode, Cursor):
 
 ```json
 { "mcpServers": { "dock-anything": {
@@ -102,7 +126,7 @@ Or with any other MCP client (Claude Code, opencode, Cursor):
     "env": { "DOCK_WORKSPACE": "/path/to/docs" } } } }
 ```
 
-### Tools (10)
+### Tools (14)
 
 | Tool | Purpose |
 |---|---|
@@ -110,39 +134,42 @@ Or with any other MCP client (Claude Code, opencode, Cursor):
 | `dock_open` | open a file, return structure summary + document id |
 | `dock_read` | full text, or one paragraph by id |
 | `dock_structure` | every block with id/type/style/text |
-| `dock_replace` | find & replace; `tracked:true` records a Word tracked change |
-| `dock_insert_paragraph` | insert after a block id (optional `style: "Heading1"`) |
+| `dock_replace` | find & replace, optional tracked change |
+| `dock_insert_paragraph` | insert after a block (optional style) |
 | `dock_delete_block` | delete a top-level block |
-| `dock_format` | bold/italic/underline/strike/color/size on a character range |
-| `dock_review` | accept or reject all tracked changes |
+| `dock_format` | bold/italic/underline/color/size on a character range |
+| `dock_set_paragraph` | alignment, style, indent, line spacing, shading |
+| `dock_set_list` | bullet / numbered list / remove list |
+| `dock_insert_table` | insert a rows×cols table |
+| `dock_set_page` | margins, orientation, Letter/A4 |
+| `dock_review` | accept or reject tracked changes |
 | `dock_save` | write the document back to disk |
 
-Security: every path is confined to `DOCK_WORKSPACE` — `../../etc/passwd` is
-rejected. Edits are in-memory until `dock_save`.
-
-Example agent flow:
-
-> "Open contract.docx, replace 'Party A' with 'PT Maju Jaya' as a tracked change
-> authored by 'Legal-Bot', then save."
+Paths are confined to `DOCK_WORKSPACE` (`../../etc/passwd` is rejected); edits stay in
+memory until `dock_save`.
 
 ## Tests
 
 ```bash
-node tests/engine.test.mjs   # 20 checks: round-trip, tracked changes, python zip validation
-node tests/mcp.test.mjs      # 19 checks: real JSON-RPC handshake, 10 tools, path escape
-node tests/e2e.test.mjs      # 14 checks: real Chromium, render, type, bold, save, python check
+node tests/engine.test.mjs   # 31 checks — round-trip, fonts, spacing, lists, tables, page setup
+node tests/mcp.test.mjs      # 24 checks — real JSON-RPC, 14 tools, persisted Word edits
+node tests/e2e.test.mjs      # 22 checks — Chromium: ribbon, typing, bold, fonts, lists,
+                             #             table insert, find/replace, undo/redo, zoom, save
+node tests/visual.test.mjs   # screenshots of every ribbon tab
 ```
+
+Every save path is cross-checked with Python: `zipfile.testzip()`, XML well-formedness
+and the presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
 
 ## Design notes
 
 - **Why hand-rolled?** DOCX is a ZIP of XML. Owning the parser means no 300 MB
-  dependency tree, no bundler, and behavior you can debug down to the byte.
-- **Round-trip strategy**: only `word/document.xml` is regenerated; every other
-  package part (styles, numbering, media, headers) is copied byte-for-byte.
-  Inside `document.xml`, elements the model does not understand are preserved as
-  raw XML at their original position.
-- **Tracked changes** map 1:1 to OOXML `w:ins`/`w:del`, so Word's Review pane
-  shows them natively.
+  dependency tree, no bundler, and behaviour you can debug down to the byte.
+- **Pagination** measures real block heights against the page content box, so pages
+  break like Word instead of at fixed element counts.
+- **Lists** are written as genuine OOXML numbering, not fake “•” characters: the label
+  is rendered for display, the document stores `w:numPr` pointing at injected
+  `abstractNum` definitions.
 
 ## License
 
