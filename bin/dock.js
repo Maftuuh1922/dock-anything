@@ -21,6 +21,10 @@
  *   dock replace <in> --find A --replace B [--out file] [--all] [--track]
  *   dock generate <spec.json> <out.docx> [--json]
  *                                  build a document from a block spec + verify it
+ *   dock image insert <file.docx> <image.png> [--after <block-id>] [--alt <text>]
+ *                                  [--width <px>] [--height <px>] [--out f] [--project P]
+ *                                  insert an image (png, jpg, gif, bmp) as a real
+ *                                  OOXML picture (word/media + relationship)
  *   dock goal "<tujuan>" [out.docx] [--max-iterations N] [--json]
  *                                  generate → verify → fix → verify loop until
  *                                  PASS or the iteration limit, then report the
@@ -38,6 +42,11 @@
  *   dock document new|open|save|info|json <file.docx>
  *   dock review accept|reject <file.docx>
  *                                  accept/reject all tracked changes
+ *   dock index [dir] [--out file] [--json] [--force]
+ *                                  build the organisational memory index
+ *                                  (.dock-index.json) from every .docx in
+ *                                  the workspace: content, parties, dates,
+ *                                  clauses, verify results, past problems
  *   dock chat <file.docx> [-m "..."] [--json]
  *                                  AI chat saat pengeditan (mode lokal bila
  *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
@@ -127,6 +136,11 @@ function blankDoc(title) {
     ]),
     rootAttrs: [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']],
   };
+}
+
+/** Text of a block for listings: image runs show as [gambar: name]. */
+function blockText(b) {
+  return (b.runs || []).map((r) => (r.image ? `[gambar: ${r.image.name || r.image.target}]` : (r.text || ''))).join('');
 }
 
 async function checkInfo(file) {
@@ -297,7 +311,7 @@ async function main() {
       if (b.type === 'table') {
         return { index: i, id: b.id, type: 'table', style: null, text: `${b.rows.length} baris x ${b.rows[0] ? b.rows[0].length : 0} kolom` };
       }
-      return { index: i, id: b.id, type: b.type, style: b.style || null, text: (b.runs || []).map((r) => r.text || '').join('').slice(0, 80) };
+      return { index: i, id: b.id, type: b.type, style: b.style || null, text: blockText(b).slice(0, 80) };
     });
     if (flag('--json')) { console.log(JSON.stringify({ file, blocks: rows }, null, 2)); return; }
     console.log(`${rows.length} block(s) in ${file}`);
@@ -425,7 +439,7 @@ async function main() {
       '',
       '## Tools',
       '',
-      '- MCP: `dock mcp` (15 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
+      '- MCP: `dock mcp` (17 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
       '- CLI: `dock template <name> <out.docx>`, `dock structure --json`, `dock verify --json`.',
       '- REST: `GET /api/v1/schema`, `POST /api/v1/render?format=docx|html|md|json`.',
       '',
@@ -458,12 +472,13 @@ async function main() {
       '',
       '1. `dock_generate` — buat dokumen dari spec JSON (judul + blocks).',
       '2. `dock_structure` — lihat id blok sebelum menyunting.',
-      '3. `dock_set_paragraph` / `dock_insert_table` / `dock_replace` — sunting.',
+      '3. `dock_set_paragraph` / `dock_insert_table` / `dock_image_insert` / `dock_replace` — sunting.',
       '4. `dock_verify` (CLI) — pastikan tidak ada sel kosong atau placeholder.',
       '5. `dock preview` — hasilkan HTML untuk pemeriksaan visual.',
       '',
       'Format blok: title, subtitle, heading {level}, paragraph {align,bold},',
-      'list {ordered,items}, table {header,rows}, pagebreak, spacer.',
+      'list {ordered,items}, table {header,rows}, image {src data URL, alt, width, height},',
+      'pagebreak, spacer.',
       '',
     ].join('\n');
 
@@ -550,6 +565,44 @@ async function main() {
       console.log(`verify: ${result.ok ? 'PASS' : 'FAIL'}${result.ok ? '' : ' — ' + failed.map((c) => `${c.name} [bukti: ${REPORT.formatEvidence(c.evidence)}]`).join(', ')}`);
     }
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'image') {
+    const sub = process.argv[3];
+    if (sub !== 'insert') throw new Error('usage: dock image insert <file.docx> <image.png> [--after <block-id>] [--alt <text>] [--width <px>] [--height <px>] [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const imageArg = process.argv[5];
+    if (!imageArg) throw new Error('usage: dock image insert <file.docx> <image.png> [--after <block-id>] [--alt <text>] [--width <px>] [--height <px>] [--out f] [--project P] [--json]');
+    const imagePath = path.resolve(imageArg);
+    if (!fs.existsSync(imagePath)) throw new Error(`image not found: ${imageArg}`);
+    const bytes = new Uint8Array(fs.readFileSync(imagePath));
+    const { doc } = await readDoc(target.file);
+    const width = arg('--width') !== undefined ? intArg('--width') : undefined;
+    const height = arg('--height') !== undefined ? intArg('--height') : undefined;
+    const p = DK.ops.insertImage(doc, arg('--after') || null, {
+      bytes,
+      name: path.basename(imagePath),
+      alt: arg('--alt') || '',
+      width,
+      height,
+    });
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`insert image ${path.basename(imagePath)} into ${path.relative(process.cwd(), target.file)} → ${path.relative(process.cwd(), out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const img = p.runs[0].image;
+    const result = {
+      file: out,
+      image: {
+        rel_id: img.relId, target: img.target, name: img.name, alt: img.alt,
+        width: img.width, height: img.height, content_type: img.contentType,
+      },
+      block_id: p.id,
+      bytes: outBytes.length,
+    };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`image → ${path.relative(process.cwd(), out)} (${img.target}, ${img.width}x${img.height} EMU, block ${p.id})`);
     return;
   }
 
@@ -641,7 +694,7 @@ async function main() {
       const { doc } = await readDoc(target.file);
       const rows = doc.blocks.map((b, i) => {
         if (b.type === 'table') return { index: i, id: b.id, type: 'table', style: null, text: `${b.rows.length} baris x ${b.rows[0] ? b.rows[0].length : 0} kolom` };
-        return { index: i, id: b.id, type: b.type, style: b.style || null, text: (b.runs || []).map((r) => r.text || '').join('').slice(0, 80) };
+        return { index: i, id: b.id, type: b.type, style: b.style || null, text: blockText(b).slice(0, 80) };
       });
       if (flag('--json')) { console.log(JSON.stringify({ file: target.file, blocks: rows }, null, 2)); return; }
       console.log(`${rows.length} block(s) in ${path.relative(process.cwd(), target.file)}`);
@@ -849,7 +902,7 @@ async function main() {
         if (b.type === 'table') {
           return { index: i, id: b.id, type: 'table', rows: b.rows.length, cols: b.rows[0] ? b.rows[0].length : 0 };
         }
-        return { index: i, id: b.id, type: b.type, style: b.style || null, text: (b.runs || []).map((r) => r.text || '').join('') };
+        return { index: i, id: b.id, type: b.type, style: b.style || null, text: blockText(b) };
       });
       console.log(JSON.stringify({ file, blocks }, null, 2));
       return;
@@ -895,6 +948,42 @@ async function main() {
     if (asJson) console.log(JSON.stringify(result, null, 2));
     else printGoalReport(result);
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'index') {
+    const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+    const dirArg = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null;
+    const dir = path.resolve(dirArg || process.env.DOCK_WORKSPACE || process.cwd());
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      throw new Error(`usage: dock index [dir] [--out file] [--json] [--force] — ${dirArg || dir} is not a directory`);
+    }
+    const out = path.resolve(arg('--out', path.join(dir, INDEX.DEFAULT_FILENAME)));
+    if (dryRun(`index ${INDEX.listDocxFiles(dir).length} document(s) in ${path.relative(process.cwd(), dir)} → ${path.relative(process.cwd(), out)}`)) return;
+    const { store, summary } = await INDEX.buildIndex(dir, { out, force: flag('--force') });
+    const relOut = path.relative(process.cwd(), out) || out;
+    if (flag('--json')) {
+      console.log(JSON.stringify({
+        summary,
+        documents: store.documents.map((d) => ({
+          path: d.path,
+          title: d.title,
+          sha256: d.sha256,
+          verifyOk: d.verify ? d.verify.ok : null,
+          problems: d.problems.length,
+          parseError: d.parseError || null,
+        })),
+      }, null, 2));
+      return;
+    }
+    console.log(`index: ${summary.total} document(s) → ${relOut} ` +
+      `(${summary.indexed} indexed, ${summary.unchanged} unchanged, ` +
+      `${summary.removed} removed, ${summary.errors} errors)`);
+    for (const d of store.documents) {
+      if (d.parseError) console.log(`  ${d.path} — parse gagal: ${d.parseError}`);
+      else console.log(`  ${d.path} — verify ${d.verify.ok ? 'PASS' : 'FAIL'}` +
+        (d.problems.length ? ` (${d.problems.length} masalah)` : ''));
+    }
     return;
   }
 

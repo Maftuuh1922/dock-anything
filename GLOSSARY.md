@@ -33,6 +33,15 @@ paragraph per item and a page break becomes a paragraph marked as a break.
 Not: a Word paragraph (one kind of block), nor a raw OOXML element.
 _Avoid_: paragraph (as the general word), OOXML element
 
+**Image**:
+An **Image** is model content carried by a **Run** — an embedded picture
+(its bytes in `word/media/`, referenced by relationship) or a linked
+picture (an external target). An **Image** has a name, alt text, and a size
+in EMU; its bytes live in the package, not in the **Block** text. The same
+image renders in DOCX, HTML, Markdown, and the editor from the one model.
+Not: a drawing element or raw XML — those are the serialized form.
+_Avoid_: drawing
+
 **Render**:
 One format-specific output of a **Document**'s block model: DOCX, HTML,
 or Markdown (PDF via an external renderer). Renders are views of the same
@@ -253,7 +262,7 @@ it is a pointer to who defines it.
   addressed) — Fase 3. **Settled in Fase 3 (ticket #7):** a binding is
   `{ blockId, target, source, boundAt, lastValue }` stored as
   `dock/bindings.json` inside the `.docx` (see `lib/bindings.js` and
-  `docs/adr/0005-bindings-ride-with-the-document.md`); a source is
+  `docs/adr/0006-bindings-ride-with-the-document.md`); a source is
   `{ kind: "json"|"csv"|"url"|"command", ref, path? | row?, column? }`
   — a JSON dot path, a CSV data row + header name (or column index), a
   URL, or a command whose stdout is read raw (or as JSON when `path` is
@@ -265,7 +274,13 @@ it is a pointer to who defines it.
   `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
   and a check that cannot run reports `applicable: false` with the reason
   in its detail (see `lib/verify.js`).
-- The **Index** store schema and query language — Fase 5.
+- The **Index** store schema and query language — Fase 5. **Settled in
+  Fase 5 (ticket #11) for the schema:** one JSON file
+  (`.dock-index.json`, `lib/index.js`, ADR 0005) — one entry per `.docx`
+  with content, parties, dates, clauses, references, the full verify
+  result, and past problems; re-indexing is incremental by SHA-256.
+  The query language is **deferred to ticket #12** (precedent warnings
+  and cross-document audit read this store).
 - The negotiation policy language (how bounds are expressed beyond the
   two examples in this glossary) — Fase 4.
 - **Tenant Key** format, issuance, and rotation — Fase 7.
