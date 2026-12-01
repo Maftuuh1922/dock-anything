@@ -19,11 +19,13 @@
     "editor/",
     "server/",
     "scripts/",
+    "examples/",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "node scripts/build-site.mjs",
+    "resume": "node scripts/make-resume.mjs",
     "serve": "node server/http.js 8000",
     "mcp": "node server/mcp.js",
     "test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/e2e.test.mjs"
