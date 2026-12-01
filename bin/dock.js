@@ -64,6 +64,11 @@
  *                                  two agents redline the drafts toward the
  *                                  middle inside human-set bounds; the final
  *                                  diff is tracked changes for `dock review`
+ *   dock board <file.docx> [--out f] [--json]
+ *                                  editorial board (drafter, fact, legal,
+ *                                  style) reviews one document; findings are
+ *                                  block + reason + evidence, fixes are
+ *                                  tracked changes for `dock review`
  *   dock index [dir] [--out file] [--json] [--force]
  *                                  build the organisational memory index
  *                                  (.dock-index.json) from every .docx in
@@ -1191,6 +1196,26 @@ async function main() {
     if (asJson) console.log(JSON.stringify(result, null, 2));
     else console.log(NEGOTIATE.formatReport(result));
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'board') {
+    const BOARD = require(path.join(ROOT, 'lib', 'board.js'));
+    const file = process.argv[3];
+    if (!file || file.startsWith('--')) {
+      throw new Error('usage: dock board <file.docx> [--out f] [--json]');
+    }
+    const outArg = arg('--out') || null;
+    const asJson = flag('--json');
+    const outDefault = path.resolve(file.replace(/\.docx$/i, '') + '.board.docx');
+    if (dryRun(`review ${path.relative(process.cwd(), path.resolve(file))} with the editorial board → ${path.relative(process.cwd(), outArg ? path.resolve(outArg) : outDefault)}`)) return;
+    const result = await BOARD.runBoard({
+      file: path.resolve(file),
+      out: outArg ? path.resolve(outArg) : undefined,
+      onLog: asJson ? () => {} : console.log,
+    });
+    if (asJson) console.log(JSON.stringify(result, null, 2));
+    else console.log(BOARD.formatReport(result));
     return;
   }
 

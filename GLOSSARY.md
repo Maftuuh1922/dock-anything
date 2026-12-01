@@ -355,6 +355,27 @@ it is a pointer to who defines it.
   turn by turn; every proposal is validated against the bounds before
   it is applied, and the final diff is tracked changes the human
   approves through `dock review` (see `lib/negotiate.js`).
+- The editorial board's reviewers and their local rules — Fase 4.
+  **Settled in Fase 4 (ticket #10):** four reviewers
+  (`drafter`, `fact`, `legal`, `style`) review one document through
+  `dock board` / `dock_board` (see `lib/board.js`). Each **Finding**
+  is `{role, check, block, reason, evidence: {blocks, sources},
+  severity, source, suggestion, fix}` — the proof-chain shape, with
+  the block's text carried alongside its id because block ids are
+  per-parse handles. Local rules are deterministic (drafter: title /
+  placeholders / heading levels / long paragraphs; fact: the verify
+  cross-consistency failures plus table numbers with no recorded
+  source; legal: clause gaps and missing governing-law / dispute /
+  signature clauses in contracts; style: double spaces / repeated
+  words / trailing whitespace / terminal punctuation / mixed date
+  formats). Only safe mechanical fixes become tracked changes, each
+  with its role's author (`dock-board-<role>`); drafter and legal
+  never rewrite. A fix that introduces a new verify failure is
+  reverted, and the board report carries verify before/after. With a
+  provider configured, each role additionally asks the provider for
+  findings (quote + reason + suggestion); a quote must match exactly
+  one block or it is discarded, and a provider failure falls back to
+  the local rules for that role.
 - **Tenant Key** format, issuance, and rotation — Fase 7.
 - **Header**, **Footer**, **Footnote**, **Table of Contents**, **Comment**
   — settled in Fase 6 (ticket #14): all five are model content (see the
