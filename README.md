@@ -2,6 +2,12 @@
 
 **Document engine, editor, and MCP server — built from scratch, not a wrapper.**
 
+![DockAnything editor](docs/screenshot.png)
+
+*The editor rendering a real DOCX: own ZIP+XML parser, own OOXML serializer, own
+renderer — typing, bold toolbar, tracked save (`dock:save` → 22.5 KB) all live in
+this frame.*
+
 DockAnything reads, edits, and writes Word (DOCX) files with its own ZIP parser,
 XML parser, OOXML model, serializer, and browser renderer. It ships as:
 
