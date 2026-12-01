@@ -10,6 +10,11 @@
  *   dock structure <file.docx>     list blocks (ids, styles, text) as a table
  *   dock preview <file.docx>       render a standalone HTML preview
  *   dock verify <file.docx>        check package, empty cells, placeholders
+ *   dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path p]
+ *                                  bind a paragraph/table cell to a data
+ *                                  source (JSON/CSV file, URL, command output)
+ *   dock refresh <file.docx>       re-resolve bindings, rewrite the document,
+ *                                  re-run verification (never writes on FAIL)
  *   dock kit [dir]                 write AGENTS.md + SKILL.md + .mcp.json
  *   dock text <file.docx>          print plain text
  *   dock check <file.docx>         validate package + report structure
@@ -20,6 +25,24 @@
  *                                  [--width <px>] [--height <px>] [--out f] [--project P]
  *                                  insert an image (png, jpg, gif, bmp) as a real
  *                                  OOXML picture (word/media + relationship)
+ *   dock header set <file.docx> <text> [--type default|first|even] [--out f] [--project P]
+ *                                  set the header text (creates the header part
+ *                                  when the document has none)
+ *   dock footer set <file.docx> <text> [--type default|first|even] [--page-number]
+ *                                  [--out f] [--project P]
+ *                                  set the footer text; --page-number appends
+ *                                  a real PAGE field ("Page N")
+ *   dock footnote add <file.docx> --block <id> --text <text> [--out f] [--project P]
+ *                                  add a footnote anchored to a paragraph
+ *   dock comment add <file.docx> --block <id> --text <text> [--author <name>]
+ *                                  [--out f] [--project P]
+ *                                  add a comment anchored to a paragraph
+ *   dock toc update <file.docx> [--out f] [--project P]
+ *                                  rebuild the table of contents from the
+ *                                  document's headings (inserts one when missing)
+ *   dock parts <file.docx> [--json]
+ *                                  list headers, footers, footnotes, comments
+ *                                  and the table of contents
  *   dock goal "<tujuan>" [out.docx] [--max-iterations N] [--json]
  *                                  generate → verify → fix → verify loop until
  *                                  PASS or the iteration limit, then report the
@@ -75,6 +98,7 @@ const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
 const VERIFY = require(path.join(ROOT, 'lib', 'verify.js'));
 const REPORT = require(path.join(ROOT, 'lib', 'verify-report.js'));
+const BINDINGS = require(path.join(ROOT, 'lib', 'bindings.js'));
 const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
 const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
 
@@ -222,6 +246,15 @@ function flag(name) {
   return process.argv.includes(name);
 }
 
+/** Human source reference for `dock bind` output: `data.json:harga`. */
+function sourceDesc(source) {
+  if (source.kind === 'json' || source.kind === 'url') {
+    return source.ref + (source.path ? ':' + source.path : '');
+  }
+  if (source.kind === 'csv') return `${source.ref}:row ${source.row + 1}, kolom ${source.column}`;
+  return source.ref + (source.path ? ' #' + source.path : '');
+}
+
 async function readDoc(file) {
   const bytes = new Uint8Array(fs.readFileSync(file));
   return { doc: await DK.docx.parseDocx(bytes), bytes };
@@ -336,6 +369,91 @@ async function main() {
     return;
   }
 
+  if (cmd === 'bind') {
+    const fileArg = process.argv[3];
+    const targetArg = process.argv[4];
+    if (!fileArg || !targetArg) {
+      throw new Error('usage: dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path <p>] | --csv-file <file> --row <n> --column <c> | --url <url> [--path <p>] | --command "<cmd>" [--path <p>] [--out f] [--project P] [--json]');
+    }
+    const target = resolveTarget(fileArg);
+    const source = BINDINGS.normalizeSource({
+      json: arg('--json-file'), csv: arg('--csv-file'), url: arg('--url'), command: arg('--command'),
+      path: arg('--path'), row: arg('--row'), column: arg('--column'),
+    });
+    const parsed = BINDINGS.parseTarget(targetArg);
+    const out = path.resolve(arg('--out', target.file));
+    const asJson = flag('--json');
+    if (dryRun(`bind ${targetArg} in ${path.relative(process.cwd(), target.file)} to ${source.kind}:${source.ref}`)) return;
+    const { doc } = await readDoc(target.file);
+    const cwd = path.dirname(path.resolve(target.file));
+    // Resolve before snapshotting, so a bad source never costs a snapshot.
+    const value = await BINDINGS.resolveSource(source, { cwd });
+    maybeSnapshot(target);
+    const { binding } = BINDINGS.bindTarget(doc, parsed, source, value);
+    const bytes = await writeDoc(doc, out);
+    if (asJson) {
+      console.log(JSON.stringify({ file: out, bytes: bytes.length, binding, value }, null, 2));
+    } else {
+      console.log(`bind ${targetArg} → ${value} (sumber: ${sourceDesc(source)})`);
+    }
+    return;
+  }
+
+  if (cmd === 'refresh') {
+    const fileArg = process.argv[3];
+    if (!fileArg) throw new Error('usage: dock refresh <file.docx> [--out f] [--project P] [--json]');
+    const target = resolveTarget(fileArg);
+    const out = path.resolve(arg('--out', target.file));
+    const asJson = flag('--json');
+    const { doc } = await readDoc(target.file);
+    const cwd = path.dirname(path.resolve(target.file));
+    const { store, updated, errors } = await BINDINGS.refreshDoc(doc, { cwd });
+    const rel = path.relative(process.cwd(), target.file);
+    if (!store.bindings.length) {
+      if (asJson) console.log(JSON.stringify({ file: target.file, ok: true, bindings: 0, updated: [] }, null, 2));
+      else console.log(`tidak ada binding di ${rel} — tidak ada yang di-refresh`);
+      return;
+    }
+    if (errors.length) {
+      // A binding that cannot resolve or cannot be placed: report loudly,
+      // write nothing — a stale document is better than a wrong one.
+      if (asJson) console.log(JSON.stringify({ file: target.file, ok: false, errors, updated }, null, 2));
+      else {
+        console.log(`refresh gagal: ${errors.length} binding bermasalah di ${rel}`);
+        for (const e of errors) console.log(`  • ${e.binding}: ${e.error}`);
+        console.log('dokumen TIDAK ditulis');
+      }
+      process.exitCode = 1;
+      return;
+    }
+    const verify = VERIFY.verifyDoc(doc, target.file);
+    if (!verify.ok) {
+      // Re-verification failed: report the failing checks with their
+      // evidence and do NOT write the refreshed document.
+      if (asJson) console.log(JSON.stringify({ file: target.file, ok: false, updated, verify }, null, 2));
+      else {
+        console.log(`refresh ${rel}: nilai diperbarui, tetapi ${REPORT.verifySummary(verify)}`);
+        console.log(REPORT.formatReport(verify));
+        console.log('dokumen TIDAK ditulis — perbaiki sumber/binding lalu refresh ulang');
+      }
+      process.exitCode = 1;
+      return;
+    }
+    const changed = updated.filter((u) => u.changed);
+    if (dryRun(`refresh ${updated.length} binding(s) (${changed.length} berubah) in ${rel} → ${path.relative(process.cwd(), out)}`)) return;
+    maybeSnapshot(target);
+    BINDINGS.saveToDoc(doc, store);
+    const bytes = await writeDoc(doc, out);
+    if (asJson) {
+      console.log(JSON.stringify({ file: out, bytes: bytes.length, ok: true, updated, verify }, null, 2));
+    } else {
+      console.log(`refresh ${path.relative(process.cwd(), out)}: ${updated.length} binding(s)${changed.length ? '' : ', tidak ada perubahan'} (${bytes.length} bytes)`);
+      for (const u of changed) console.log(`  • ${u.binding}: ${u.oldValue} → ${u.newValue}`);
+      console.log('verify: PASS');
+    }
+    return;
+  }
+
   if (cmd === 'kit') {
     const dir = path.resolve(process.argv[3] || '.');
     if (dryRun(`write agent kit (AGENTS.md, SKILL.md, .mcp.json) into ${dir}`)) return;
@@ -348,7 +466,7 @@ async function main() {
       '',
       '## Tools',
       '',
-      '- MCP: `dock mcp` (17 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
+      '- MCP: `dock mcp` (25 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
       '- CLI: `dock template <name> <out.docx>`, `dock structure --json`, `dock verify --json`.',
       '- REST: `GET /api/v1/schema`, `POST /api/v1/render?format=docx|html|md|json`.',
       '',
@@ -387,6 +505,7 @@ async function main() {
       '',
       'Format blok: title, subtitle, heading {level}, paragraph {align,bold},',
       'list {ordered,items}, table {header,rows}, image {src data URL, alt, width, height},',
+      'header {text}, footer {text,pageNumber}, toc, paragraph {footnote, comment},',
       'pagebreak, spacer.',
       '',
     ].join('\n');
@@ -512,6 +631,112 @@ async function main() {
     };
     if (flag('--json')) console.log(JSON.stringify(result, null, 2));
     else console.log(`image → ${path.relative(process.cwd(), out)} (${img.target}, ${img.width}x${img.height} EMU, block ${p.id})`);
+    return;
+  }
+
+  if (cmd === 'header' || cmd === 'footer') {
+    const sub = process.argv[3];
+    if (sub !== 'set') throw new Error(`usage: dock ${cmd} set <file.docx> <text> [--type default|first|even]${cmd === 'footer' ? ' [--page-number]' : ''} [--out f] [--project P] [--json]`);
+    const target = resolveTarget(process.argv[4]);
+    const text = process.argv[5];
+    if (text === undefined) throw new Error(`usage: dock ${cmd} set <file.docx> <text> [--type default|first|even]${cmd === 'footer' ? ' [--page-number]' : ''} [--out f] [--project P] [--json]`);
+    const type = arg('--type', 'default');
+    const { doc } = await readDoc(target.file);
+    const hf = cmd === 'header'
+      ? DK.ops.setHeader(doc, text, { type })
+      : DK.ops.setFooter(doc, text, { type });
+    if (cmd === 'footer' && flag('--page-number')) DK.ops.addPageNumber(doc, 'footer', { type });
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`set ${cmd} (${type}) to ${JSON.stringify(text)} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, part: cmd, type, text, part_name: hf.part, rel_id: hf.relId, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`${cmd} (${type}) → ${path.relative(process.cwd(), out)} (${hf.part}, ${JSON.stringify(text)})`);
+    return;
+  }
+
+  if (cmd === 'footnote') {
+    const sub = process.argv[3];
+    if (sub !== 'add') throw new Error('usage: dock footnote add <file.docx> --block <id> --text <text> [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const blockId = arg('--block');
+    const text = arg('--text');
+    if (!blockId || !text) throw new Error('usage: dock footnote add <file.docx> --block <id> --text <text> [--out f] [--project P] [--json]');
+    const { doc } = await readDoc(target.file);
+    const added = DK.ops.addFootnote(doc, blockId, text);
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`add footnote ${added.id} to block ${blockId} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, footnote_id: added.id, number: DK.ops.footnoteNumbers(doc)[added.id], block_id: blockId, text, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`footnote ${added.id} (no. ${result.number}) → ${path.relative(process.cwd(), out)} (${JSON.stringify(text)})`);
+    return;
+  }
+
+  if (cmd === 'comment') {
+    const sub = process.argv[3];
+    if (sub !== 'add') throw new Error('usage: dock comment add <file.docx> --block <id> --text <text> [--author <name>] [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const blockId = arg('--block');
+    const text = arg('--text');
+    if (!blockId || !text) throw new Error('usage: dock comment add <file.docx> --block <id> --text <text> [--author <name>] [--out f] [--project P] [--json]');
+    const { doc } = await readDoc(target.file);
+    const added = DK.ops.addComment(doc, blockId, text, arg('--author', 'DockAnything'));
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`add comment ${added.id} by ${added.comment.author} to block ${blockId} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, comment_id: added.id, number: DK.ops.commentNumbers(doc)[added.id], block_id: blockId, author: added.comment.author, text, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`comment ${added.id} (no. ${result.number}, ${added.comment.author}) → ${path.relative(process.cwd(), out)} (${JSON.stringify(text)})`);
+    return;
+  }
+
+  if (cmd === 'toc') {
+    const sub = process.argv[3];
+    if (sub !== 'update') throw new Error('usage: dock toc update <file.docx> [--out f] [--project P] [--json]');
+    const target = resolveTarget(process.argv[4]);
+    const { doc } = await readDoc(target.file);
+    const res = DK.ops.updateToc(doc);
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`update table of contents (${res.entries} entries from ${res.headings} headings) in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
+    const outBytes = await writeDoc(doc, out);
+    const result = { file: out, updated: res.updated, entries: res.entries, headings: res.headings, bytes: outBytes.length };
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(`toc → ${path.relative(process.cwd(), out)} (${res.entries} entries from ${res.headings} headings)`);
+    return;
+  }
+
+  if (cmd === 'parts') {
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock parts <file.docx> [--json]');
+    const { doc } = await readDoc(file);
+    const fnNums = DK.ops.footnoteNumbers(doc);
+    const cmtNums = DK.ops.commentNumbers(doc);
+    const parts = {
+      file,
+      headers: (doc.headers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(doc, 'header', h.type) })),
+      footers: (doc.footers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(doc, 'footer', h.type) })),
+      footnotes: (doc.footnotes || []).filter((f) => !f.special).map((f) => ({
+        id: f.id, number: fnNums[f.id] || null, text: DK.ops.footnoteText(doc, f.id),
+      })),
+      comments: (doc.comments || []).map((c) => ({
+        id: c.id, number: cmtNums[c.id] || null, author: c.author, date: c.date, text: DK.ops.commentText(doc, c.id),
+      })),
+      toc: doc.toc ? { field: doc.toc.field, entries: DK.ops.tocEntries(doc) } : null,
+    };
+    if (flag('--json')) { console.log(JSON.stringify(parts, null, 2)); return; }
+    for (const h of parts.headers) console.log(`header (${h.type}, ${h.part}): ${h.text}`);
+    for (const h of parts.footers) console.log(`footer (${h.type}, ${h.part}): ${h.text}`);
+    for (const f of parts.footnotes) console.log(`footnote ${f.id} (no. ${f.number}): ${f.text}`);
+    for (const c of parts.comments) console.log(`comment ${c.id} (no. ${c.number}, ${c.author}): ${c.text}`);
+    if (parts.toc) {
+      console.log(`toc (${parts.toc.field ? 'field' : 'plain'}, ${parts.toc.entries.length} entries):`);
+      for (const e of parts.toc.entries) console.log(`  ${'  '.repeat(e.level - 1)}- ${e.text}`);
+    } else console.log('toc: tidak ada');
     return;
   }
 

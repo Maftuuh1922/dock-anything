@@ -24,6 +24,7 @@ const DK = globalThis.DockAnything;
 const BLOCKS = require('./blocks');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
+const BINDINGS = require('../lib/bindings');
 const NEGOTIATE = require('../lib/negotiate');
 const BOARD = require('../lib/board');
 
@@ -58,6 +59,17 @@ function docSummary(entry) {
     tracked_runs: tracked,
     dirty: entry.dirty,
     preview: DK.ops.docText(entry.doc).slice(0, 400),
+    parts: {
+      headers: (entry.doc.headers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(entry.doc, 'header', h.type) })),
+      footers: (entry.doc.footers || []).map((h) => ({ type: h.type, part: h.part, text: DK.ops.headerFooterText(entry.doc, 'footer', h.type) })),
+      footnotes: (entry.doc.footnotes || []).filter((f) => !f.special).map((f) => ({
+        id: f.id, number: DK.ops.footnoteNumbers(entry.doc)[f.id] || null, text: DK.ops.footnoteText(entry.doc, f.id),
+      })),
+      comments: (entry.doc.comments || []).map((c) => ({
+        id: c.id, number: DK.ops.commentNumbers(entry.doc)[c.id] || null, author: c.author, text: DK.ops.commentText(entry.doc, c.id),
+      })),
+      toc: entry.doc.toc ? { field: entry.doc.toc.field, entries: DK.ops.tocEntries(entry.doc) } : null,
+    },
   };
 }
 
@@ -86,12 +98,26 @@ async function saveDoc(entry) {
   return { file: path.relative(WORKSPACE, entry.file), bytes: out.length };
 }
 
+/** The open entry for a file, if one exists (opened or generated). */
+function entryForFile(abs) {
+  for (const entry of open.values()) if (entry.file === abs) return entry;
+  return null;
+}
+
+/** Drop cached open entries for a file changed on disk (bind/refresh) —
+ * the next dock_open re-reads the current bytes. */
+function dropOpenForFile(abs) {
+  for (const [key, entry] of [...open.entries()]) {
+    if (entry.file === abs) open.delete(key);
+  }
+}
+
 // --- tool definitions --------------------------------------------------------
 
 const TOOLS = [
   {
     name: 'dock_generate',
-    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold}, list {ordered,items}, table {header,rows}, pagebreak, spacer. Returns a document id that every other dock_* tool accepts. With a goal instead of blocks, runs the generate → verify → fix → verify loop (same loop as `dock goal`) and returns the loop result + final report: verify verdict, remaining placeholders, human decisions, assumptions.',
+    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold,footnote,comment}, list {ordered,items}, table {header,rows}, image {src data URL, alt, width, height}, header {text}, footer {text,pageNumber}, toc, pagebreak, spacer. Returns a document id that every other dock_* tool accepts. With a goal instead of blocks, runs the generate → verify → fix → verify loop (same loop as `dock goal`) and returns the loop result + final report: verify verdict, remaining placeholders, human decisions, assumptions.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -290,6 +316,72 @@ const TOOLS = [
     },
   },
   {
+    name: 'dock_header_set',
+    description: 'Set the header text of an open document (default, first-page, or even-pages header). Creates the header part (word/headerN.xml + relationship + content type + sectPr reference) when the document has none. Same operation as `dock header set`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        text: { type: 'string', description: 'Header text (replaces the header content)' },
+        type: { type: 'string', enum: ['default', 'first', 'even'], description: 'Which header (default: default)' },
+      },
+      required: ['id', 'text'],
+    },
+  },
+  {
+    name: 'dock_footer_set',
+    description: 'Set the footer text of an open document (default, first-page, or even-pages footer). Creates the footer part when the document has none. With page_number=true a real PAGE field ("Page N", recomputed per page by Word) is appended. Same operation as `dock footer set`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        text: { type: 'string', description: 'Footer text (replaces the footer content)' },
+        type: { type: 'string', enum: ['default', 'first', 'even'], description: 'Which footer (default: default)' },
+        page_number: { type: 'boolean', description: 'Append a PAGE field after the text' },
+      },
+      required: ['id', 'text'],
+    },
+  },
+  {
+    name: 'dock_footnote_add',
+    description: 'Add a footnote anchored at the end of a paragraph: a marker run in the paragraph and a footnote entry in word/footnotes.xml. Returns the footnote id and its display number. Same operation as `dock footnote add`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        block_id: { type: 'string', description: 'Paragraph block id to anchor the footnote to' },
+        text: { type: 'string', description: 'Footnote text' },
+      },
+      required: ['id', 'block_id', 'text'],
+    },
+  },
+  {
+    name: 'dock_comment_add',
+    description: 'Add a comment anchored to a paragraph: a comment range over the paragraph, a marker run, and a comment entry in word/comments.xml. Returns the comment id and its display number. Same operation as `dock comment add`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        block_id: { type: 'string', description: 'Paragraph block id to anchor the comment to' },
+        text: { type: 'string', description: 'Comment text' },
+        author: { type: 'string', description: 'Comment author (default: DockAnything)' },
+      },
+      required: ['id', 'block_id', 'text'],
+    },
+  },
+  {
+    name: 'dock_toc_update',
+    description: 'Rebuild the table of contents from the document\'s current headings: entry labels are rewritten, entries are added or removed to match the heading count, and hyperlinks/PAGEREF fields are re-linked. Inserts a Word field TOC at the top when the document has none. Same operation as `dock toc update`.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        after_block_id: { type: 'string', description: 'Block id to insert a new TOC after; omit to insert at the top (only used when no TOC exists yet)' },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: 'dock_set_page',
     description: 'Page setup: margins (twips), orientation (portrait/landscape), page size (letter/a4).',
     inputSchema: {
@@ -350,6 +442,36 @@ const TOOLS = [
         history: { type: 'array', description: 'Optional prior turns: [{role, content}]', items: { type: 'object', properties: { role: { type: 'string' }, content: { type: 'string' } } } },
       },
       required: ['file', 'message'],
+    },
+  },
+  {
+    name: 'dock_bind',
+    description: 'Bind a paragraph or table cell of an open DOCX to a data source (JSON/CSV file, URL, or command output), so the block follows its source. Same operation as `dock bind`: resolves the source, writes the value into the block, stores the binding inside the .docx (dock/bindings.json), and saves the file immediately. Takes the open document id (from dock_open/dock_generate) because block ids are only meaningful against the open document — ids are not persisted in the .docx, a fresh parse assigns new ones. The target is a paragraph block id ("dk5") or a table cell ("dk9/r1c2" — row 1, col 1, 0-based, header is row 0). Exactly one source: json_file (+path), csv_file (+row +column), url (+path), or command (+path).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Document id from dock_open or dock_generate' },
+        target: { type: 'string', description: 'Paragraph block id or table cell, e.g. "dk5" or "dk9/r1c2"' },
+        json_file: { type: 'string', description: 'JSON source file, relative to the .docx directory' },
+        csv_file: { type: 'string', description: 'CSV source file, relative to the .docx directory' },
+        url: { type: 'string', description: 'HTTP(S) URL returning JSON (with path) or raw text' },
+        command: { type: 'string', description: 'Shell command whose stdout is the value (JSON when path is given)' },
+        path: { type: 'string', description: 'Dot path into JSON (json/url/command sources), e.g. "total"' },
+        row: { type: 'number', description: 'CSV data row, 0-based (the header is not a row)' },
+        column: { type: 'string', description: 'CSV column: header name, or a 0-based index as a string' },
+      },
+      required: ['id', 'target'],
+    },
+  },
+  {
+    name: 'dock_refresh',
+    description: 'Re-resolve every binding of a DOCX from its sources, rewrite the model, and re-run verification automatically. Same operation as `dock refresh`: a refresh that fails verification — or has a binding whose source is missing or whose target cannot be placed — is reported with ok:false and the failing checks/errors, and the document is NOT written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Path to the .docx, relative to the workspace' },
+      },
+      required: ['file'],
     },
   },
 ];
@@ -544,6 +666,58 @@ async function callTool(name, args) {
         dirty: true,
       };
     }
+    case 'dock_header_set': {
+      const entry = requireDoc(args.id);
+      if (typeof args.text !== 'string') throw new Error('dock_header_set needs {id, text}');
+      const hf = DK.ops.setHeader(entry.doc, args.text, { type: args.type || 'default' });
+      entry.dirty = true;
+      return {
+        part: hf.part, type: hf.type, rel_id: hf.relId,
+        text: DK.ops.headerFooterText(entry.doc, 'header', hf.type), dirty: true,
+      };
+    }
+    case 'dock_footer_set': {
+      const entry = requireDoc(args.id);
+      if (typeof args.text !== 'string') throw new Error('dock_footer_set needs {id, text}');
+      const hf = DK.ops.setFooter(entry.doc, args.text, { type: args.type || 'default' });
+      if (args.page_number) DK.ops.addPageNumber(entry.doc, 'footer', { type: args.type || 'default' });
+      entry.dirty = true;
+      return {
+        part: hf.part, type: hf.type, rel_id: hf.relId,
+        text: DK.ops.headerFooterText(entry.doc, 'footer', hf.type),
+        page_number: !!args.page_number, dirty: true,
+      };
+    }
+    case 'dock_footnote_add': {
+      const entry = requireDoc(args.id);
+      if (typeof args.block_id !== 'string' || typeof args.text !== 'string') {
+        throw new Error('dock_footnote_add needs {id, block_id, text}');
+      }
+      const added = DK.ops.addFootnote(entry.doc, args.block_id, args.text);
+      entry.dirty = true;
+      return {
+        footnote_id: added.id, number: DK.ops.footnoteNumbers(entry.doc)[added.id],
+        block_id: args.block_id, text: args.text, dirty: true,
+      };
+    }
+    case 'dock_comment_add': {
+      const entry = requireDoc(args.id);
+      if (typeof args.block_id !== 'string' || typeof args.text !== 'string') {
+        throw new Error('dock_comment_add needs {id, block_id, text}');
+      }
+      const added = DK.ops.addComment(entry.doc, args.block_id, args.text, args.author || 'DockAnything');
+      entry.dirty = true;
+      return {
+        comment_id: added.id, number: DK.ops.commentNumbers(entry.doc)[added.id],
+        block_id: args.block_id, author: added.comment.author, text: args.text, dirty: true,
+      };
+    }
+    case 'dock_toc_update': {
+      const entry = requireDoc(args.id);
+      const res = DK.ops.updateToc(entry.doc, args.after_block_id || null);
+      entry.dirty = true;
+      return { updated: res.updated, entries: res.entries, headings: res.headings, dirty: true };
+    }
     case 'dock_set_page': {
       const entry = requireDoc(args.id);
       const patch = {};
@@ -616,6 +790,57 @@ async function callTool(name, args) {
         saved: !!result.saved,
         file: path.relative(WORKSPACE, abs),
         ...(result.ok ? {} : { ok: false, error: result.error }),
+      };
+    }
+    case 'dock_bind': {
+      if (!args.id || typeof args.id !== 'string') {
+        throw new Error('dock_bind needs {id, target, <one source>} (open the document with dock_open first)');
+      }
+      if (!args.target || typeof args.target !== 'string') {
+        throw new Error('dock_bind needs {id, target, <one source>}');
+      }
+      const entry = requireDoc(args.id);
+      // Same source validation as `dock bind`: exactly one source flag.
+      const source = BINDINGS.normalizeSource({
+        json: args.json_file, csv: args.csv_file, url: args.url, command: args.command,
+        path: args.path, row: args.row, column: args.column,
+      });
+      // Bind into the open document — its block ids are the ones
+      // dock_structure showed (ids are not persisted in the .docx, so a
+      // fresh parse would assign different ones). Resolve the source
+      // first, so a bad source writes nothing, then save immediately.
+      const cwd = path.dirname(entry.file);
+      const value = await BINDINGS.resolveSource(source, { cwd });
+      const { binding } = BINDINGS.bindTarget(entry.doc, BINDINGS.parseTarget(args.target), source, value);
+      const saved = await saveDoc(entry);
+      return {
+        file: saved.file,
+        bytes: saved.bytes,
+        binding,
+        value,
+        tool: 'dock_bind',
+      };
+    }
+    case 'dock_refresh': {
+      if (!args.file || typeof args.file !== 'string') {
+        throw new Error('dock_refresh needs {file}');
+      }
+      const abs = workspacePath(args.file); // confinement: escapes throw here
+      // Refresh reads the file on disk: refuse while the open document has
+      // unsaved changes rather than silently discarding them (a successful
+      // refresh drops the cached entry below, a failed one writes nothing).
+      const openEntry = entryForFile(abs);
+      if (openEntry && openEntry.dirty) {
+        throw new Error('dock_refresh: document has unsaved changes — dock_save first, then refresh');
+      }
+      const result = await BINDINGS.refreshFile({ file: abs });
+      // The structured result carries ok:false (like the goal loop's
+      // limit stop) instead of throwing, so the report survives.
+      if (result.ok && result.bytes) dropOpenForFile(abs);
+      return {
+        ...result,
+        file: path.relative(WORKSPACE, abs),
+        tool: 'dock_refresh',
       };
     }
     case 'dock_list': {

@@ -369,6 +369,109 @@ check('unsupported file fires dock:error',
   events.some((e) => e.startsWith('error:insert-image')), events.join(','));
 check('unsupported file adds no picture', imageRuns(api.document).length === beforeErr);
 
+// --- render: headers/footers, footnotes, comments, TOC ----------------------
+const docParts = BLOCKS.build({
+  title: 'Dokumen Bagian',
+  blocks: [
+    { type: 'header', text: 'Kop Surat PT Contoh' },
+    { type: 'toc' },
+    { type: 'heading', level: 1, text: 'Pendahuluan' },
+    { type: 'paragraph', text: 'Kalimat penting.', footnote: 'Sumber: arsip 2024.' },
+    { type: 'paragraph', text: 'Kalimat berkomentar.', comment: { author: 'Rani', text: 'Perjelas ini.' } },
+    { type: 'heading', level: 1, text: 'Penutup' },
+    { type: 'footer', text: 'Dokumen Rahasia', pageNumber: true },
+  ],
+});
+const headerRunBefore = docParts.headers[0].blocks[0].runs[0];
+const headerBlockId = docParts.headers[0].blocks[0].id;
+const footnoteRunBefore = docParts.footnotes.find((f) => f.id === 2).blocks[0].runs[1];
+api.loadDoc(docParts);
+const headerParas = container.querySelectorAll('.dock-header .dock-p');
+check('editor renders the header zone with its paragraph',
+  headerParas.length === 1 && headerParas[0].textContent.includes('Kop Surat PT Contoh'),
+  `${headerParas.length} header .dock-p`);
+const footerParas = container.querySelectorAll('.dock-footer .dock-p');
+check('editor renders the footer zone (text paragraph + page-number paragraph)',
+  footerParas.length === 2 && footerParas[0].textContent.includes('Dokumen Rahasia'),
+  `${footerParas.length} footer .dock-p`);
+check('editor footer shows the cached page number',
+  footerParas.length === 2 && footerParas[1].textContent.includes('Page 1'),
+  footerParas[1] ? footerParas[1].textContent : 'no second footer paragraph');
+const fnMarks = container.querySelectorAll('.dock-fnmark');
+check('editor renders footnote markers as superscript numbers (body + footnote area)',
+  fnMarks.length === 2 && fnMarks.every((m) => m.textContent === '1'),
+  `${fnMarks.length} marker(s)`);
+const cmtMarks = container.querySelectorAll('.dock-cmark');
+check('editor renders the comment marker with its number',
+  cmtMarks.length === 1 && cmtMarks[0].textContent === '[1]',
+  `${cmtMarks.length} marker(s)`);
+const tocParas = container.querySelectorAll('.dock-p[data-style="TOC1"]');
+check('editor renders TOC entries with the TOC style',
+  tocParas.length === 2, `${tocParas.length} TOC .dock-p`);
+const noteSections = container.querySelectorAll('.dock-notes');
+check('editor renders footnote + comment sections',
+  noteSections.length === 2, `${noteSections.length} .dock-notes`);
+check('editor footnote section shows the footnote text',
+  container.querySelectorAll('.dock-notes .dock-p')[0].textContent.includes('Sumber: arsip 2024.'));
+
+// --- flush: typing in the header writes back to the header model ----------
+const downloadsBefore = events.filter((e) => e === 'download').length;
+headerParas[0].appendChild(documentShim.createTextNode(' (revisi)'));
+api.download();
+await waitFor(() => events.filter((e) => e === 'download').length > downloadsBefore);
+check('flush: typed header text reached the header model',
+  DK.ops.headerFooterText(api.document, 'header').includes('(revisi)'),
+  DK.ops.headerFooterText(api.document, 'header'));
+check('flush: header still has one paragraph with the same block id',
+  api.document.headers[0].blocks.length === 1 &&
+  api.document.headers[0].blocks[0].id === headerBlockId);
+
+// --- flush: typing next to a footnote marker keeps the marker --------------
+const bodyParas = [...container.querySelectorAll('.dock-p')]
+  .filter((p) => p.parentNode && p.parentNode.classList.contains('dock-pagebody'));
+const notedPara = bodyParas.find((p) => p.textContent.includes('Kalimat penting'));
+check('editor body paragraph with the footnote found', !!notedPara);
+if (notedPara) {
+  notedPara.appendChild(documentShim.createTextNode(' DITAMBAH'));
+  const d2 = events.filter((e) => e === 'download').length;
+  api.download();
+  await waitFor(() => events.filter((e) => e === 'download').length > d2);
+  const afterNote = api.document;
+  const fnRuns = [];
+  DK.ops.allParagraphs(afterNote).forEach((e) => {
+    (e.block.runs || []).forEach((r) => { if (r.footnoteId !== undefined) fnRuns.push(r); });
+  });
+  check('flush: footnote marker survives typing in its paragraph',
+    fnRuns.length === 1 && fnRuns[0].footnoteId === 2,
+    `${fnRuns.length} marker run(s)`);
+  check('flush: typed text next to the marker lands in the paragraph',
+    DK.ops.paragraphText(DK.ops.allParagraphs(afterNote)
+      .find((e) => e.block.id === notedPara.dataset.blockId).block).includes('DITAMBAH'));
+  const savedParts = await DK.docx.serializeDocx(afterNote);
+  const savedEntries = await DK.zip.readZip(savedParts);
+  const savedFootnotes = new TextDecoder().decode(savedEntries.get('word/footnotes.xml').data);
+  check('flush: footnote part still carries the footnote after save',
+    savedFootnotes.includes('Sumber: arsip 2024.'));
+  check('flush: header part still carries the edited header after save',
+    new TextDecoder().decode(savedEntries.get('word/header1.xml').data).includes('(revisi)'));
+}
+
+// --- updateToc: rename a heading in the DOM, update through the widget API --
+const headingEl = [...container.querySelectorAll('.dock-p[data-style="Heading1"]')]
+  .find((p) => p.textContent.includes('Pendahuluan'));
+check('editor heading paragraph found for the rename', !!headingEl);
+if (headingEl) {
+  headingEl.textContent = 'Pembukaan';
+  const tocRes = api.updateToc();
+  check('updateToc: widget API rebuilds the TOC',
+    tocRes.entries === 2 && DK.ops.tocEntries(api.document)[0].text === 'Pembukaan',
+    JSON.stringify(tocRes));
+  const tocAfter = container.querySelectorAll('.dock-p[data-style="TOC1"]');
+  check('updateToc: renamed entry re-renders in the editor',
+    tocAfter.length === 2 && tocAfter[0].textContent.includes('Pembukaan'),
+    tocAfter[0] ? tocAfter[0].textContent : 'no TOC');
+}
+
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);
 process.exit(failed.length ? 1 : 0);

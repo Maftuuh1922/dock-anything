@@ -49,6 +49,62 @@ model, never separate copies of the document.
 Not: a second document that can drift from the original.
 _Avoid_: export (export is the command; a render is the output)
 
+**Header**:
+A **Header** is model content that Word repeats at the top of every page:
+one or more **Block**s stored in a header part (`word/headerN.xml`),
+named by a `headerReference` in the section properties. A **Header** has a
+type — `default`, `first` (first page), or `even` (even pages) — and a
+letterhead or a running title lives here. Editing a **Header** rewrites
+its part; an untouched **Header** keeps its exact original bytes.
+Not: the page margin named `header` in `pgMar` (that is a distance), nor a
+table header row.
+_Avoid_: kop (in code and tests, say header)
+
+**Footer**:
+A **Footer** is model content that Word repeats at the bottom of every
+page: one or more **Block**s stored in a footer part (`word/footerN.xml`),
+named by a `footerReference` in the section properties. A **Footer** has
+a type — `default`, `first`, or `even` — and page numbers live here as a
+real `PAGE` field: Word recomputes the number per page on open, and the
+model carries the field plus its cached result.
+Not: the page margin named `footer` in `pgMar` (that is a distance).
+_Avoid_: catatan kaki bawah (say footer; a footnote is not a footer)
+
+**Footnote**:
+A **Footnote** is model content anchored to a run in the body: a marker
+run carries the footnote's id, and the note itself is one or more
+**Block**s in `word/footnotes.xml`. Footnotes are numbered by first
+reference in body order; ids 0 and 1 are Word's separator footnotes and
+are kept verbatim, never modeled.
+Not: a **Proof** citation (proof is data attached to the document, a
+footnote is text the reader sees) and not a **Footer**.
+_Avoid_: proofErr, footnote (as a verb for proof — say cite)
+
+**Table of Contents**:
+A **Table of Contents** is derived model content: a Word field
+(`TOC \o "1-3" \h \z \u`) inside a content control, holding one entry
+paragraph per heading (style `TOC1`–`TOC9`), each entry a hyperlink to
+the heading's `_Toc` bookmark plus a tab and a `PAGEREF` field. The
+entries reflect the document's headings only after an explicit update
+(`dock toc update`, `dock_toc_update`, `ops.updateToc`) — like Word,
+which also updates a table of contents on demand, not on every keystroke.
+Page numbers in the entries are cached values; Word recomputes them on
+open.
+Not: a hand-typed list of headings — a table of contents is generated
+from the headings and re-generated when they change.
+_Avoid_: daftar isi (in code and tests, say table of contents or TOC)
+
+**Comment**:
+A **Comment** is model content anchored to a range in the body: a
+`commentRangeStart`/`commentRangeEnd` pair marks the range, a marker run
+carries the comment's id, and the discussion itself is one or more
+**Block**s in `word/comments.xml`, with an author and a date. Comments
+are numbered by first reference in body order and are preserved and
+visible in every render.
+Not: a **Finding** (a finding is a review verdict on a block; a comment
+is discussion) and not an XML comment (`<!-- ... -->`, which is markup).
+_Avoid_: finding
+
 ### Verification and proof
 
 **Verify**:
@@ -259,7 +315,16 @@ it is a pointer to who defines it.
   in `lib/goal.js`). Renders ignore it: a goal is metadata about
   intent, not content (ADR 0001).
 - The wire shape of a **Binding** (which fields, how a **Source** is
-  addressed) — Fase 3.
+  addressed) — Fase 3. **Settled in Fase 3 (ticket #7):** a binding is
+  `{ blockId, target, source, boundAt, lastValue }` stored as
+  `dock/bindings.json` inside the `.docx` (see `lib/bindings.js` and
+  `docs/adr/0006-bindings-ride-with-the-document.md`); a source is
+  `{ kind: "json"|"csv"|"url"|"command", ref, path? | row?, column? }`
+  — a JSON dot path, a CSV data row + header name (or column index), a
+  URL, or a command whose stdout is read raw (or as JSON when `path` is
+  given). The target is a locator (index + style/header + text
+  fingerprint), not just the block id, because ids are not persisted in
+  the `.docx`.
 - The **Evidence** citation format in verify output — Fase 2, settled by
   ticket #5: every check carries
   `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
@@ -306,3 +371,8 @@ it is a pointer to who defines it.
   one block or it is discarded, and a provider failure falls back to
   the local rules for that role.
 - **Tenant Key** format, issuance, and rotation — Fase 7.
+- **Header**, **Footer**, **Footnote**, **Table of Contents**, **Comment**
+  — settled in Fase 6 (ticket #14): all five are model content (see the
+  definitions above), with round-trip fidelity arbitrated by
+  `tests/fidelity.test.mjs` and the behaviour suite in
+  `tests/ooxml-parts.test.mjs`.

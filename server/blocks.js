@@ -15,9 +15,23 @@
  *       { "type": "list",      "ordered": true, "items": ["a", "b"] },
  *       { "type": "table",     "header": ["A"], "rows": [["1"]] },
  *       { "type": "image",     "src": "data:image/png;base64,...", "name": "logo.png", "alt": "Logo", "width": 200, "height": 100 },
+ *       { "type": "header",    "text": "Kop Surat PT Contoh" },
+ *       { "type": "footer",    "text": "Halaman", "pageNumber": true },
+ *       { "type": "toc" },
+ *       { "type": "paragraph", "text": "...", "footnote": "Sumber: arsip.",
+ *         "comment": { "author": "Rani", "text": "Perjelas ini." } },
  *       { "type": "pagebreak" },
  *       { "type": "spacer" }
  *   ] }
+ *
+ * Headers/footers, footnotes, comments and the table of contents (Fase 6,
+ * ticket #14) are model content: a `header`/`footer` spec block sets the
+ * default header/footer part (pageNumber adds a real PAGE field), a `toc`
+ * block inserts a Word field TOC built from the spec's headings, and a
+ * paragraph's `footnote`/`comment` attaches a footnote/comment to it. HTML
+ * renders headers/footers as <header>/<footer>, footnotes as a numbered
+ * section with superscript markers, comments as a listed section, and TOC
+ * entries as indented lines; Markdown uses [^n] footnote references.
  *
  * Provenance (Fase 2, proof chain): a block may carry a `source`
  * ({ kind, ref } — kind one of data-row | file | user-input | law |
@@ -69,6 +83,11 @@ function newDoc(spec) {
     blocks: [],
     page: DK.docx.parseSectPr(null),
     numbering: { abstract: [], nums: {} },
+    headers: [],
+    footers: [],
+    footnotes: [],
+    comments: [],
+    toc: null,
     entries: new Map([
       ['[Content_Types].xml', { data: enc(CT) }],
       ['_rels/.rels', { data: enc(RELS) }],
@@ -106,6 +125,7 @@ function build(spec) {
   // (Fase 1). Recorded on the model, never rendered.
   if (typeof s.goal === 'string' && s.goal.trim()) doc.goal = s.goal;
   const lists = []; // {id, kind}
+  const tocAt = []; // positions (in doc.blocks) where a {type:'toc'} goes
   // Proof store alongside the block model (ADR 0003): every source
   // reference from the spec lands here, keyed by block id.
   doc.proof = PROOF.newProof();
@@ -115,6 +135,19 @@ function build(spec) {
     if (source) PROOF.addRef(doc.proof, p.id, source);
     return p;
   };
+  // A footnote/comment attached to a paragraph spec block.
+  const attachNotes = (p, b) => {
+    if (!p || !b || typeof b !== 'object') return;
+    if (typeof b.footnote === 'string' && b.footnote) {
+      DK.ops.addFootnote(doc, p.id, b.footnote);
+    }
+    if (b.comment) {
+      const c = typeof b.comment === 'string' ? { text: b.comment } : b.comment;
+      if (c && typeof c.text === 'string' && c.text) {
+        DK.ops.addComment(doc, p.id, c.text, c.author || 'DockAnything');
+      }
+    }
+  };
 
   if (s.title) pushPara(s.title, 'Title', null, s.titleSource);
   if (s.subtitle) pushPara(s.subtitle, 'Subtitle', null, s.subtitleSource);
@@ -123,18 +156,29 @@ function build(spec) {
     if (!b || typeof b !== 'object') continue;
     const type = String(b.type || 'paragraph').toLowerCase();
 
-    if (type === 'title') pushPara(b.text, 'Title', b, b.source);
-    else if (type === 'subtitle') pushPara(b.text, 'Subtitle', b, b.source);
+    if (type === 'title') attachNotes(pushPara(b.text, 'Title', b, b.source), b);
+    else if (type === 'subtitle') attachNotes(pushPara(b.text, 'Subtitle', b, b.source), b);
     else if (type === 'heading' || type === 'h1' || type === 'h2' || type === 'h3') {
       const lvl = type === 'h1' ? 1 : type === 'h2' ? 2 : type === 'h3' ? 3 : Math.min(3, Math.max(1, Number(b.level) || 1));
-      pushPara(b.text, 'Heading' + lvl, b, b.source);
+      attachNotes(pushPara(b.text, 'Heading' + lvl, b, b.source), b);
     } else if (type === 'paragraph' || type === 'text' || type === 'p') {
-      pushPara(b.text, null, b, b.source);
+      attachNotes(pushPara(b.text, null, b, b.source), b);
     } else if (type === 'quote') {
       const p = para(b.text, null, Object.assign({}, b, { align: b.align || 'left' }));
       p.ind = { left: 720 };
       doc.blocks.push(p);
       if (b.source) PROOF.addRef(doc.proof, p.id, b.source);
+      attachNotes(p, b);
+    } else if (type === 'header') {
+      DK.ops.setHeader(doc, b.text || '', { type: b.headerType || b.kind || 'default' });
+    } else if (type === 'footer') {
+      const hf = DK.ops.setFooter(doc, b.text || '', { type: b.footerType || b.kind || 'default' });
+      if (b.pageNumber) DK.ops.addPageNumber(doc, 'footer', { type: b.footerType || b.kind || 'default' });
+      void hf;
+    } else if (type === 'toc') {
+      // Headings may come after the TOC in the spec: record the position
+      // and insert the TOC after every other block is built (below).
+      tocAt.push(doc.blocks.length);
     } else if (type === 'list' || type === 'bullets' || type === 'numbers') {
       const kind = type === 'numbers' || b.ordered ? 'number' : 'bullet';
       for (const item of Array.isArray(b.items) ? b.items : []) {
@@ -174,6 +218,14 @@ function build(spec) {
   for (const l of lists) {
     try { DK.ops.toggleList(doc, l.id, l.kind); } catch (e) { /* numbering optional */ }
   }
+  // TOC blocks, latest position first so earlier positions stay valid: a
+  // TOC is built from the finished heading list, not from the headings
+  // that happened to precede it in the spec.
+  for (let i = tocAt.length - 1; i >= 0; i--) {
+    const pos = tocAt[i];
+    const afterId = pos > 0 && doc.blocks[pos - 1] ? doc.blocks[pos - 1].id : null;
+    try { DK.ops.insertToc(doc, afterId); } catch (e) { /* a TOC with no headings is still inserted */ }
+  }
   return doc;
 }
 
@@ -197,8 +249,13 @@ function tableRows(t) {
   return (t.rows || []).map((row) => row.map(cellText));
 }
 
-/** HTML for one paragraph's runs: text escaped, image runs become <img>. */
+/** HTML for one paragraph's runs: text escaped, image runs become <img>,
+ *  footnote/comment marker runs become superscript markers, field runs
+ *  (fldChar/instrText) render nothing — their cached-result run carries
+ *  the visible text. */
 function runsHtml(b, doc) {
+  const fnNums = (doc && DK.ops.footnoteNumbers) ? DK.ops.footnoteNumbers(doc) : {};
+  const cmtNums = (doc && DK.ops.commentNumbers) ? DK.ops.commentNumbers(doc) : {};
   return (b.runs || []).map((r) => {
     if (r.image) {
       const img = r.image;
@@ -208,16 +265,131 @@ function runsHtml(b, doc) {
       return '<img src="' + esc(src) + '" alt="' + esc(img.alt || img.name || '') +
         '" width="' + w + '" height="' + h + '" style="max-width:100%;height:auto">';
     }
-    return esc(r.text || '');
+    if (r.fldChar || r.instrText !== null && r.instrText !== undefined) return '';
+    let out = esc(r.text || '');
+    if (r.footnoteId !== null && r.footnoteId !== undefined) {
+      const n = fnNums[r.footnoteId] || r.footnoteId;
+      out += '<sup class="dock-fn"><a href="#fn-' + n + '">' + n + '</a></sup>';
+    }
+    if (r.commentId !== null && r.commentId !== undefined) {
+      const n = cmtNums[r.commentId] || r.commentId;
+      const c = (doc && doc.comments || []).find((x) => x.id === r.commentId);
+      const title = c ? esc((c.author || '') + ': ' + DK.ops.commentText(doc, r.commentId)) : '';
+      out += '<sup class="dock-cmt" title="' + title + '">[' + n + ']</sup>';
+    }
+    return out;
   }).join('');
 }
 
-/** Markdown for one paragraph's runs: image runs become ![alt](target). */
-function runsMarkdown(b) {
+/** Markdown for one paragraph's runs: image runs become ![alt](target),
+ *  footnote markers become [^n], comment markers [^cN] (listed with the
+ *  footnotes at the end). Field runs render nothing. */
+function runsMarkdown(b, doc) {
+  const fnNums = (doc && DK.ops.footnoteNumbers) ? DK.ops.footnoteNumbers(doc) : {};
+  const cmtNums = (doc && DK.ops.commentNumbers) ? DK.ops.commentNumbers(doc) : {};
   return (b.runs || []).map((r) => {
     if (r.image) return '![' + (r.image.alt || r.image.name || '') + '](' + (r.image.target || '') + ')';
-    return r.text || '';
+    if (r.fldChar || r.instrText !== null && r.instrText !== undefined) return '';
+    let out = r.text || '';
+    if (r.footnoteId !== null && r.footnoteId !== undefined) {
+      out += '[^' + (fnNums[r.footnoteId] || r.footnoteId) + ']';
+    }
+    if (r.commentId !== null && r.commentId !== undefined) {
+      out += '[^c' + (cmtNums[r.commentId] || r.commentId) + ']';
+    }
+    return out;
   }).join('');
+}
+
+/** HTML for one block (paragraph or table). Shared by the body and by the
+ *  header/footer renders — one model, one renderer. */
+function blockHtml(b, doc) {
+  if (b.type === 'table') {
+    const rows = tableRows(b);
+    if (!rows.length) return '';
+    const out = ['<table style="border-collapse:collapse;width:100%;margin:12px 0">'];
+    out.push('<tr>' + rows[0].map((c) => '<th style="border:1px solid #ccc;padding:6px 8px;text-align:left;background:#f5f1ea">' + esc(c) + '</th>').join('') + '</tr>');
+    rows.slice(1).forEach((r) => out.push('<tr>' + r.map((c) => '<td style="border:1px solid #ccc;padding:6px 8px">' + esc(c) + '</td>').join('') + '</tr>'));
+    out.push('</table>');
+    return out.join('\n');
+  }
+  if (b.type !== 'paragraph') return '';
+  const text = runsHtml(b, doc);
+  const align = b.jc === 'both' ? 'justify' : (b.jc || 'left');
+  const style = 'text-align:' + align + ';margin:0 0 10px;line-height:1.55';
+  if (b.style === 'Title') return '<h1 style="font-size:32px;margin:0 0 16px;line-height:1.15">' + text + '</h1>';
+  if (b.style === 'Subtitle') return '<p style="font-size:18px;color:#555;margin:0 0 16px">' + text + '</p>';
+  if (/^Heading([1-3])$/.test(b.style || '')) {
+    const lvl = Number(b.style.slice(-1)) + 1;
+    return '<h' + lvl + ' style="margin:20px 0 8px;line-height:1.2">' + text + '</h' + lvl + '>';
+  }
+  const tocM = /^TOC([1-9])$/.exec(b.style || '');
+  if (tocM) {
+    const indent = (Number(tocM[1]) - 1) * 24;
+    return '<p class="dock-toc" style="' + style + ';margin-left:' + indent + 'px">' + text + '</p>';
+  }
+  if (b.pageBreakBefore) return '<hr style="border:0;border-top:1px solid #ddd;margin:22px 0">';
+  return '<p style="' + style + '">' + (text || '&nbsp;') + '</p>';
+}
+
+/** Markdown for one block. */
+function blockMarkdown(b, doc) {
+  if (b.type === 'table') {
+    const rows = tableRows(b);
+    if (!rows.length) return '';
+    const lines = ['| ' + rows[0].join(' | ') + ' |'];
+    lines.push('|' + rows[0].map(() => ' --- ').join('|') + '|');
+    rows.slice(1).forEach((r) => lines.push('| ' + r.join(' | ') + ' |'));
+    lines.push('');
+    return lines.join('\n');
+  }
+  if (b.type !== 'paragraph') return '';
+  const text = runsMarkdown(b, doc);
+  if (b.style === 'Title') return '# ' + text + '\n';
+  if (b.style === 'Subtitle') return '*' + text + '*\n';
+  if (/^Heading([1-3])$/.test(b.style || '')) return '#'.repeat(Number(b.style.slice(-1)) + 1) + ' ' + text + '\n';
+  const tocM = /^TOC([1-9])$/.exec(b.style || '');
+  if (tocM) return '  '.repeat(Number(tocM[1]) - 1) + '- ' + text + '\n';
+  if (b.pageBreakBefore) return '---\n';
+  if (b.numId != null) return '- ' + text + '\n';
+  return text + '\n';
+}
+
+/** Footnotes section (HTML): numbered list, in display-number order. */
+function footnotesHtml(doc) {
+  const fns = (doc.footnotes || []).filter((f) => !f.special);
+  if (!fns.length) return '';
+  const nums = DK.ops.footnoteNumbers(doc);
+  const items = fns.slice().sort((a, b) => (nums[a.id] || 0) - (nums[b.id] || 0))
+    .map((f) => '<li id="fn-' + (nums[f.id] || f.id) + '">' + esc(DK.ops.footnoteText(doc, f.id) || '') + '</li>');
+  return '<section class="dock-footnotes"><hr><ol>' + items.join('') + '</ol></section>';
+}
+
+/** Comments section (HTML): author + text per comment. */
+function commentsHtml(doc) {
+  const cs = doc.comments || [];
+  if (!cs.length) return '';
+  const items = cs.map((c) => '<li><strong>' + esc(c.author || '') + '</strong>: ' +
+    esc(DK.ops.commentText(doc, c.id) || '') + '</li>');
+  return '<section class="dock-comments"><h2>Comments</h2><ul>' + items.join('') + '</ul></section>';
+}
+
+/** Footnotes + comments as Markdown reference lines. */
+function notesMarkdown(doc) {
+  const lines = [];
+  const fns = (doc.footnotes || []).filter((f) => !f.special);
+  if (fns.length) {
+    const nums = DK.ops.footnoteNumbers(doc);
+    fns.slice().sort((a, b) => (nums[a.id] || 0) - (nums[b.id] || 0))
+      .forEach((f) => lines.push('[^' + (nums[f.id] || f.id) + ']: ' + (DK.ops.footnoteText(doc, f.id) || '')));
+  }
+  const cs = doc.comments || [];
+  if (cs.length) {
+    const nums = DK.ops.commentNumbers(doc);
+    cs.forEach((c) => lines.push('[^c' + (nums[c.id] || c.id) + ']: ' +
+      (c.author ? c.author + ': ' : '') + (DK.ops.commentText(doc, c.id) || '')));
+  }
+  return lines.length ? '\n' + lines.join('\n') + '\n' : '';
 }
 
 /** HTML for a spec (or doc). Styles are inline so the output is portable. */
@@ -225,31 +397,25 @@ function toHtml(specOrDoc, opts) {
   const doc = (opts && opts.isDoc) || isDocModel(specOrDoc) ? specOrDoc : build(specOrDoc);
   const title = (opts && opts.title) || '';
   const out = [];
-  for (const b of doc.blocks) {
-    if (b.type === 'table') {
-      const rows = tableRows(b);
-      if (!rows.length) continue;
-      out.push('<table style="border-collapse:collapse;width:100%;margin:12px 0">');
-      out.push('<tr>' + rows[0].map((c) => '<th style="border:1px solid #ccc;padding:6px 8px;text-align:left;background:#f5f1ea">' + esc(c) + '</th>').join('') + '</tr>');
-      rows.slice(1).forEach((r) => out.push('<tr>' + r.map((c) => '<td style="border:1px solid #ccc;padding:6px 8px">' + esc(c) + '</td>').join('') + '</tr>'));
-      out.push('</table>');
-      continue;
-    }
-    if (b.type !== 'paragraph') continue;
-    const text = runsHtml(b, doc);
-    const align = b.jc === 'both' ? 'justify' : (b.jc || 'left');
-    const style = 'text-align:' + align + ';margin:0 0 10px;line-height:1.55';
-    if (b.style === 'Title') out.push('<h1 style="font-size:32px;margin:0 0 16px;line-height:1.15">' + text + '</h1>');
-    else if (b.style === 'Subtitle') out.push('<p style="font-size:18px;color:#555;margin:0 0 16px">' + text + '</p>');
-    else if (/^Heading([1-3])$/.test(b.style || '')) {
-      const lvl = Number(b.style.slice(-1)) + 1;
-      out.push('<h' + lvl + ' style="margin:20px 0 8px;line-height:1.2">' + text + '</h' + lvl + '>');
-    } else if (b.pageBreakBefore) out.push('<hr style="border:0;border-top:1px solid #ddd;margin:22px 0">');
-    else out.push('<p style="' + style + '">' + (text || '&nbsp;') + '</p>');
-  }
+  (doc.headers || []).forEach((hf) => {
+    out.push('<header class="dock-header" data-header-type="' + esc(hf.type) + '">' +
+      (hf.blocks || []).map((b) => blockHtml(b, doc)).join('\n') + '</header>');
+  });
+  for (const b of doc.blocks) out.push(blockHtml(b, doc));
+  (doc.footers || []).forEach((hf) => {
+    out.push('<footer class="dock-footer" data-footer-type="' + esc(hf.type) + '">' +
+      (hf.blocks || []).map((b) => blockHtml(b, doc)).join('\n') + '</footer>');
+  });
+  const fn = footnotesHtml(doc);
+  if (fn) out.push(fn);
+  const cm = commentsHtml(doc);
+  if (cm) out.push(cm);
   return '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
     '<meta name="generator" content="DockAnything"><style>body{max-width:820px;margin:48px auto;padding:0 24px;' +
-    'font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1a1a1a}</style></head><body>' +
+    'font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1a1a1a}' +
+    '.dock-header{border-bottom:1px solid #ddd;margin-bottom:16px;padding-bottom:8px;color:#555}' +
+    '.dock-footer{border-top:1px solid #ddd;margin-top:16px;padding-top:8px;color:#555}' +
+    '.dock-fn sup a{text-decoration:none}.dock-cmt{color:#8a6d00}</style></head><body>' +
     out.join('\n') + '</body></html>';
 }
 
@@ -257,26 +423,16 @@ function toHtml(specOrDoc, opts) {
 function toMarkdown(specOrDoc, opts) {
   const doc = (opts && opts.isDoc) || isDocModel(specOrDoc) ? specOrDoc : build(specOrDoc);
   const lines = [];
-  for (const b of doc.blocks) {
-    if (b.type === 'table') {
-      const rows = tableRows(b);
-      if (!rows.length) continue;
-      lines.push('| ' + rows[0].join(' | ') + ' |');
-      lines.push('|' + rows[0].map(() => ' --- ').join('|') + '|');
-      rows.slice(1).forEach((r) => lines.push('| ' + r.join(' | ') + ' |'));
-      lines.push('');
-      continue;
-    }
-    if (b.type !== 'paragraph') continue;
-    const text = runsMarkdown(b);
-    if (b.style === 'Title') lines.push('# ' + text, '');
-    else if (b.style === 'Subtitle') lines.push('*' + text + '*', '');
-    else if (/^Heading([1-3])$/.test(b.style || '')) lines.push('#'.repeat(Number(b.style.slice(-1)) + 1) + ' ' + text, '');
-    else if (b.pageBreakBefore) lines.push('---', '');
-    else if (b.numId != null) lines.push('- ' + text);
-    else lines.push(text, '');
-  }
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  (doc.headers || []).forEach((hf) => {
+    (hf.blocks || []).forEach((b) => lines.push(blockMarkdown(b, doc)));
+  });
+  for (const b of doc.blocks) lines.push(blockMarkdown(b, doc));
+  (doc.footers || []).forEach((hf) => {
+    (hf.blocks || []).forEach((b) => lines.push(blockMarkdown(b, doc)));
+  });
+  const notes = notesMarkdown(doc);
+  const md = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return notes ? md + notes : md;
 }
 
 // --- parsers ---------------------------------------------------------------
@@ -454,11 +610,13 @@ const SCHEMA = {
       type: 'array',
       items: {
         oneOf: [
-          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['title', 'subtitle', 'paragraph', 'text', 'quote'] }, text: { type: 'string' }, align: { enum: ['left', 'center', 'right', 'justify'] }, bold: { type: 'boolean' }, source: { $ref: '#/$defs/source' } } },
-          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['heading', 'h1', 'h2', 'h3'] }, level: { type: 'integer', minimum: 1, maximum: 3 }, text: { type: 'string' }, source: { $ref: '#/$defs/source' } } },
+          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['title', 'subtitle', 'paragraph', 'text', 'quote'] }, text: { type: 'string' }, align: { enum: ['left', 'center', 'right', 'justify'] }, bold: { type: 'boolean' }, source: { $ref: '#/$defs/source' }, footnote: { type: 'string', description: 'Footnote attached to this paragraph' }, comment: { oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' }, author: { type: 'string' } } }], description: 'Comment anchored to this paragraph' } } },
+          { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['heading', 'h1', 'h2', 'h3'] }, level: { type: 'integer', minimum: 1, maximum: 3 }, text: { type: 'string' }, source: { $ref: '#/$defs/source' }, footnote: { type: 'string' }, comment: { oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' }, author: { type: 'string' } } }] } } },
           { type: 'object', required: ['type', 'items'], properties: { type: { enum: ['list', 'bullets', 'numbers'] }, ordered: { type: 'boolean' }, items: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' }, source: { $ref: '#/$defs/source' } } }] } } } },
           { type: 'object', required: ['type', 'header', 'rows'], properties: { type: { const: 'table' }, header: { type: 'array', items: { $ref: '#/$defs/cell' } }, rows: { type: 'array', items: { type: 'array', items: { $ref: '#/$defs/cell' } } }, source: { $ref: '#/$defs/source' } } },
           { type: 'object', required: ['type', 'src'], properties: { type: { const: 'image' }, src: { type: 'string', description: 'Image bytes as a data:image/...;base64,... URL' }, name: { type: 'string', description: 'File name, e.g. logo.png' }, alt: { type: 'string', description: 'Alt text' }, width: { type: 'integer', minimum: 1, description: 'Display width in pixels' }, height: { type: 'integer', minimum: 1, description: 'Display height in pixels' } } },
+          { type: 'object', required: ['type'], properties: { type: { enum: ['header', 'footer'] }, text: { type: 'string', description: 'Header/footer text (replaces that part)' }, headerType: { type: 'string', enum: ['default', 'first', 'even'], description: 'Which header/footer: default, first page, or even pages' }, footerType: { type: 'string', enum: ['default', 'first', 'even'] }, pageNumber: { type: 'boolean', description: 'Footer only: append a real PAGE field ("Page N")' } } },
+          { type: 'object', required: ['type'], properties: { type: { const: 'toc' }, description: 'Table of contents: a Word field TOC built from the spec\'s headings' } },
           { type: 'object', required: ['type'], properties: { type: { enum: ['pagebreak', 'page-break', 'spacer'] } } },
         ],
       },

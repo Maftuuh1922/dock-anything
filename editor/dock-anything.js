@@ -234,6 +234,16 @@
 .dock-p[data-jc="right"]{text-align:right}
 .dock-p[data-jc="both"]{text-align:justify}
 .dock-p[data-break="1"]::before{content:"";display:block;height:0;border-top:1px dashed #c7c7c7;margin:2px 0 14px}
+.dock-p[data-style="TOC1"]{margin-left:0}
+.dock-p[data-style="TOC2"]{margin-left:18pt}
+.dock-p[data-style="TOC3"]{margin-left:36pt}
+.dock-header{border-bottom:1px solid #d0d3d7;margin-bottom:10pt;padding-bottom:4pt}
+.dock-footer{border-top:1px solid #d0d3d7;margin-top:10pt;padding-top:4pt}
+.dock-notes{border-top:1px solid #d0d3d7;margin-top:10pt;padding-top:4pt}
+.dock-zone-label{font-size:9pt;color:#80868b;text-transform:uppercase;letter-spacing:.04em}
+.dock-fnmark{vertical-align:super;font-size:8pt;color:#2f5496}
+.dock-cmark{vertical-align:super;font-size:8pt;color:#8a6d00}
+.dock-field{display:none}
 .dock-listmark{display:inline-block;min-width:1.2em}
 .dock-table{border-collapse:collapse;margin:8pt 0;width:100%;table-layout:fixed}
 .dock-td{border:1px solid #b9bcc1;padding:3pt 5pt;vertical-align:top}
@@ -599,6 +609,8 @@
 
     // --- rendering --------------------------------------------------------
     var listLabels = {};
+    var footnoteNums = {};
+    var commentNums = {};
 
     function pageSizePx() {
       var page = state.doc.page || {};
@@ -631,6 +643,17 @@
         img.height = Math.max(1, Math.round(r.image.height / DK.docx.EMU_PER_PX));
         return img;
       }
+      // A field run (fldChar / instrText) has no visible text of its own —
+      // the cached-result run carries the display text — so it renders as
+      // an invisible marker element that flush() maps back to the model run.
+      if (r.fldChar || (r.instrText !== null && r.instrText !== undefined)) {
+        var fld = document.createElement('span');
+        fld.className = 'dock-field';
+        fld.contentEditable = 'false';
+        if (r.fldChar) fld.dataset.fldchar = r.fldChar;
+        if (r.instrText !== null && r.instrText !== undefined) fld.dataset.instr = r.instrText;
+        return fld;
+      }
       var span = document.createElement('span');
       if (r.bold) span.style.fontWeight = '700';
       if (r.italic) span.style.fontStyle = 'italic';
@@ -647,9 +670,14 @@
         var bg = highlightCss(r.highlight);
         if (bg) span.style.background = bg;
       }
-      if (r.link) {
+      if (r.link || r.linkAnchor) {
         span.style.color = span.style.color || '#0563c1';
         span.style.textDecoration = 'underline';
+        // Hyperlink state survives flush() through these attributes (a
+        // plain styled span would come back as an unlinked run, which also
+        // breaks TOC entries: their label is a hyperlink run).
+        if (r.link) span.dataset.link = r.link;
+        if (r.linkAnchor) span.dataset.anchor = r.linkAnchor;
       }
       var text = document.createTextNode(r.text == null ? '' : String(r.text));
       if (r.insAuthor) {
@@ -664,6 +692,23 @@
         span.appendChild(del);
       } else {
         span.appendChild(text);
+      }
+      // Footnote / comment markers render as superscript numbers after the
+      // run's text (Word's reference marks). They are atomic: flush() maps
+      // them back to the marker run by footnote/comment id.
+      if (r.footnoteId !== null && r.footnoteId !== undefined) {
+        var fn = h('span', 'dock-fnmark', String(footnoteNums[r.footnoteId] || r.footnoteId));
+        fn.contentEditable = 'false';
+        fn.dataset.fnId = String(r.footnoteId);
+        span.appendChild(fn);
+      }
+      if (r.commentId !== null && r.commentId !== undefined) {
+        var cm = h('span', 'dock-cmark', '[' + String(commentNums[r.commentId] || r.commentId) + ']');
+        cm.contentEditable = 'false';
+        cm.dataset.cmtId = String(r.commentId);
+        var c = (state.doc.comments || []).find(function (x) { return x.id === r.commentId; });
+        if (c) cm.title = (c.author || '') + ': ' + DK.ops.commentText(state.doc, r.commentId);
+        span.appendChild(cm);
       }
       return span;
     }
@@ -739,10 +784,18 @@
       return { page: page, body: body, height: size.h - size.top - size.bottom };
     }
 
+    function renderBlockList(blocks, container) {
+      (blocks || []).forEach(function (b) {
+        if (b.type === 'table') container.appendChild(renderTable(b));
+        else if (b.type === 'paragraph') container.appendChild(renderParagraph(b));
+      });
+    }
+
     function layout() {
       var size = pageSizePx();
       pages.innerHTML = '';
       var current = newPage(size);
+      var firstPage = current;
       pages.appendChild(current.page);
       state.doc.blocks.forEach(function (b) {
         var node = null;
@@ -758,6 +811,39 @@
           current.body.appendChild(node);
         }
       });
+      // Headers/footers render once, on the first page: Word repeats them
+      // on every page, but the editor shows the one editable copy.
+      // Footnotes and comments render as sections after the body on the
+      // last page. All four are .dock-p elements, so flush() writes edits
+      // back to the part models through findBlockDeep.
+      var headers = state.doc.headers || [];
+      if (headers.length) {
+        var hz = h('div', 'dock-header');
+        hz.appendChild(h('div', 'dock-zone-label', 'Header'));
+        headers.forEach(function (hf) { renderBlockList(hf.blocks, hz); });
+        firstPage.body.insertBefore(hz, firstPage.body.childNodes[0] || null);
+      }
+      var footers = state.doc.footers || [];
+      if (footers.length) {
+        var fz = h('div', 'dock-footer');
+        fz.appendChild(h('div', 'dock-zone-label', 'Footer'));
+        footers.forEach(function (hf) { renderBlockList(hf.blocks, fz); });
+        firstPage.body.appendChild(fz);
+      }
+      var fns = (state.doc.footnotes || []).filter(function (f) { return !f.special; });
+      if (fns.length) {
+        var nz = h('div', 'dock-notes');
+        nz.appendChild(h('div', 'dock-zone-label', 'Footnotes'));
+        fns.forEach(function (fn) { renderBlockList(fn.blocks, nz); });
+        current.body.appendChild(nz);
+      }
+      var cmts = state.doc.comments || [];
+      if (cmts.length) {
+        var cz = h('div', 'dock-notes');
+        cz.appendChild(h('div', 'dock-zone-label', 'Comments'));
+        cmts.forEach(function (c) { renderBlockList(c.blocks, cz); });
+        current.body.appendChild(cz);
+      }
       state.pageCount = pages.childNodes.length;
       applyZoom();
       updateStatus();
@@ -779,6 +865,8 @@
     function rerender() {
       if (!state.doc) return;
       listLabels = DK.ops.listLabels(state.doc);
+      footnoteNums = DK.ops.footnoteNumbers(state.doc);
+      commentNums = DK.ops.commentNumbers(state.doc);
       layout();
       refreshToolbarState();
     }
@@ -786,7 +874,7 @@
     // --- DOM → model ------------------------------------------------------
 
     var FMT_KEYS = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript',
-      'color', 'size', 'font', 'highlight', 'insAuthor', 'delAuthor'];
+      'color', 'size', 'font', 'highlight', 'insAuthor', 'delAuthor', 'link', 'linkAnchor'];
 
     function sameFmt(a, b) {
       return FMT_KEYS.every(function (k) { return (a[k] || null) === (b[k] || null); });
@@ -818,7 +906,25 @@
             if (found) runs.push(found);
             continue;
           }
+          // Footnote/comment markers and field scaffolding are atomic runs
+          // recovered from the marker element's data attributes (like the
+          // <img> recovery above): without this, the first keystroke after
+          // a marker is shown would drop the marker from the model.
+          if (n.dataset && (n.dataset.fnId !== undefined || n.dataset.cmtId !== undefined ||
+              n.dataset.fldchar !== undefined || n.dataset.instr !== undefined)) {
+            var mr = { text: '' };
+            if (n.dataset.fnId !== undefined) mr.footnoteId = parseInt(n.dataset.fnId, 10);
+            if (n.dataset.cmtId !== undefined) mr.commentId = parseInt(n.dataset.cmtId, 10);
+            if (n.dataset.fldchar !== undefined) mr.fldChar = n.dataset.fldchar;
+            if (n.dataset.instr !== undefined) mr.instrText = n.dataset.instr;
+            // A marker inside a linked span must not inherit the link: the
+            // reference mark is not part of the hyperlink.
+            runs.push(Object.assign(mr, fmt, { link: undefined, linkAnchor: undefined }));
+            continue;
+          }
           var f = Object.assign({}, fmt);
+          if (n.dataset && n.dataset.link !== undefined) f.link = n.dataset.link;
+          if (n.dataset && n.dataset.anchor !== undefined) f.linkAnchor = n.dataset.anchor;
           var tag = n.tagName.toLowerCase();
           if (tag === 'b' || tag === 'strong') f.bold = true;
           if (tag === 'i' || tag === 'em') f.italic = true;
@@ -852,12 +958,20 @@
         }
       }
       walk(pEl, {});
+      // Runs that carry a reference or field (image, footnote/comment
+      // marker, fldChar/instrText) never merge with their neighbours: merging
+      // would swallow the marker into the text run (or text into it).
+      function isAtomic(r) {
+        return !!(r.image ||
+          (r.footnoteId !== null && r.footnoteId !== undefined) ||
+          (r.commentId !== null && r.commentId !== undefined) ||
+          r.fldChar ||
+          (r.instrText !== null && r.instrText !== undefined));
+      }
       var merged = [];
       runs.forEach(function (r) {
         var last = merged[merged.length - 1];
-        // Image runs never merge with text runs in either direction: merging
-        // would swallow the picture into the text run (or text into it).
-        if (r.image || !last || last.image || !sameFmt(last, r)) merged.push(r);
+        if (isAtomic(r) || !last || isAtomic(last) || !sameFmt(last, r)) merged.push(r);
         else last.text += r.text;
       });
       return merged;
@@ -2010,6 +2124,15 @@
       undo: undo,
       redo: redo,
       insertImage: insertImageFile,
+      updateToc: function () {
+        if (!state.doc) return api;
+        flush();
+        var res = DK.ops.updateToc(state.doc);
+        rerender();
+        setDirty(true);
+        dispatch(el, 'dock:change', { reason: 'update-toc' });
+        return res;
+      },
       setZoom: setZoom,
       find: openFind,
       replace: openFindReplace,

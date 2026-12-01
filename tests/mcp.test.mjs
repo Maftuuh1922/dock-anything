@@ -4,6 +4,8 @@
  * Run: node tests/mcp.test.mjs
  */
 import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -101,12 +103,16 @@ try {
   // 2. tools/list
   const list = await request('tools/list');
   const toolNames = (list.result.tools || []).map((t) => t.name);
-  const expected = ['dock_open', 'dock_read', 'dock_structure', 'dock_replace',
+  const expected = ['dock_generate', 'dock_open', 'dock_read', 'dock_structure', 'dock_replace',
     'dock_insert_paragraph', 'dock_delete_block', 'dock_format', 'dock_review',
     'dock_save', 'dock_list', 'dock_set_paragraph', 'dock_set_list',
-    'dock_insert_table', 'dock_set_page', 'dock_image_insert'];
-  check('tools/list has all 19 tools',
-    expected.every((t) => toolNames.includes(t)), `${toolNames.length} tools`);
+    'dock_insert_table', 'dock_set_page', 'dock_image_insert',
+    'dock_header_set', 'dock_footer_set', 'dock_footnote_add', 'dock_comment_add',
+    'dock_toc_update',
+    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh'];
+  check('tools/list has all 26 tools',
+    toolNames.length === expected.length && expected.every((t) => toolNames.includes(t)),
+    `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
   check('tool schemas present', openSchema && openSchema.required.includes('file'));
 
@@ -481,6 +487,213 @@ print('image inserted via MCP: drawing + rel + alt + identical media bytes')
       && boardRead.text.includes('Pihak pertama wajib membayar tepat waktu.')
       && !boardRead.text.includes('Rp 6.000.000'),
     boardRead.text.slice(0, 120));
+
+  // 12e. dock_bind / dock_refresh (Fase 3, ticket #8): the same bind +
+  // refresh the CLI runs (`dock bind` / `dock refresh`), over JSON-RPC —
+  // same binding store (dock/bindings.json), same refresh, same automatic
+  // re-verification, and a refresh that fails verification is reported,
+  // never written.
+  const bindTool = list.result.tools.find((t) => t.name === 'dock_bind');
+  const refreshTool = list.result.tools.find((t) => t.name === 'dock_refresh');
+  check('dock_bind + dock_refresh tools are listed with id/target and file required',
+    bindTool && refreshTool
+      && bindTool.inputSchema.required.includes('id')
+      && bindTool.inputSchema.required.includes('target')
+      && refreshTool.inputSchema.required.includes('file'),
+    JSON.stringify((bindTool && bindTool.inputSchema.required) || null));
+  const DK = globalThis.DockAnything;
+  const sha = (f) => crypto.createHash('sha256')
+    .update(fs.readFileSync(path.join(ws, f))).digest('hex');
+  const bindingsOf = async (f) => {
+    const entries = await DK.zip.readZip(new Uint8Array(fs.readFileSync(path.join(ws, f))));
+    const part = entries.get('dock/bindings.json');
+    assert.ok(part, `${f} must carry a dock/bindings.json part`);
+    return JSON.parse(new TextDecoder().decode(part.data));
+  };
+  const docTextOf = async (f) => {
+    const doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(path.join(ws, f))));
+    return DK.ops.docText(doc);
+  };
+  fs.writeFileSync(path.join(ws, 'data.json'),
+    JSON.stringify({ harga: 100000, total: 100000 }, null, 2));
+  fs.writeFileSync(path.join(ws, 'data.csv'), 'Item,Harga\n"Jasa, desain",75000\nKonsultasi,50000\n');
+  const fakturSpec = {
+    title: 'Faktur',
+    blocks: [
+      { type: 'paragraph', text: 'Belum terisi' },
+      { type: 'table', header: ['Item', 'Jumlah'], rows: [['Jasa desain', '100000'], ['Total', '100000']] },
+    ],
+  };
+  const faktur = await tool('dock_generate', { file: 'faktur.docx', ...fakturSpec });
+  check('dock_generate builds the bindable invoice', faktur.id && faktur.blocks >= 2);
+  const fakturStruct = await tool('dock_structure', { id: faktur.id });
+  const fPara = fakturStruct.blocks.find((b) => b.text === 'Belum terisi');
+  const fTable = fakturStruct.blocks.find((b) => b.type === 'table');
+  check('structure finds the bind targets', !!fPara && !!fTable, `para=${fPara && fPara.id} table=${fTable && fTable.id}`);
+
+  const bound = await tool('dock_bind', {
+    id: faktur.id, target: fPara.id, json_file: 'data.json', path: 'harga',
+  });
+  check('dock_bind paragraph to JSON resolves the value',
+    bound.value === '100000' && bound.binding && bound.binding.source.kind === 'json'
+      && bound.binding.source.ref === 'data.json' && bound.binding.lastValue === '100000'
+      && bound.file === 'faktur.docx',
+    JSON.stringify(bound.binding));
+  // bind saves the file immediately, so a fresh dock_open must see the
+  // bound value, and the store must ride inside the .docx.
+  const boundOpen = await tool('dock_open', { file: 'faktur.docx' });
+  const boundRead = await tool('dock_read', { id: boundOpen.id });
+  check('bound value is visible after a fresh open',
+    boundRead.text.includes('100000') && !boundRead.text.includes('Belum terisi'));
+  const store = await bindingsOf('faktur.docx');
+  check('binding store rides inside the .docx',
+    store.version === 1 && store.bindings.length === 1
+      && store.bindings[0].target.kind === 'paragraph',
+    `${store.bindings.length} binding(s)`);
+
+  const boundCell = await tool('dock_bind', {
+    id: faktur.id, target: `${fTable.id}/r1c1`,
+    csv_file: 'data.csv', row: 0, column: 'Harga',
+  });
+  check('dock_bind table cell to CSV (quoted comma parses)',
+    boundCell.value === '75000', `value=${boundCell.value}`);
+  const boundTotal = await tool('dock_bind', {
+    id: faktur.id, target: `${fTable.id}/r2c1`,
+    json_file: 'data.json', path: 'total',
+  });
+  check('dock_bind total cell to JSON', boundTotal.value === '100000');
+  // The CSV cell (75000) now disagrees with the total row (100000): rebind
+  // the row cell to the JSON source so the table verifies again.
+  await tool('dock_bind', {
+    id: faktur.id, target: `${fTable.id}/r1c1`,
+    json_file: 'data.json', path: 'harga',
+  });
+  const store2 = await bindingsOf('faktur.docx');
+  check('re-binding the same target replaces the old binding',
+    store2.bindings.length === 3
+      && store2.bindings.filter((b) => b.target.kind === 'cell'
+        && b.target.row === 1 && b.target.col === 1).length === 1
+      && store2.bindings.find((b) => b.target.kind === 'cell'
+        && b.target.row === 1).source.kind === 'json',
+    `${store2.bindings.length} binding(s)`);
+
+  // One changed number in the source (harga and total move together):
+  // refresh updates every bound block and re-verifies PASS.
+  fs.writeFileSync(path.join(ws, 'data.json'),
+    JSON.stringify({ harga: 250000, total: 250000 }, null, 2));
+  const refreshed = await tool('dock_refresh', { file: 'faktur.docx' });
+  check('dock_refresh updates all bindings and re-verifies PASS',
+    refreshed.ok === true && refreshed.verify && refreshed.verify.ok === true
+      && refreshed.updated.length === 3
+      && refreshed.updated.every((u) => u.newValue === '250000')
+      && refreshed.updated.filter((u) => u.changed).length === 3,
+    `updated=${(refreshed.updated || []).length} verify=${refreshed.verify && refreshed.verify.ok}`);
+  const refreshedRead = await tool('dock_read', {
+    id: (await tool('dock_open', { file: 'faktur.docx' })).id,
+  });
+  check('refreshed values are visible after a fresh open',
+    refreshedRead.text.includes('250000') && !refreshedRead.text.includes('100000'));
+  // One model, many renderings: the refreshed document renders to DOCX,
+  // HTML, and Markdown from the same bound model — never three copies.
+  const refreshedDoc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(path.join(ws, 'faktur.docx'))));
+  const refreshedHtml = blocks.toHtml(refreshedDoc, { isDoc: true });
+  const refreshedMd = blocks.toMarkdown(refreshedDoc);
+  check('refreshed document renders to docx, html, and md from the same model',
+    (await docTextOf('faktur.docx')).includes('250000')
+      && refreshedHtml.includes('250000') && refreshedMd.includes('250000')
+      && /\| Jasa desain \| 250000 \|/.test(refreshedMd),
+    refreshedMd.split('\n').find((l) => l.includes('Jasa desain')) || '');
+
+  // Only the row amount changes: the total row no longer equals the row
+  // sum, so the refresh must FAIL verification, report the failing check,
+  // and write nothing.
+  fs.writeFileSync(path.join(ws, 'data.json'),
+    JSON.stringify({ harga: 300000, total: 250000 }, null, 2));
+  const beforeFail = sha('faktur.docx');
+  const failedRefresh = await tool('dock_refresh', { file: 'faktur.docx' });
+  const failing = (failedRefresh.verify && failedRefresh.verify.checks || [])
+    .find((c) => c.name === 'table totals match row sums');
+  check('dock_refresh that fails re-verification reports the failing check',
+    failedRefresh.ok === false && failedRefresh.verify && failedRefresh.verify.ok === false
+      && failing && failing.ok === false && Array.isArray(failing.evidence.blocks)
+      && failing.evidence.blocks.length >= 1,
+    JSON.stringify(failing && failing.detail));
+  check('a failed refresh does not write the document',
+    sha('faktur.docx') === beforeFail
+      && !(await docTextOf('faktur.docx')).includes('300000'));
+
+  // Orphaned binding: delete the bound paragraph, save, refresh — the
+  // binding cannot be placed, so refresh reports it and writes nothing.
+  const orphanDoc = await tool('dock_generate', { file: 'orphan.docx', ...fakturSpec });
+  const orphanStruct = await tool('dock_structure', { id: orphanDoc.id });
+  const orphanPara = orphanStruct.blocks.find((b) => b.text === 'Belum terisi');
+  await tool('dock_bind', {
+    id: orphanDoc.id, target: orphanPara.id, json_file: 'data.json', path: 'harga',
+  });
+  // Delete through the generate entry: dock_open after dock_generate
+  // creates a second entry with fresh ids, so the structure ids belong
+  // to the generate entry (orphanDoc.id), not a re-opened one.
+  await tool('dock_delete_block', { id: orphanDoc.id, block_id: orphanPara.id });
+  await tool('dock_save', { id: orphanDoc.id });
+  const beforeOrphan = sha('orphan.docx');
+  const orphanRefresh = await tool('dock_refresh', { file: 'orphan.docx' });
+  check('dock_refresh with an orphaned binding reports it and writes nothing',
+    orphanRefresh.ok === false && (orphanRefresh.errors || []).length === 1
+      && /target tidak ditemukan|binding/i.test(orphanRefresh.errors[0].error)
+      && sha('orphan.docx') === beforeOrphan,
+    JSON.stringify(orphanRefresh.errors));
+
+  // Bind to a missing source fails and writes nothing.
+  const missingDoc = await tool('dock_generate', { file: 'missing.docx', ...fakturSpec });
+  const missingStruct = await tool('dock_structure', { id: missingDoc.id });
+  const missingPara = missingStruct.blocks.find((b) => b.text === 'Belum terisi');
+  const beforeMissing = sha('missing.docx');
+  let missingErr = null;
+  try {
+    await tool('dock_bind', {
+      id: missingDoc.id, target: missingPara.id,
+      json_file: 'tidak-ada.json', path: 'harga',
+    });
+  } catch (e) { missingErr = e; }
+  check('dock_bind to a missing source errors and writes nothing',
+    missingErr && /tidak-ada\.json/.test(missingErr.message)
+      && sha('missing.docx') === beforeMissing,
+    missingErr ? missingErr.message.slice(0, 90) : 'no error thrown');
+
+  // Refresh with no bindings is a no-op success.
+  const plainDoc = await tool('dock_generate', { file: 'plain-bind.docx', ...fakturSpec });
+  const noBind = await tool('dock_refresh', { file: 'plain-bind.docx' });
+  check('dock_refresh with no bindings exits ok with zero bindings',
+    noBind.ok === true && noBind.bindings === 0
+      && Array.isArray(noBind.updated) && noBind.updated.length === 0,
+    JSON.stringify(noBind));
+
+  // Refresh refuses while the open document has unsaved changes: the
+  // refresh reads the file on disk, so writing would discard the edits.
+  const dirtyOpen = await tool('dock_open', { file: 'faktur.docx' });
+  await tool('dock_replace', { id: dirtyOpen.id, find: '250000', replace: 'BELUM-DISIMPAN' });
+  let dirtyErr = null;
+  try { await tool('dock_refresh', { file: 'faktur.docx' }); }
+  catch (e) { dirtyErr = e; }
+  check('dock_refresh refuses with unsaved changes and writes nothing',
+    dirtyErr && /unsaved changes/.test(dirtyErr.message)
+      && !(await docTextOf('faktur.docx')).includes('BELUM-DISIMPAN'),
+    dirtyErr ? dirtyErr.message.slice(0, 90) : 'no error thrown');
+
+  // Workspace escape is blocked for refresh, and bind needs an open doc.
+  let escapedRefresh = false;
+  try { await tool('dock_refresh', { file: '../../etc/passwd' }); }
+  catch (e) { escapedRefresh = /escapes workspace/.test(e.message); }
+  check('dock_refresh workspace path escape blocked', escapedRefresh);
+  let unknownBind = null;
+  try {
+    await tool('dock_bind', {
+      id: 'doc-tidak-ada', target: 'dk1', json_file: 'data.json', path: 'harga',
+    });
+  } catch (e) { unknownBind = e; }
+  check('dock_bind with an unknown document id errors',
+    unknownBind && /unknown document id/.test(unknownBind.message),
+    unknownBind ? unknownBind.message.slice(0, 80) : 'no error thrown');
 
   // 13. server still alive after all of the above
   const ping = await request('ping');
