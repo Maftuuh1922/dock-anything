@@ -19,6 +19,7 @@
 
 const B = require('./blocks');
 const T = require('./templates');
+const CHAT = require('./chat');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -141,6 +142,14 @@ const OPENAPI = {
         responses: { 200: { description: 'application/zip' } },
       },
     },
+    '/chat': {
+      get: { summary: 'Chat capability probe: {mode: provider|local, model}', responses: { 200: { description: 'Capability probe (no key detail)' } } },
+      post: {
+        summary: 'Chat with a document: {spec|file|docx_base64, message, history?}',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { spec: { $ref: '#/components/schemas/Document' }, file: { type: 'string' }, docx_base64: { type: 'string' }, message: { type: 'string' }, history: { type: 'array' } } } } } },
+        responses: { 200: { description: 'Reply + applied actions + verify + updated doc' }, 400: { description: 'Bad input' }, 422: { description: 'Verify failed — nothing saved' } },
+      },
+    },
   },
   components: { schemas: { Document: B.SCHEMA } },
 };
@@ -156,13 +165,54 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat'],
     });
     return true;
   }
 
   if (req.method === 'GET' && route === '/api/v1/health') {
     json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats: ['docx', 'html', 'md', 'json'] });
+    return true;
+  }
+
+  if (req.method === 'GET' && route === '/api/v1/chat') {
+    // Capability probe only: mode + model. Never any key detail.
+    json(res, 200, Object.assign({ ok: true }, CHAT.getCapabilities()));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/chat') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const message = body && typeof body.message === 'string' ? body.message.trim() : '';
+    if (!message) return fail(res, 400, 'message is required'), true;
+    if (!body.spec && !body.file && !body.docx_base64) {
+      return fail(res, 400, 'body needs {spec} or {file} or {docx_base64} plus {message}'), true;
+    }
+    let input = { message, history: Array.isArray(body.history) ? body.history : [] };
+    if (body.spec) {
+      input.spec = body.spec;
+    } else if (body.docx_base64) {
+      input.docx_base64 = body.docx_base64;
+    } else {
+      // {file}: path relative to the server cwd; traversal is rejected.
+      const rel = String(body.file);
+      if (path.isAbsolute(rel)) return fail(res, 400, 'file must be relative to the server working directory'), true;
+      const abs = path.resolve(process.cwd(), rel);
+      const relCheck = path.relative(process.cwd(), abs);
+      if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+        return fail(res, 400, 'file escapes the server working directory: ' + rel), true;
+      }
+      if (!fs.existsSync(abs)) return fail(res, 404, 'file not found: ' + rel), true;
+      input.file = abs;
+    }
+    try {
+      const result = await CHAT.handleChat(input);
+      if (!result.ok) return fail(res, 422, result.error || 'verify failed', { reply: result.reply, actions_applied: result.actions_applied, verify: result.verify }), true;
+      json(res, 200, Object.assign({ ok: true }, result));
+    } catch (e) {
+      return fail(res, 422, e.message), true;
+    }
     return true;
   }
 

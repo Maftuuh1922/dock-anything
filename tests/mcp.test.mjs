@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import blocks from '../server/blocks.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const results = [];
@@ -16,10 +17,17 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-// fresh workspace with a sample document
+// fresh workspace with a sample document (generated locally; no fixture file)
 const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-mcp-'));
-fs.copyFileSync('/data/home/superdoc-embed/examples/shared/sample.docx',
-  path.join(ws, 'sample.docx'));
+const sampleParas = Array.from({ length: 12 }, (_, i) =>
+  `Paragraf contoh nomor ${i + 1} untuk pengujian MCP, dengan kalimat yang cukup panjang agar teks dokumen melebihi lima ratus karakter secara keseluruhan.`);
+fs.writeFileSync(path.join(ws, 'sample.docx'), Buffer.from(await blocks.toDocx({
+  title: 'Dokumen Contoh MCP',
+  blocks: [
+    ...sampleParas.map((text) => ({ type: 'paragraph', text })),
+    { type: 'table', header: ['Kolom A', 'Kolom B'], rows: [['satu', 'dua'], ['tiga', 'empat']] },
+  ],
+})));
 
 const child = spawn('node', [path.join(ROOT, 'server/mcp.js')], {
   cwd: ROOT,

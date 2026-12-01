@@ -14,6 +14,26 @@
  *   dock text <file.docx>          print plain text
  *   dock check <file.docx>         validate package + report structure
  *   dock replace <in> --find A --replace B [--out file] [--all] [--track]
+ *   dock generate <spec.json> <out.docx> [--json]
+ *                                  build a document from a block spec + verify it
+ *   dock project new <file.docx> [-o project.json]
+ *                                  bind a .docx to a session project (undo history)
+ *   dock session status|undo|redo|history --project <project.json>
+ *   dock writer <sub> <file.docx> [args] [--project P] [--out f]
+ *                                  add-paragraph|add-heading|add-list|add-table|
+ *                                  add-page-break|remove|list|set-text|
+ *                                  set-paragraph|format|set-list
+ *   dock export render <file.docx> <out> [--format md|html]
+ *   dock export presets            list export formats
+ *   dock document import <file.md|csv|html|txt> [-o file.docx]
+ *   dock document new|open|save|info|json <file.docx>
+ *   dock review accept|reject <file.docx>
+ *                                  accept/reject all tracked changes
+ *   dock chat <file.docx> [-m "..."] [--json]
+ *                                  AI chat saat pengeditan (mode lokal bila
+ *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
+ *   Global: --dry-run              mutating commands only print what they
+ *                                  would do; no files are written, no snapshot
  *   dock version
  */
 'use strict';
@@ -31,6 +51,110 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
+const VERIFY = require(path.join(ROOT, 'lib', 'verify.js'));
+const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
+const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
+
+let DRY_RUN = false;
+/** True when --dry-run is on (message already printed). Mutating handlers bail out. */
+function dryRun(desc) {
+  if (!DRY_RUN) return false;
+  console.log(`DRY-RUN: would ${desc}`);
+  return true;
+}
+
+/** Group thousands with spaces, like the DONE line in prompts/system.md. */
+function num(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+
+function countTracked(doc) {
+  let ins = 0;
+  let del = 0;
+  for (const { block } of DK.ops.allParagraphs(doc)) {
+    for (const r of block.runs || []) {
+      if (r.insAuthor) ins++;
+      if (r.delAuthor) del++;
+    }
+  }
+  return { ins, del, total: ins + del };
+}
+
+/** Blank document model (shared by `dock new` and `dock document new`). */
+function blankDoc(title) {
+  return {
+    blocks: [
+      Object.assign(DK.ops.newParagraph(title, 'Title'), {}),
+      Object.assign(DK.ops.newParagraph(''), {}),
+      DK.ops.newParagraph(''),
+    ],
+    page: DK.docx.parseSectPr(null),
+    numbering: { abstract: [], nums: {} },
+    entries: new Map([
+      ['[Content_Types].xml', { data: enc(CT) }],
+      ['_rels/.rels', { data: enc(RELS) }],
+    ]),
+    rootAttrs: [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']],
+  };
+}
+
+async function checkInfo(file) {
+  const { doc, bytes } = await readDoc(file);
+  const paras = DK.ops.allParagraphs(doc);
+  const tables = doc.blocks.filter((b) => b.type === 'table').length;
+  const wc = DK.ops.wordCount(doc);
+  const numbers = doc.numbering && doc.numbering.abstract.length;
+  return {
+    file: path.basename(file),
+    bytes: bytes.length,
+    blocks: doc.blocks.length,
+    paragraphs: paras.length,
+    tables,
+    words: wc.words,
+    page: { w: doc.page.w, h: doc.page.h, orient: doc.page.orient,
+      margins: [doc.page.top, doc.page.right, doc.page.bottom, doc.page.left] },
+    numberingDefinitions: numbers || 0,
+    ok: true,
+  };
+}
+
+/** Resolve a writer/review target: --project wins, else the positional file. */
+function resolveTarget(fileArg) {
+  const proj = arg('--project');
+  if (proj) {
+    const p = SESSION.loadProject(path.resolve(proj));
+    return { file: p.docx, project: path.resolve(proj) };
+  }
+  if (!fileArg) throw new Error('usage: pass a <file.docx> or --project <project.json>');
+  return { file: path.resolve(fileArg), project: null };
+}
+
+/** Snapshot the current docx before a mutation, when a project is bound. */
+function maybeSnapshot(target) {
+  if (!target.project || DRY_RUN) return null;
+  const snap = SESSION.snapshot(target.project);
+  console.log(`snapshot: ${snap.snapshot} (${snap.levels} level(s))`);
+  return snap;
+}
+
+/** Serialize a doc model and write it to `out` (default: the target file). */
+async function writeDoc(doc, out) {
+  const bytes = await DK.docx.serializeDocx(doc);
+  fs.writeFileSync(out, Buffer.from(bytes));
+  return bytes;
+}
+
+/** Boolean flag that also accepts --flag=false. */
+function boolFlag(name) {
+  if (process.argv.includes(`${name}=false`) || process.argv.includes(`${name}=0`)) return false;
+  return process.argv.includes(name);
+}
+
+function intArg(name, fallback) {
+  const v = arg(name);
+  if (v === undefined) return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw new Error(`${name} must be a number, got: ${v}`);
+  return n;
+}
 
 function usage() {
   const src = fs.readFileSync(__filename, 'utf8').split('\n');
@@ -54,6 +178,11 @@ async function readDoc(file) {
 }
 
 async function main() {
+  // Global --dry-run: strip it before dispatch; mutating handlers check DRY_RUN.
+  if (process.argv.includes('--dry-run')) {
+    DRY_RUN = true;
+    process.argv = process.argv.filter((a) => a !== '--dry-run');
+  }
   const cmd = process.argv[2] || 'help';
 
   if (cmd === 'version' || cmd === '-v' || cmd === '--version') {
@@ -79,6 +208,7 @@ async function main() {
   }
 
   if (cmd === 'build') {
+    if (dryRun('build the landing page into docs/ (or --out)')) return;
     const out = path.resolve(arg('--out', process.argv[3] || path.join(ROOT, 'docs')));
     const { buildSite } = require(path.join(ROOT, 'scripts', 'build-site.cjs'));
     const res = await buildSite(out);
@@ -91,20 +221,8 @@ async function main() {
     const file = process.argv[3];
     if (!file) throw new Error('usage: dock new <file.docx> [title]');
     const title = process.argv[4] || 'Untitled document';
-    const doc = {
-      blocks: [
-        Object.assign(DK.ops.newParagraph(title, 'Title'), {}),
-        Object.assign(DK.ops.newParagraph(''), {}),
-        DK.ops.newParagraph(''),
-      ],
-      page: DK.docx.parseSectPr(null),
-      numbering: { abstract: [], nums: {} },
-      entries: new Map([
-        ['[Content_Types].xml', { data: enc(CT) }],
-        ['_rels/.rels', { data: enc(RELS) }],
-      ]),
-      rootAttrs: [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']],
-    };
+    if (dryRun(`create ${file} (${JSON.stringify(title)})`)) return;
+    const doc = blankDoc(title);
     const bytes = await DK.docx.serializeDocx(doc);
     fs.writeFileSync(path.resolve(file), Buffer.from(bytes));
     console.log(`${file}: ${bytes.length} bytes`);
@@ -122,6 +240,7 @@ async function main() {
     const spec = TEMPLATES.get(name, { topic: arg('--title'), client: arg('--title'), name: arg('--title') });
     const bytes = await BLOCKS.toDocx(spec);
     const out = path.resolve(process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : `${name}.docx`);
+    if (dryRun(`render template ${name} → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`)) return;
     fs.writeFileSync(out, Buffer.from(bytes));
     if (flag('--json')) console.log(JSON.stringify({ template: name, file: out, bytes: bytes.length }, null, 2));
     else console.log(`${path.relative(process.cwd(), out)}: ${bytes.length} bytes (template: ${name})`);
@@ -150,6 +269,7 @@ async function main() {
     const { doc } = await readDoc(file);
     const html = BLOCKS.toHtml(doc, { isDoc: true, title: path.basename(file) });
     const out = path.resolve(arg('--out', file.replace(/\.docx$/i, '') + '.html'));
+    if (dryRun(`render HTML preview → ${path.relative(process.cwd(), out)}`)) return;
     fs.writeFileSync(out, html);
     if (flag('--json')) console.log(JSON.stringify({ file, preview: out, bytes: Buffer.byteLength(html) }, null, 2));
     else console.log(`preview → ${path.relative(process.cwd(), out)} (${Buffer.byteLength(html)} bytes)`);
@@ -159,32 +279,8 @@ async function main() {
   if (cmd === 'verify') {
     const file = process.argv[3];
     if (!file) throw new Error('usage: dock verify <file.docx> [--json]');
-    const checks = [];
-    let doc = null;
-    try {
-      const parsed = await readDoc(file);
-      doc = parsed.doc;
-      checks.push({ name: 'zip + document.xml parse', ok: true });
-    } catch (e) {
-      checks.push({ name: 'zip + document.xml parse', ok: false, detail: e.message });
-    }
-    if (doc) {
-      const paras = DK.ops.allParagraphs(doc).length;
-      const tables = doc.blocks.filter((b) => b.type === 'table');
-      let emptyCells = 0;
-      for (const t of tables) for (const row of t.rows) for (const cell of row) {
-        const txt = (cell.blocks || []).map((b) => (b.runs || []).map((r) => r.text || '').join('')).join('').trim();
-        if (!txt) emptyCells++;
-      }
-      const text = DK.ops.docText(doc);
-      const blanks = (text.match(/_{3,}/g) || []).length;
-      checks.push({ name: 'has content', ok: paras > 0 || tables.length > 0, detail: `${paras} paragraf, ${tables.length} tabel` });
-      checks.push({ name: 'no empty table cells', ok: emptyCells === 0, detail: `${emptyCells} kosong` });
-      checks.push({ name: 'no unresolved blanks', ok: blanks === 0, detail: `${blanks} placeholder "___"` });
-      checks.push({ name: 'page size resolves', ok: !!(doc.page && doc.page.w && doc.page.h), detail: doc.page ? `${doc.page.w}x${doc.page.h} twips` : 'no sectPr' });
-    }
-    const ok = checks.every((c) => c.ok);
-    if (flag('--json')) console.log(JSON.stringify({ file, ok, checks }, null, 2));
+    const { file: f, ok, checks } = await VERIFY.verifyFile(file);
+    if (flag('--json')) console.log(JSON.stringify({ file: f, ok, checks }, null, 2));
     else {
       console.log(`${ok ? 'PASS' : 'FAIL'} ${file}`);
       for (const c of checks) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ' — ' + c.detail : ''}`);
@@ -195,6 +291,7 @@ async function main() {
 
   if (cmd === 'kit') {
     const dir = path.resolve(process.argv[3] || '.');
+    if (dryRun(`write agent kit (AGENTS.md, SKILL.md, .mcp.json) into ${dir}`)) return;
     fs.mkdirSync(dir, { recursive: true });
     const fromPrompts = (n) => { const f = path.join(ROOT, 'prompts', n); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; };
     const agents = fromPrompts('agents.md') || [
@@ -282,23 +379,7 @@ async function main() {
   if (cmd === 'check') {
     const file = process.argv[3];
     if (!file) throw new Error('usage: dock check <file.docx>');
-    const { doc, bytes } = await readDoc(file);
-    const paras = DK.ops.allParagraphs(doc);
-    const tables = doc.blocks.filter((b) => b.type === 'table').length;
-    const wc = DK.ops.wordCount(doc);
-    const numbers = doc.numbering && doc.numbering.abstract.length;
-    console.log(JSON.stringify({
-      file: path.basename(file),
-      bytes: bytes.length,
-      blocks: doc.blocks.length,
-      paragraphs: paras.length,
-      tables,
-      words: wc.words,
-      page: { w: doc.page.w, h: doc.page.h, orient: doc.page.orient,
-        margins: [doc.page.top, doc.page.right, doc.page.bottom, doc.page.left] },
-      numberingDefinitions: numbers || 0,
-      ok: true,
-    }, null, 2));
+    console.log(JSON.stringify(await checkInfo(file), null, 2));
     return;
   }
 
@@ -307,17 +388,369 @@ async function main() {
     const find = arg('--find');
     const repl = arg('--replace', '');
     if (!file || !find) throw new Error('usage: dock replace <in.docx> --find A --replace B [--out f] [--all] [--track]');
-    const { doc } = await readDoc(file);
+    const target = resolveTarget(file);
+    const { doc } = await readDoc(target.file);
     const n = DK.ops.replaceInDoc(doc, find, repl, {
       all: flag('--all'),
       trackInsert: flag('--track'),
       trackDelete: flag('--track'),
       author: arg('--author', 'dock-cli'),
     });
-    const out = path.resolve(arg('--out', file));
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`replace ${n} occurrence(s) of ${JSON.stringify(find)} → ${JSON.stringify(repl)} in ${path.basename(target.file)} → ${path.basename(out)}`)) return;
+    maybeSnapshot(target);
     const bytes = await DK.docx.serializeDocx(doc);
     fs.writeFileSync(out, Buffer.from(bytes));
     console.log(`${n} replacement(s) → ${path.basename(out)} (${bytes.length} bytes)`);
+    return;
+  }
+
+  if (cmd === 'generate') {
+    const specFile = process.argv[3];
+    const outArg = process.argv[4];
+    if (!specFile || !outArg) throw new Error('usage: dock generate <spec.json> <out.docx> [--json]');
+    const spec = JSON.parse(fs.readFileSync(path.resolve(specFile), 'utf8'));
+    const out = path.resolve(outArg);
+    const doc = BLOCKS.build(spec);
+    const tables = doc.blocks.filter((b) => b.type === 'table').length;
+    if (dryRun(`generate ${path.relative(process.cwd(), out)} from ${specFile} (${doc.blocks.length} blocks, ${tables} tables)`)) return;
+    const bytes = await BLOCKS.toDocx(doc);
+    fs.writeFileSync(out, Buffer.from(bytes));
+    const result = await VERIFY.verifyFile(out);
+    const rel = path.relative(process.cwd(), out);
+    if (flag('--json')) {
+      console.log(JSON.stringify({ file: out, bytes: bytes.length, blocks: doc.blocks.length, tables, verify: result }, null, 2));
+    } else {
+      console.log(`DONE ${rel} (${num(bytes.length)} bytes · ${num(doc.blocks.length)} blocks · ${num(tables)} table${tables === 1 ? '' : 's'})`);
+      const failed = result.checks.filter((c) => !c.ok);
+      console.log(`verify: ${result.ok ? 'PASS' : 'FAIL'}${result.ok ? '' : ' — ' + failed.map((c) => c.name).join(', ')}`);
+    }
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'project') {
+    const sub = process.argv[3];
+    if (sub !== 'new') throw new Error('usage: dock project new <file.docx> [-o project.json]');
+    const file = process.argv[4];
+    if (!file) throw new Error('usage: dock project new <file.docx> [-o project.json]');
+    const docxAbs = path.resolve(file);
+    const projPath = path.resolve(arg('-o', arg('--out', docxAbs.replace(/\.docx$/i, '') + '.dock.json')));
+    if (dryRun(`create project ${path.relative(process.cwd(), projPath)} for ${path.relative(process.cwd(), docxAbs)}`)) return;
+    const project = SESSION.createProject(docxAbs, projPath);
+    if (flag('--json')) console.log(JSON.stringify({ project: project._path, docx: project.docx }, null, 2));
+    else console.log(`project → ${path.relative(process.cwd(), project._path)} (docx: ${path.relative(process.cwd(), project.docx)})`);
+    return;
+  }
+
+  if (cmd === 'session') {
+    const sub = process.argv[3];
+    const proj = arg('--project');
+    if (!proj) throw new Error('usage: dock session status|undo|redo|history --project <project.json>');
+    const projAbs = path.resolve(proj);
+    if (sub === 'status') {
+      const st = SESSION.status(projAbs);
+      if (flag('--json')) console.log(JSON.stringify(st, null, 2));
+      else {
+        console.log(`project: ${path.relative(process.cwd(), st.project)}`);
+        console.log(`docx:    ${path.relative(process.cwd(), st.docx)}${st.exists ? '' : ' (missing)'}`);
+        console.log(`size:    ${st.bytes == null ? '-' : num(st.bytes) + ' bytes'}`);
+        console.log(`history: ${st.history} level(s), redo: ${st.redo} level(s)`);
+        if (st.latest) console.log(`latest:  ${st.latest}`);
+      }
+      return;
+    }
+    if (sub === 'history') {
+      const h = SESSION.history(projAbs);
+      if (flag('--json')) { console.log(JSON.stringify(h, null, 2)); return; }
+      console.log(`${h.entries.length} snapshot(s) for ${path.relative(process.cwd(), h.docx)}`);
+      for (const e of h.entries) console.log(`  ${String(e.index).padStart(3)} ${e.file} ${e.bytes == null ? '-' : num(e.bytes) + ' bytes'} ${e.mtime || ''}`);
+      if (h.redo.length) {
+        console.log(`${h.redo.length} redo snapshot(s):`);
+        for (const e of h.redo) console.log(`  redo ${e.file} ${e.bytes == null ? '-' : num(e.bytes) + ' bytes'}`);
+      }
+      return;
+    }
+    if (sub === 'undo' || sub === 'redo') {
+      if (DRY_RUN) {
+        const h = SESSION.history(projAbs);
+        const stack = sub === 'undo' ? h.entries : h.redo;
+        console.log(`DRY-RUN: would ${sub} ${stack.length ? 'restoring ' + stack[stack.length - 1].file : '(nothing to ' + sub + ')'} in ${path.relative(process.cwd(), h.docx)}`);
+        return;
+      }
+      try {
+        const res = SESSION[sub](projAbs);
+        console.log(`${sub}: restored ${res.restored} (${res.levels} level(s) left, ${res.redoLevels} redo)`);
+      } catch (e) {
+        console.log(`${sub}: ${e.message}`);
+        process.exitCode = 1;
+      }
+      return;
+    }
+    throw new Error('usage: dock session status|undo|redo|history --project <project.json>');
+  }
+
+  if (cmd === 'writer') {
+    const sub = process.argv[3];
+    const subs = ['add-paragraph', 'add-heading', 'add-list', 'add-table', 'add-page-break',
+      'remove', 'list', 'set-text', 'set-paragraph', 'format', 'set-list'];
+    if (!subs.includes(sub)) throw new Error('usage: dock writer <' + subs.join('|') + '> <file.docx> [args] [--project P] [--out f]');
+    // Positional args after <file>, skipping flags and their values.
+    const VALUE_FLAGS = new Set(['--after', '--style', '--align', '--level', '--items', '--rows',
+      '--cols', '--out', '--project', '--start', '--end', '--color', '--size', '--kind',
+      '--indent-left', '--line-spacing', '--space-before', '--space-after', '--shading',
+      '--author', '-o']);
+    const positionalArgs = (from) => {
+      const out = [];
+      for (let i = from; i < process.argv.length; i++) {
+        const a = process.argv[i];
+        if (a.startsWith('--') || a === '-o') {
+          if (VALUE_FLAGS.has(a)) i++;
+          continue;
+        }
+        out.push(a);
+      }
+      return out;
+    };
+    const target = resolveTarget(process.argv[4]);
+    if (sub === 'list') {
+      const { doc } = await readDoc(target.file);
+      const rows = doc.blocks.map((b, i) => {
+        if (b.type === 'table') return { index: i, id: b.id, type: 'table', style: null, text: `${b.rows.length} baris x ${b.rows[0] ? b.rows[0].length : 0} kolom` };
+        return { index: i, id: b.id, type: b.type, style: b.style || null, text: (b.runs || []).map((r) => r.text || '').join('').slice(0, 80) };
+      });
+      if (flag('--json')) { console.log(JSON.stringify({ file: target.file, blocks: rows }, null, 2)); return; }
+      console.log(`${rows.length} block(s) in ${path.relative(process.cwd(), target.file)}`);
+      for (const r of rows) console.log(`  ${String(r.index).padStart(3)} ${r.id.padEnd(8)} ${String(r.type).padEnd(9)} ${String(r.style || '-').padEnd(10)} ${r.text}`);
+      return;
+    }
+    if (dryRun(`writer ${sub} on ${path.relative(process.cwd(), target.file)}`)) return;
+    const { doc } = await readDoc(target.file);
+    maybeSnapshot(target);
+    let detail = '';
+    const afterId = arg('--after') || null;
+    const alignMap = { left: 'left', center: 'center', right: 'right', justify: 'both', both: 'both' };
+    if (sub === 'add-paragraph') {
+      const text = positionalArgs(5).join(' ');
+      const p = DK.ops.insertParagraph(doc, afterId, text, arg('--style') || null);
+      const align = arg('--align');
+      if (align && alignMap[align]) { p.jc = alignMap[align]; p.pPrEdited = true; }
+      detail = `inserted paragraph ${p.id}`;
+    } else if (sub === 'add-heading') {
+      const text = positionalArgs(5).join(' ');
+      const level = Math.min(3, Math.max(1, intArg('--level', 1)));
+      const p = DK.ops.insertParagraph(doc, afterId, text, 'Heading' + level);
+      detail = `inserted heading ${p.id} (Heading${level})`;
+    } else if (sub === 'add-list') {
+      const items = arg('--items') ? arg('--items').split('|') : positionalArgs(5);
+      if (!items.length) throw new Error('usage: dock writer add-list <file.docx> <item...> [--ordered] [--after <id>]');
+      const kind = flag('--ordered') ? 'number' : 'bullet';
+      let last = afterId;
+      const ids = [];
+      for (const item of items) {
+        const p = DK.ops.insertParagraph(doc, last, item, null);
+        DK.ops.toggleList(doc, p.id, kind);
+        ids.push(p.id);
+        last = p.id;
+      }
+      detail = `inserted ${ids.length} ${kind} item(s): ${ids.join(', ')}`;
+    } else if (sub === 'add-table') {
+      const rows = Math.max(1, Math.min(50, intArg('--rows', 2)));
+      const cols = Math.max(1, Math.min(20, intArg('--cols', 2)));
+      const t = DK.ops.insertTable(doc, afterId, rows, cols);
+      detail = `inserted table ${t.id} (${rows}x${cols})`;
+    } else if (sub === 'add-page-break') {
+      const p = DK.ops.insertPageBreak(doc, afterId);
+      detail = `inserted page break ${p.id}`;
+    } else if (sub === 'remove') {
+      const id = process.argv[5];
+      if (!id) throw new Error('usage: dock writer remove <file.docx> <block-id>');
+      DK.ops.deleteBlock(doc, id);
+      detail = `removed block ${id}`;
+    } else if (sub === 'set-text') {
+      const id = process.argv[5];
+      const text = positionalArgs(6).join(' ');
+      if (!id) throw new Error('usage: dock writer set-text <file.docx> <block-id> <text>');
+      const b = DK.ops.findBlockDeep(doc, id);
+      if (!b || b.type !== 'paragraph') throw new Error(`set-text: paragraph ${id} not found`);
+      b.runs = text ? [{ text }] : [];
+      detail = `set text of ${id}`;
+    } else if (sub === 'set-paragraph') {
+      const id = process.argv[5];
+      if (!id) throw new Error('usage: dock writer set-paragraph <file.docx> <block-id> [--align ...] [--style ...]');
+      const attrs = {};
+      const align = arg('--align');
+      if (align) {
+        if (!alignMap[align]) throw new Error(`unknown align: ${align}`);
+        attrs.jc = alignMap[align];
+      }
+      if (arg('--style') !== undefined) attrs.style = arg('--style') === 'Normal' ? null : arg('--style');
+      if (arg('--shading') !== undefined) attrs.shading = arg('--shading');
+      if (arg('--indent-left') !== undefined) attrs.ind = { left: intArg('--indent-left') };
+      const spacing = {};
+      if (arg('--line-spacing') !== undefined) {
+        spacing.line = Math.round(Number(arg('--line-spacing')) * 240);
+        spacing.lineRule = 'auto';
+      }
+      if (arg('--space-before') !== undefined) spacing.before = intArg('--space-before');
+      if (arg('--space-after') !== undefined) spacing.after = intArg('--space-after');
+      if (Object.keys(spacing).length) attrs.spacing = spacing;
+      if (!Object.keys(attrs).length) throw new Error('set-paragraph: no formatting flags given');
+      DK.ops.setParagraphFormat(doc, id, attrs);
+      detail = `set paragraph ${id}: ${JSON.stringify(attrs)}`;
+    } else if (sub === 'format') {
+      const id = process.argv[5];
+      if (!id) throw new Error('usage: dock writer format <file.docx> <paragraph-id> [--start N] [--end N] [--bold|--italic|--underline|--strike] [--color HEX] [--size N]');
+      const hit = DK.ops.allParagraphs(doc).find((e) => e.block.id === id);
+      if (!hit) throw new Error(`format: paragraph ${id} not found`);
+      const textLen = DK.ops.paragraphText(hit.block).length;
+      const start = intArg('--start', 0);
+      const end = intArg('--end', textLen);
+      const attrs = {};
+      for (const k of ['bold', 'italic', 'underline', 'strike']) {
+        if (process.argv.includes(`--${k}`) || process.argv.includes(`--${k}=true`)) attrs[k] = true;
+        else if (process.argv.includes(`--${k}=false`)) attrs[k] = false;
+      }
+      if (arg('--color') !== undefined) attrs.color = arg('--color');
+      if (arg('--size') !== undefined) attrs.size = Number(arg('--size'));
+      if (!Object.keys(attrs).length) throw new Error('format: no formatting flags given');
+      DK.ops.formatRange(hit.block, start, end, attrs);
+      detail = `formatted ${id} [${start}, ${end}): ${JSON.stringify(attrs)}`;
+    } else if (sub === 'set-list') {
+      const id = process.argv[5];
+      const kind = arg('--kind', 'bullet');
+      if (!id) throw new Error('usage: dock writer set-list <file.docx> <block-id> [--kind bullet|number|none]');
+      if (!['bullet', 'number', 'none'].includes(kind)) throw new Error(`unknown list kind: ${kind}`);
+      const numId = DK.ops.toggleList(doc, id, kind === 'none' ? null : kind);
+      detail = `set list ${id} → ${kind}${numId ? ` (numId ${numId})` : ''}`;
+    }
+    const out = path.resolve(arg('--out', target.file));
+    const bytes = await writeDoc(doc, out);
+    console.log(`writer ${sub}: ${detail} → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`);
+    return;
+  }
+
+  if (cmd === 'export') {
+    const sub = process.argv[3];
+    if (sub === 'presets') {
+      const presets = [
+        { format: 'md', ext: '.md', label: 'Markdown' },
+        { format: 'html', ext: '.html', label: 'HTML (standalone)' },
+      ];
+      if (flag('--json')) { console.log(JSON.stringify({ presets }, null, 2)); return; }
+      for (const p of presets) console.log(`  ${p.format.padEnd(6)} ${p.label} (${p.ext})`);
+      return;
+    }
+    if (sub === 'render') {
+      const file = process.argv[4];
+      const outArg = process.argv[5];
+      if (!file || !outArg) throw new Error('usage: dock export render <file.docx> <out> [--format md|html]');
+      const out = path.resolve(outArg);
+      const format = (arg('--format') || path.extname(out).replace(/^\./, '') || 'md').toLowerCase();
+      if (!['md', 'html'].includes(format)) throw new Error(`unsupported export format: ${format} (md|html)`);
+      const { doc } = await readDoc(file);
+      const text = format === 'md'
+        ? BLOCKS.toMarkdown(doc, { isDoc: true })
+        : BLOCKS.toHtml(doc, { isDoc: true, title: path.basename(file) });
+      if (dryRun(`export ${path.relative(process.cwd(), file)} → ${path.relative(process.cwd(), out)} (${format}, ${Buffer.byteLength(text)} bytes)`)) return;
+      fs.writeFileSync(out, text);
+      if (flag('--json')) console.log(JSON.stringify({ file, out, format, bytes: Buffer.byteLength(text) }, null, 2));
+      else console.log(`export → ${path.relative(process.cwd(), out)} (${Buffer.byteLength(text)} bytes, ${format})`);
+      return;
+    }
+    throw new Error('usage: dock export render <file.docx> <out> [--format md|html] | dock export presets');
+  }
+
+  if (cmd === 'document') {
+    const sub = process.argv[3];
+    if (sub === 'import') {
+      const file = process.argv[4];
+      if (!file) throw new Error('usage: dock document import <file.md|csv|html|txt> [-o file.docx]');
+      const ext = path.extname(file).replace(/^\./, '').toLowerCase();
+      const fmtMap = { md: 'md', markdown: 'md', csv: 'csv', html: 'html', htm: 'html', txt: 'txt', text: 'txt' };
+      const fmt = fmtMap[ext];
+      if (!fmt) throw new Error(`unsupported import format: .${ext} (md|csv|html|txt)`);
+      const out = path.resolve(arg('-o', arg('--out', file.replace(/\.[^.]+$/, '') + '.docx')));
+      const content = fs.readFileSync(path.resolve(file), 'utf8');
+      const doc = BLOCKS.parse(content, fmt);
+      if (dryRun(`import ${path.relative(process.cwd(), file)} (${fmt}) → ${path.relative(process.cwd(), out)} (${doc.blocks.length} blocks)`)) return;
+      const bytes = await BLOCKS.toDocx(doc);
+      fs.writeFileSync(out, Buffer.from(bytes));
+      console.log(`import → ${path.relative(process.cwd(), out)} (${bytes.length} bytes · ${doc.blocks.length} blocks)`);
+      return;
+    }
+    if (sub === 'new') {
+      const file = process.argv[4];
+      if (!file) throw new Error('usage: dock document new <file.docx> [title]');
+      const title = process.argv[5] || 'Untitled document';
+      if (dryRun(`create ${path.relative(process.cwd(), path.resolve(file))} (${JSON.stringify(title)})`)) return;
+      const bytes = await DK.docx.serializeDocx(blankDoc(title));
+      fs.writeFileSync(path.resolve(file), Buffer.from(bytes));
+      console.log(`${file}: ${bytes.length} bytes`);
+      return;
+    }
+    if (sub === 'open') {
+      const file = process.argv[4];
+      if (!file) throw new Error('usage: dock document open <file.docx> [-o project.json]');
+      const docxAbs = path.resolve(file);
+      if (!fs.existsSync(docxAbs)) throw new Error(`docx not found: ${file}`);
+      const projPath = path.resolve(arg('-o', arg('--out', docxAbs.replace(/\.docx$/i, '') + '.dock.json')));
+      if (dryRun(`open ${path.relative(process.cwd(), docxAbs)} with project ${path.relative(process.cwd(), projPath)}`)) return;
+      const project = SESSION.createProject(docxAbs, projPath);
+      if (flag('--json')) console.log(JSON.stringify({ project: project._path, docx: project.docx }, null, 2));
+      else console.log(`open → ${path.relative(process.cwd(), project.docx)} (project: ${path.relative(process.cwd(), project._path)})`);
+      return;
+    }
+    if (sub === 'save') {
+      const target = resolveTarget(process.argv[4]);
+      const { doc } = await readDoc(target.file);
+      const out = path.resolve(arg('--out', target.file));
+      if (dryRun(`save ${path.relative(process.cwd(), target.file)} → ${path.relative(process.cwd(), out)}`)) return;
+      maybeSnapshot(target);
+      const bytes = await writeDoc(doc, out);
+      console.log(`saved → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`);
+      return;
+    }
+    if (sub === 'info') {
+      const file = process.argv[4];
+      if (!file) throw new Error('usage: dock document info <file.docx>');
+      console.log(JSON.stringify(await checkInfo(file), null, 2));
+      return;
+    }
+    if (sub === 'json') {
+      const file = process.argv[4];
+      if (!file) throw new Error('usage: dock document json <file.docx>');
+      const { doc } = await readDoc(file);
+      const blocks = doc.blocks.map((b, i) => {
+        if (b.type === 'table') {
+          return { index: i, id: b.id, type: 'table', rows: b.rows.length, cols: b.rows[0] ? b.rows[0].length : 0 };
+        }
+        return { index: i, id: b.id, type: b.type, style: b.style || null, text: (b.runs || []).map((r) => r.text || '').join('') };
+      });
+      console.log(JSON.stringify({ file, blocks }, null, 2));
+      return;
+    }
+    throw new Error('usage: dock document import|new|open|save|info|json <file>');
+  }
+
+  if (cmd === 'review') {
+    const action = process.argv[3];
+    if (action !== 'accept' && action !== 'reject') throw new Error('usage: dock review accept|reject <file.docx> [--out f] [--project P]');
+    const target = resolveTarget(process.argv[4]);
+    const { doc } = await readDoc(target.file);
+    const before = countTracked(doc);
+    const out = path.resolve(arg('--out', target.file));
+    if (dryRun(`review ${action} ${before.total} tracked change(s) (${before.ins} insertions, ${before.del} deletions) in ${path.relative(process.cwd(), target.file)}`)) return;
+    maybeSnapshot(target);
+    if (action === 'accept') DK.ops.acceptChanges(doc);
+    else DK.ops.rejectChanges(doc);
+    const bytes = await writeDoc(doc, out);
+    console.log(`review ${action}: ${before.total} tracked change(s) (${before.ins} insertions, ${before.del} deletions) → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`);
+    return;
+  }
+
+  if (cmd === 'chat') {
+    await CHAT_CLI.runChat(process.argv.slice(3));
     return;
   }
 

@@ -1,8 +1,8 @@
 /*
  * Web E2E: Word-style editor in real Chromium.
  * Run: node tests/e2e.test.mjs
+ * Skips cleanly (exit 0) when Playwright / the Chromium binary is absent.
  */
-import { chromium } from '/data/home/flower-web/node_modules/playwright-core/index.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,17 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = 8293;
 const BASE = `http://127.0.0.1:${PORT}`;
 const CHROME = '/data/home/.hermes/tools/chromium-1208/chrome-linux64/chrome';
+
+let chromium = null;
+try {
+  ({ chromium } = await import('/data/home/flower-web/node_modules/playwright-core/index.mjs'));
+} catch {
+  chromium = null;
+}
+if (!chromium || !fs.existsSync(CHROME)) {
+  console.log('SKIP web e2e: playwright/chromium not available in this environment');
+  process.exit(0);
+}
 
 const results = [];
 const check = (name, ok, detail = '') => {

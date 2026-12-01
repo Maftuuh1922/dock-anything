@@ -61,7 +61,7 @@ function para(text, style, opts) {
   const p = DK.ops.newParagraph(String(text == null ? '' : text), style || null);
   const o = opts || {};
   if (o.align && ALIGN[o.align]) p.jc = ALIGN[o.align];
-  if (o.bold) p.runs = p.runs.map((r) => Object.assign({}, r, { fmt: Object.assign({}, r.fmt, { b: true }) }));
+  if (o.bold) p.runs = p.runs.map((r) => Object.assign({}, r, { bold: true }));
   return p;
 }
 

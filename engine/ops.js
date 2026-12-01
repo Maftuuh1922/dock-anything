@@ -62,10 +62,14 @@
 
     var guard = 0;
     while (guard++ < 1000) {
-      // Build flattened text with run offsets.
+      // Build flattened text with run offsets. Tracked runs are skipped:
+      // a w:del run still carries the old text and a w:ins run the new text,
+      // so searching them would re-find text that was already replaced
+      // (with trackDelete + all:true this looped until the guard).
       var flat = '';
       var map = []; // for each char: {run, idx}
       p.runs.forEach(function (r, ri) {
+        if (r.delAuthor || r.insAuthor) return;
         var t = r.text || '';
         for (var i = 0; i < t.length; i++) { flat += t[i]; map.push({ ri: ri, i: i }); }
       });
@@ -116,6 +120,10 @@
             // place deletion before insertion for review flow readability
             newRuns.splice(newRuns.length - inserted.length, 0, delRun);
           }
+          // Match inside a single run: the end-run branch below never runs
+          // for k === startRun, so the tail after the match must go here
+          // (otherwise the rest of the paragraph was silently dropped).
+          if (k === endRun && tail) newRuns.push(tail);
           continue;
         }
         if (k === endRun) {

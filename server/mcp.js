@@ -22,6 +22,7 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 }
 const DK = globalThis.DockAnything;
 const BLOCKS = require('./blocks');
+const CHAT = require('./chat');
 
 const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
 const PROTOCOL_VERSION = '2025-06-18';
@@ -286,6 +287,19 @@ const TOOLS = [
       required: ['id'],
     },
   },
+  {
+    name: 'dock_chat',
+    description: 'Chat with a DOCX file while editing it. Local offline intents (summary, word count, structure, find, tracked replace, add paragraph) work without any key; with DOCK_AI_API_KEY set it uses an OpenAI-compatible provider. Edits are applied as tracked changes (author dock-chat) and saved only after verify PASS — on FAIL nothing is written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Path to the .docx, relative to the workspace' },
+        message: { type: 'string', description: 'What to ask or do, e.g. "ringkas dokumen ini" or "ganti \\"lama\\" dengan \\"baru\\""' },
+        history: { type: 'array', description: 'Optional prior turns: [{role, content}]', items: { type: 'object', properties: { role: { type: 'string' }, content: { type: 'string' } } } },
+      },
+      required: ['file', 'message'],
+    },
+  },
 ];
 
 // --- tool execution ----------------------------------------------------------
@@ -426,6 +440,32 @@ async function callTool(name, args) {
       const page = DK.ops.setPage(entry.doc, patch);
       entry.dirty = true;
       return { page: { w: page.w, h: page.h, orient: page.orient, top: page.top, left: page.left }, dirty: true };
+    }
+    case 'dock_chat': {
+      if (!args.file || typeof args.message !== 'string' || !args.message.trim()) {
+        throw new Error('dock_chat needs {file, message}');
+      }
+      const abs = workspacePath(args.file); // confinement: escapes throw here
+      const result = await CHAT.handleChat({
+        file: abs,
+        message: args.message,
+        history: Array.isArray(args.history) ? args.history : [],
+      });
+      // The on-disk file changed (or was refused); drop any cached open entry
+      // so the next dock_open/dock_read re-reads the current bytes.
+      if (result.saved) {
+        for (const [key, entry] of [...open.entries()]) {
+          if (entry.file === abs) open.delete(key);
+        }
+      }
+      return {
+        reply: result.reply,
+        actions_applied: result.actions_applied,
+        verify: result.verify,
+        saved: !!result.saved,
+        file: path.relative(WORKSPACE, abs),
+        ...(result.ok ? {} : { ok: false, error: result.error }),
+      };
     }
     case 'dock_list': {
       const dir = path.resolve(WORKSPACE, args.dir || '.');
