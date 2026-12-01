@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0 — 2026-12-01
+
+### Added
+- **Prompt pack** (`prompts/`): `system.md` (full agent prompt), `agents.md`, `skill.md`,
+  `tasks.md` (8 paste-ready tasks), `platforms.md` (9 platforms), `README.md`.
+- `GET /api/v1/prompts` and `GET /api/v1/prompts/<name>` — agents can fetch their own prompt.
+- `install.sh` — one-line installer (downloads the latest release asset, `npm i -g`, verifies the binary).
+- `Dockerfile` — `node:22-alpine`, health check, honours `PORT`/`HOST`.
+- `dock kit` now writes the real prompt files instead of inline text.
+
+### Fixed
+- `dock serve` binds `HOST` (default `127.0.0.1`); containers work with `HOST=0.0.0.0`.
+- Docker image ships `prompts/` so `/api/v1/prompts` is not empty.
+
+
 ## 1.4.0 — 2026-12-01
 
 ### Added

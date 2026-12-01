@@ -196,7 +196,8 @@ async function main() {
   if (cmd === 'kit') {
     const dir = path.resolve(process.argv[3] || '.');
     fs.mkdirSync(dir, { recursive: true });
-    const agents = [
+    const fromPrompts = (n) => { const f = path.join(ROOT, 'prompts', n); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; };
+    const agents = fromPrompts('agents.md') || [
       '# Agent notes — DockAnything',
       '',
       'Dokumen di repo ini dibuat dan disunting lewat DockAnything, bukan lewat Office.',
@@ -224,7 +225,7 @@ async function main() {
       '',
     ].join('\n');
 
-    const skill = [
+    const skill = fromPrompts('skill.md') || [
       '---',
       'name: dock-anything',
       'description: Buat, baca, sunting, dan verifikasi dokumen DOCX tanpa Office.',

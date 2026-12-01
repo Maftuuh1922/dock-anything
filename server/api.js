@@ -8,6 +8,8 @@
  *   POST /api/v1/render            spec  -> docx | html | md | json
  *   POST /api/v1/convert           md|csv|html|txt -> docx | html | md
  *   POST /api/v1/batch             many specs -> one .zip
+ *   GET  /api/v1/prompts           ready-to-use agent prompts
+ *   GET  /api/v1/prompts/<name>    one prompt as markdown
  *   GET  /api/v1/templates         the eight built-in templates
  *   POST /api/v1/templates/<name>  render one template -> docx | html | md | json
  *
@@ -17,6 +19,11 @@
 
 const B = require('./blocks');
 const T = require('./templates');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PROMPT_DIR = path.join(__dirname, '..', 'prompts');
+const PROMPTS = ['system.md', 'agents.md', 'skill.md', 'tasks.md', 'platforms.md', 'README.md'];
 const PKG = require('../package.json');
 
 const MAX_BODY = 8 * 1024 * 1024;
@@ -195,6 +202,24 @@ async function handle(req, res, url) {
       const artifact = await specTo(to, doc, { title });
       sendArtifact(res, artifact, slug(title || 'converted', 'converted'));
     } catch (e) { return fail(res, 422, e.message), true; }
+    return true;
+  }
+
+  if (req.method === 'GET' && route === '/api/v1/prompts') {
+    const files = PROMPTS.filter((f) => fs.existsSync(path.join(PROMPT_DIR, f)))
+      .map((f) => ({ name: f, bytes: fs.statSync(path.join(PROMPT_DIR, f)).size, url: '/api/v1/prompts/' + f }));
+    json(res, 200, { ok: true, prompts: files });
+    return true;
+  }
+
+  if (req.method === 'GET' && route.startsWith('/api/v1/prompts/')) {
+    const name = decodeURIComponent(route.slice('/api/v1/prompts/'.length));
+    if (!PROMPTS.includes(name)) return fail(res, 404, 'unknown prompt: ' + name), true;
+    const file = path.join(PROMPT_DIR, name);
+    if (!fs.existsSync(file)) return fail(res, 404, 'prompt not packaged: ' + name), true;
+    const body = fs.readFileSync(file);
+    res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Length': body.length });
+    res.end(body);
     return true;
   }
 

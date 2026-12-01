@@ -144,6 +144,17 @@ test('templates list and render', async () => {
   assert.match(text, /PT Senja/);
 });
 
+test('prompt pack is served over HTTP', async () => {
+  const list = await (await fetch(BASE + '/api/v1/prompts')).json();
+  const names = list.prompts.map((p) => p.name);
+  for (const n of ['system.md', 'agents.md', 'skill.md', 'tasks.md', 'platforms.md']) assert.ok(names.includes(n), n);
+  const sys = await (await fetch(BASE + '/api/v1/prompts/system.md')).text();
+  assert.match(sys, /You are \*\*DockAnything\*\*/);
+  assert.match(sys, /dock_generate/);
+  const missing = await fetch(BASE + '/api/v1/prompts/nope.md');
+  assert.equal(missing.status, 404);
+});
+
 test('unknown API route is a JSON 404', async () => {
   const r = await fetch(BASE + '/api/v1/nope');
   assert.equal(r.status, 404);

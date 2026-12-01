@@ -1,6 +1,6 @@
 {
   "name": "dock-anything",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Word-style DOCX editor + own OOXML engine + MCP server for AI agents. Zero dependencies.",
   "license": "MIT",
   "author": "Maftuuh1922",
@@ -21,6 +21,9 @@
     "!server/saved/",
     "scripts/",
     "examples/",
+    "prompts/",
+    "install.sh",
+    "Dockerfile",
     "README.md",
     "LICENSE"
   ],
