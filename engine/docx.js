@@ -74,6 +74,131 @@
   var uid = 0;
   function nextId() { return 'dk' + (++uid); }
 
+  // --- stable block identity for proof (ticket #23, ADR 0008) --------------
+  //
+  // dock/proof.json locks block ids at build time (dk2, dk3/r1c2), but a
+  // .docx carries no block ids — on parse, fresh ids come from the counter
+  // above, so PROOF.refsForBlock never matched after save/load. The anchor
+  // is w14:paraId, which the fidelity work already preserves across
+  // round-trips: serialize stamps one on every top-level paragraph (its
+  // <w:p> attributes) and on the first row of every top-level table (its
+  // <w:tr> attributes — rows carry w14:paraId in Word too), and
+  // dock/proof.json carries the map anchors: { paraId: blockId }. Parse
+  // restores the build-time ids from that map, so proof refs, verify
+  // evidence, docToSpec and every other id-keyed lookup keep working on a
+  // loaded file. The map — not the paraId value — is the source of truth:
+  // a paragraph that already has a Word paraId keeps it and is recorded
+  // under that value, so an anchor follows its block through a Word edit
+  // (a deleted earlier paragraph shifts counter ids, never paraIds).
+  // Only documents that carry proof get anchors: proof-less documents
+  // serialize byte-identically to before.
+  var W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
+
+  /** Deterministic w14:paraId value for a block id: dkN -> N as 8 hex
+   *  digits ("00000002"); any other id hashes (djb2) to the same shape.
+   *  Stable per id, so a re-save stamps the same value again. */
+  function anchorParaId(blockId) {
+    var m = /^dk(\d+)$/.exec(String(blockId || ''));
+    var n;
+    if (m) {
+      n = parseInt(m[1], 10) % 0x100000000;
+    } else {
+      var s = String(blockId || ''), h = 5381;
+      for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+      n = h;
+    }
+    return ('0000000' + n.toString(16)).slice(-8);
+  }
+
+  /** The w14:paraId value in an attribute list ([name, value] pairs), or null. */
+  function paraIdOfAttrs(attrs) {
+    if (!attrs) return null;
+    for (var i = 0; i < attrs.length; i++) {
+      if (attrs[i][0] === 'w14:paraId') return attrs[i][1];
+    }
+    return null;
+  }
+
+  /** An attribute list with one attribute set (replaced or appended). */
+  function setAttr(attrs, name, value) {
+    var out = (attrs || []).slice();
+    for (var i = 0; i < out.length; i++) {
+      if (out[i][0] === name) { out[i] = [name, value]; return out; }
+    }
+    out.push([name, value]);
+    return out;
+  }
+
+  /**
+   * Stamp w14:paraId anchors on the doc's top-level paragraphs and tables
+   * and (re)build doc.proof.anchors = { paraId: blockId }. A paragraph
+   * that already has a paraId (parsed from Word, or stamped by an earlier
+   * save) keeps it. No-op for documents without proof refs — their XML
+   * must not change.
+   */
+  function ensureAnchors(doc) {
+    if (!doc.proof || !doc.proof.refs || typeof doc.proof.refs !== 'object' ||
+        !Object.keys(doc.proof.refs).length) return;
+    var anchors = {};
+    doc.blocks.forEach(function (b) {
+      if (b.type === 'paragraph') {
+        var pid = paraIdOfAttrs(b.pAttrs) || anchorParaId(b.id);
+        b.pAttrs = setAttr(b.pAttrs, 'w14:paraId', pid);
+        anchors[pid] = b.id;
+      } else if (b.type === 'table') {
+        // A table has no paragraph of its own: its first row carries the
+        // anchor. A rowless table cannot be anchored (nothing to attach
+        // the paraId to) and keeps a fresh id on load.
+        if (!b.rows || !b.rows.length) return;
+        if (!b.trAttrs) b.trAttrs = [];
+        while (b.trAttrs.length < b.rows.length) b.trAttrs.push(null);
+        var tid = paraIdOfAttrs(b.trAttrs[0]) || anchorParaId(b.id);
+        b.trAttrs[0] = setAttr(b.trAttrs[0], 'w14:paraId', tid);
+        anchors[tid] = b.id;
+      }
+    });
+    doc.proof.anchors = anchors;
+  }
+
+  /**
+   * Restore build-time block ids from doc.proof.anchors. An anchored
+   * block always wins its id: an unanchored block that happens to hold
+   * the same counter id (an earlier paragraph was deleted in Word,
+   * shifting every counter id) gets a fresh one. The global counter is
+   * advanced past every restored numeric id so a block created later in
+   * this process never reuses one.
+   */
+  function restoreBlockIds(doc) {
+    var anchors = doc.proof.anchors;
+    if (!anchors || typeof anchors !== 'object' || Array.isArray(anchors)) return;
+    function anchorOf(b) {
+      if (b.type === 'paragraph') return paraIdOfAttrs(b.pAttrs);
+      if (b.type === 'table') return paraIdOfAttrs(b.trAttrs && b.trAttrs[0]);
+      return null;
+    }
+    var claimed = {}; // id -> the anchored block that owns it
+    doc.blocks.forEach(function (b) {
+      var a = anchorOf(b);
+      if (a != null && typeof anchors[a] === 'string' && anchors[a]) {
+        b.id = anchors[a];
+        claimed[b.id] = b;
+        var m = /^dk(\d+)$/.exec(b.id);
+        if (m) {
+          var n = parseInt(m[1], 10);
+          if (n > uid) uid = n;
+        }
+      }
+    });
+    var anchoredIds = {};
+    doc.blocks.forEach(function (b) { if (claimed[b.id] === b) anchoredIds[b.id] = true; });
+    var seen = {};
+    doc.blocks.forEach(function (b) {
+      if (claimed[b.id] === b) { seen[b.id] = true; return; }
+      while (anchoredIds[b.id] || seen[b.id]) b.id = nextId();
+      seen[b.id] = true;
+    });
+  }
+
   // Fresh ids for tracked-change groups created by an edit (no original id
   // to preserve). Monotonic per process so two groups never collide — the
   // old code reused one id (uid+1000) for every <w:ins> in a document.
@@ -1128,6 +1253,14 @@
       !attrs.some(function (a) { return a[0] === 'xmlns:r'; })) {
       attrs.push(['xmlns:r', RELS_NS]);
     }
+    // Proof anchors (ticket #23) stamp w14:paraId on paragraphs and first
+    // table rows; a built document's root declares no w14 namespace, so
+    // declare it when the body uses the prefix — otherwise the part is
+    // not well-formed XML and Word/LibreOffice reject it.
+    if (inner.indexOf('w14:') !== -1 &&
+      !attrs.some(function (a) { return a[0] === 'xmlns:w14'; })) {
+      attrs.push(['xmlns:w14', W14_NS]);
+    }
     return attrs;
   }
 
@@ -1327,6 +1460,9 @@
       // its own part, `dock/proof.json` — data, not prose. A missing or
       // malformed part means "no proof", never a parse failure. The shape
       // itself is owned by lib/proof.js; the engine only guards the version.
+      // Since ticket #23 the store may also carry `anchors` (a
+      // { paraId: blockId } map, see restoreBlockIds): it is read here,
+      // after the blocks are parsed, to restore the build-time ids.
       var proofEntry = entries.get('dock/proof.json');
       if (proofEntry) {
         try {
@@ -1342,6 +1478,12 @@
         doc.page = parseSectPr(c);
       }, doc);
       if (!doc.page) doc.page = parseSectPr(null);
+      // Stable block identity (ticket #23): when the proof store carries
+      // an anchor map, restore the build-time ids before anything else
+      // reads the blocks — proof refs, verify evidence and docToSpec all
+      // key off those ids. A proof store without anchors (saved before
+      // anchors existed) simply keeps fresh counter ids.
+      if (doc.proof) restoreBlockIds(doc);
       // Headers/footers, footnotes, comments and the table of contents are
       // model content (Fase 6, ticket #14): their parts are parsed into
       // blocks here and written back by serializeDocx only when the model
@@ -1623,6 +1765,11 @@
   }
 
   function serializeDocx(doc) {
+    // Proof anchors (ticket #23): stamp w14:paraId on the top-level
+    // blocks and rebuild the anchor map before the body is serialized,
+    // so the stamped attributes are in the emitted XML. Proof-less
+    // documents are untouched by ensureAnchors.
+    ensureAnchors(doc);
     var bodyInner = serializeBlockList(doc.blocks);
     if (doc.sectPr || doc.page) {
       bodyInner += serializeSectPr(doc.page || parseSectPr(null));
