@@ -16,6 +16,10 @@
  *   dock replace <in> --find A --replace B [--out file] [--all] [--track]
  *   dock generate <spec.json> <out.docx> [--json]
  *                                  build a document from a block spec + verify it
+ *   dock goal "<tujuan>" [out.docx] [--max-iterations N] [--json]
+ *                                  generate → verify → fix → verify loop until
+ *                                  PASS or the iteration limit, then report the
+ *                                  remaining placeholders and human decisions
  *   dock project new <file.docx> [-o project.json]
  *                                  bind a .docx to a session project (undo history)
  *   dock session status|undo|redo|history --project <project.json>
@@ -76,6 +80,28 @@ function countTracked(doc) {
     }
   }
   return { ins, del, total: ins + del };
+}
+
+/** Final report for `dock goal`: DONE + verify + placeholders + decisions + assumptions. */
+function printGoalReport(r) {
+  console.log(`DONE ${path.relative(process.cwd(), r.file)} (${num(r.bytes)} bytes)`);
+  console.log(`verify: ${r.verify.ok ? 'PASS' : 'FAIL'}`);
+  if (r.placeholders.length) {
+    console.log('placeholder:');
+    for (const p of r.placeholders) console.log(`  • "${p.context}" — ${p.decision}`);
+  } else {
+    console.log('placeholder: tidak ada');
+  }
+  if (r.decisions.length) {
+    console.log('keputusan manusia:');
+    for (const d of r.decisions) console.log(`  • ${d}`);
+  } else {
+    console.log('keputusan manusia: tidak ada');
+  }
+  if (r.assumptions.length) {
+    console.log('asumsi:');
+    for (const a of r.assumptions) console.log(`  • ${a}`);
+  }
 }
 
 /** Blank document model (shared by `dock new` and `dock document new`). */
@@ -419,7 +445,7 @@ async function main() {
     const result = await VERIFY.verifyFile(out);
     const rel = path.relative(process.cwd(), out);
     if (flag('--json')) {
-      console.log(JSON.stringify({ file: out, bytes: bytes.length, blocks: doc.blocks.length, tables, verify: result }, null, 2));
+      console.log(JSON.stringify({ file: out, bytes: bytes.length, blocks: doc.blocks.length, tables, verify: result, ...(spec.goal ? { goal: spec.goal } : {}) }, null, 2));
     } else {
       console.log(`DONE ${rel} (${num(bytes.length)} bytes · ${num(doc.blocks.length)} blocks · ${num(tables)} table${tables === 1 ? '' : 's'})`);
       const failed = result.checks.filter((c) => !c.ok);
@@ -746,6 +772,31 @@ async function main() {
     else DK.ops.rejectChanges(doc);
     const bytes = await writeDoc(doc, out);
     console.log(`review ${action}: ${before.total} tracked change(s) (${before.ins} insertions, ${before.del} deletions) → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`);
+    return;
+  }
+
+  if (cmd === 'goal') {
+    const GOAL = require(path.join(ROOT, 'lib', 'goal.js'));
+    const goalText = process.argv[3];
+    if (!goalText || goalText.startsWith('--')) throw new Error('usage: dock goal "<tujuan>" [out.docx] [--max-iterations N] [--json]');
+    const maxIterations = intArg('--max-iterations', GOAL.DEFAULT_MAX_ITERATIONS);
+    const outArg = (process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : null) || arg('--out') || null;
+    const asJson = flag('--json');
+    if (dryRun(`run goal ${JSON.stringify(goalText)}${outArg ? ` → ${path.relative(process.cwd(), path.resolve(outArg))}` : ''} (max ${maxIterations} iterations)`)) return;
+    let result;
+    try {
+      result = await GOAL.runGoal({ goal: goalText, out: outArg, maxIterations, onLog: asJson ? () => {} : console.log });
+    } catch (e) {
+      if (e && e.code === 'NO_BRAIN') {
+        console.error(e.message);
+        process.exitCode = 1;
+        return;
+      }
+      throw e;
+    }
+    if (asJson) console.log(JSON.stringify(result, null, 2));
+    else printGoalReport(result);
+    if (!result.ok) process.exitCode = 1;
     return;
   }
 
