@@ -130,10 +130,15 @@
           if (tail) newRuns.push(tail);
           continue;
         }
-        if (k > startRun && k < endRun) continue; // consumed
+        if (k > startRun && k < endRun) {
+          // An image run holds no matched text, so a match spanning it must
+          // not consume it (it sits between the two text runs in the model).
+          if (runs[k].image) newRuns.push(runs[k]);
+          continue; // consumed
+        }
         newRuns.push(runs[k]);
       }
-      p.runs = newRuns.filter(function (r) { return r.text !== '' || r.insAuthor || r.delAuthor; });
+      p.runs = newRuns.filter(function (r) { return r.text !== '' || r.image || r.insAuthor || r.delAuthor; });
       count++;
       if (!opts.all) break;
     }
@@ -213,6 +218,7 @@
     var offset = 0;
     var out = [];
     p.runs.forEach(function (r) {
+      if (r.image) { out.push(r); return; } // an image has no characters to format
       var len = (r.text || '').length;
       var rStart = offset, rEnd = offset + len;
       offset = rEnd;
@@ -384,12 +390,23 @@
     return b.ind;
   }
 
-  /** Insert a table after a block id. */
-  function insertTable(doc, afterId, rows, cols) {
+  /**
+   * Insert a table after a block id. `fill` (optional) fills the new cells:
+   * a string fills every cell, a rows×cols array fills cell by cell.
+   * Default is empty cells — the historical behaviour for the editor, the
+   * writer and MCP. Chat passes a visible placeholder (server/chat.js) so
+   * a chat-inserted table never trips "no empty table cells" on save.
+   */
+  function insertTable(doc, afterId, rows, cols, fill) {
     var table = { type: 'table', id: ns.docx.nextId(), tblPrRaw: null, tblGrid: null, rows: [] };
     for (var r = 0; r < rows; r++) {
       var row = [];
-      for (var c = 0; c < cols; c++) row.push({ tcPrRaw: null, blocks: [newParagraph('')] });
+      for (var c = 0; c < cols; c++) {
+        var v = '';
+        if (typeof fill === 'string') v = fill;
+        else if (Array.isArray(fill) && Array.isArray(fill[r]) && fill[r][c] != null) v = String(fill[r][c]);
+        row.push({ tcPrRaw: null, blocks: [newParagraph(v)] });
+      }
       table.rows.push(row);
     }
     if (!afterId) { doc.blocks.unshift(table); return table; }
@@ -408,9 +425,48 @@
     return p;
   }
 
+  /** All image runs in a document, in reading order: {block, run, image}. */
+  function allImages(doc) {
+    var out = [];
+    allParagraphs(doc).forEach(function (entry) {
+      (entry.block.runs || []).forEach(function (r) {
+        if (r.image) out.push({ block: entry.block, run: r, image: r.image });
+      });
+    });
+    return out;
+  }
+
+  /**
+   * Insert an image as its own paragraph after `afterId` (top when null).
+   * opts: {bytes, name, alt, width, height} — width/height in pixels; when
+   * omitted the native size is sniffed from the bytes. The same op backs the
+   * CLI, the MCP tool, the spec build and the editor, so all four agree on
+   * the result: same media part, same relationship, same drawing.
+   */
+  function insertImage(doc, afterId, opts) {
+    var o = opts || {};
+    var fields = ns.docx.addImageMedia(doc, o.bytes, o.name, o);
+    var p = {
+      type: 'paragraph',
+      id: ns.docx.nextId(),
+      style: null,
+      numId: null, ilvl: null, jc: null,
+      spacing: null, ind: null, shading: null, pageBreakBefore: false,
+      pPrRaw: null,
+      runs: [{ text: '', image: fields }],
+      inlines: [],
+    };
+    if (!afterId) { doc.blocks.unshift(p); return p; }
+    var idx = doc.blocks.findIndex(function (b) { return b.id === afterId; });
+    if (idx === -1) throw new Error('insertImage: block ' + afterId + ' not found');
+    doc.blocks.splice(idx + 1, 0, p);
+    return p;
+  }
+
   /** Remove character formatting from a paragraph (Clear All Formatting). */
   function clearFormatting(p) {
     p.runs.forEach(function (r) {
+      if (r.image) return; // an image run has no character formatting to clear
       ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript',
         'color', 'size', 'font', 'highlight'].forEach(function (k) { delete r[k]; });
       r.rPrRaw = null;
@@ -460,6 +516,8 @@
     adjustIndent: adjustIndent,
     insertTable: insertTable,
     insertPageBreak: insertPageBreak,
+    insertImage: insertImage,
+    allImages: allImages,
     clearFormatting: clearFormatting,
     wordCount: wordCount,
     setPage: setPage,

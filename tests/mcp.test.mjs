@@ -104,8 +104,8 @@ try {
   const expected = ['dock_open', 'dock_read', 'dock_structure', 'dock_replace',
     'dock_insert_paragraph', 'dock_delete_block', 'dock_format', 'dock_review',
     'dock_save', 'dock_list', 'dock_set_paragraph', 'dock_set_list',
-    'dock_insert_table', 'dock_set_page'];
-  check('tools/list has all 14 tools',
+    'dock_insert_table', 'dock_set_page', 'dock_image_insert'];
+  check('tools/list has all 17 tools',
     expected.every((t) => toolNames.includes(t)), `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
   check('tool schemas present', openSchema && openSchema.required.includes('file'));
@@ -214,6 +214,44 @@ assert 'word/numbering.xml' in z.namelist(), 'numbering part missing'
 print('center + 1.5 spacing + list + table + numbering all persisted')
 `, path.join(ws, 'sample.docx')], { encoding: 'utf8' }).trim();
   check('Word-level edits persist in saved DOCX', true, py3);
+
+  // 10c. image insert through MCP (same op as the CLI and the editor)
+  const PNG_1X1_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  const img = await tool('dock_image_insert', {
+    id: opened.id, after_block_id: parBlock.id,
+    image_base64: PNG_1X1_B64, name: 'logo.png', alt: 'Logo MCP',
+  });
+  check('dock_image_insert returns block id + image rel',
+    !!img.inserted_block_id && img.image.rel_id && img.image.target === 'media/image1.png',
+    JSON.stringify(img.image));
+  check('dock_image_insert keeps alt + native size',
+    img.image.alt === 'Logo MCP' && img.image.width === 9525 && img.image.height === 9525,
+    `${img.image.width}x${img.image.height}`);
+  const st3 = await tool('dock_structure', { id: opened.id });
+  const imgPara = st3.blocks.find((b) => b.id === img.inserted_block_id);
+  check('dock_structure shows the image on its paragraph',
+    !!imgPara && Array.isArray(imgPara.images) && imgPara.images.length === 1 &&
+    imgPara.images[0].name === 'logo.png',
+    JSON.stringify(imgPara && imgPara.images));
+  await tool('dock_save', { id: opened.id });
+  const pyImg = execFileSync('python3', ['-c', `
+import zipfile, sys, base64
+z = zipfile.ZipFile(sys.argv[1])
+assert z.testzip() is None
+d = z.read('word/document.xml').decode()
+assert d.count('<w:drawing') == 1, 'drawing missing'
+assert 'r:embed="rId1"' in d, 'image rel missing'
+assert 'descr="Logo MCP"' in d, 'alt missing'
+media = z.read('word/media/image1.png')
+assert media == base64.b64decode(sys.argv[2]), 'media bytes differ from source'
+print('image inserted via MCP: drawing + rel + alt + identical media bytes')
+`, path.join(ws, 'sample.docx'), PNG_1X1_B64], { encoding: 'utf8' }).trim();
+  check('image inserted via MCP persists in saved DOCX', true, pyImg);
+  const badImg = await request('tools/call', {
+    name: 'dock_image_insert',
+    arguments: { id: opened.id, image_base64: '!!!not-base64!!!', name: 'x.png' },
+  });
+  check('dock_image_insert rejects bad base64', badImg.result && badImg.result.isError === true);
 
   // 11. workspace escape is blocked
   let escaped = false;

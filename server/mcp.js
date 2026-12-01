@@ -272,6 +272,23 @@ const TOOLS = [
     },
   },
   {
+    name: 'dock_image_insert',
+    description: 'Insert an image after a block (or at the top) as a real OOXML picture: the bytes are stored in word/media with a relationship, so the image survives round-trip and renders in the editor. Width/height are display pixels (default: the image native size); the result reports width/height in EMU (914400 per inch). Same operation as `dock image insert` and the editor Insert > Pictures button.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        after_block_id: { type: 'string', description: 'Block id to insert after; omit to insert at top' },
+        image_base64: { type: 'string', description: 'Image bytes as base64 (png, jpg, gif, bmp)' },
+        name: { type: 'string', description: 'File name, e.g. photo.png — sets the media part name' },
+        alt: { type: 'string', description: 'Alt text for the picture' },
+        width: { type: 'number', description: 'Display width in pixels (default: native size)' },
+        height: { type: 'number', description: 'Display height in pixels' },
+      },
+      required: ['id', 'image_base64', 'name'],
+    },
+  },
+  {
     name: 'dock_set_page',
     description: 'Page setup: margins (twips), orientation (portrait/landscape), page size (letter/a4).',
     inputSchema: {
@@ -387,8 +404,16 @@ async function callTool(name, args) {
         id: entry.id,
         blocks: entry.doc.blocks.map((b, i) => {
           if (b.type === 'paragraph') {
-            return { index: i, id: b.id, type: 'paragraph', style: b.style || 'Normal',
-              text: DK.ops.paragraphText(b).slice(0, 200) };
+            const row = {
+              index: i, id: b.id, type: 'paragraph', style: b.style || 'Normal',
+              text: DK.ops.paragraphText(b).slice(0, 200),
+            };
+            const images = (b.runs || []).filter((r) => r.image).map((r) => ({
+              rel_id: r.image.relId, target: r.image.target, name: r.image.name,
+              alt: r.image.alt || '', width: r.image.width, height: r.image.height,
+            }));
+            if (images.length) row.images = images;
+            return row;
           }
           if (b.type === 'table') return { index: i, id: b.id, type: 'table', rows: b.rows.length };
           return { index: i, id: b.id, type: 'raw' };
@@ -475,6 +500,36 @@ async function callTool(name, args) {
         Math.max(1, Math.min(50, args.rows)), Math.max(1, Math.min(20, args.cols)));
       entry.dirty = true;
       return { table_id: table.id, rows: table.rows.length, dirty: true };
+    }
+    case 'dock_image_insert': {
+      const entry = requireDoc(args.id);
+      if (typeof args.image_base64 !== 'string' || !args.image_base64) {
+        throw new Error('dock_image_insert needs {id, image_base64, name}');
+      }
+      if (typeof args.name !== 'string' || !args.name) {
+        throw new Error('dock_image_insert needs a file name (name), e.g. photo.png');
+      }
+      const clean = args.image_base64.replace(/\s/g, '');
+      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 !== 0) {
+        throw new Error('dock_image_insert: image_base64 is not valid base64');
+      }
+      const p = DK.ops.insertImage(entry.doc, args.after_block_id || null, {
+        bytes: new Uint8Array(Buffer.from(clean, 'base64')),
+        name: args.name,
+        alt: args.alt || '',
+        width: args.width != null ? Number(args.width) : undefined,
+        height: args.height != null ? Number(args.height) : undefined,
+      });
+      entry.dirty = true;
+      const img = p.runs[0].image;
+      return {
+        inserted_block_id: p.id,
+        image: {
+          rel_id: img.relId, target: img.target, name: img.name, alt: img.alt,
+          width: img.width, height: img.height, content_type: img.contentType,
+        },
+        dirty: true,
+      };
     }
     case 'dock_set_page': {
       const entry = requireDoc(args.id);

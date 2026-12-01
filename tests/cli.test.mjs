@@ -179,6 +179,74 @@ test('--dry-run changes no file and takes no snapshot', () => {
   assert.ok(!fs.existsSync(path.join(tmp, 'dry.docx')));
 });
 
+test('image insert via CLI: png file -> docx with image, media bytes identical', async () => {
+  const png1x1 = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+    'base64');
+  fs.writeFileSync(path.join(tmp, 'logo.png'), png1x1);
+  ok(run('generate', 'spec.json', 'img.docx'), 'generate img doc');
+  const out = ok(run('image', 'insert', 'img.docx', 'logo.png', '--alt', 'Logo', '--json'), 'image insert');
+  const j = JSON.parse(out);
+  assert.equal(j.image.target, 'media/image1.png');
+  assert.equal(j.image.alt, 'Logo');
+  assert.equal(j.image.width, 9525); // 1px native size
+  assert.ok(j.block_id);
+  const entries = await DK.zip.readZip(new Uint8Array(fs.readFileSync(path.join(tmp, 'img.docx'))));
+  assert.ok(Buffer.from(entries.get('word/media/image1.png').data).equals(png1x1), 'media bytes identical to source');
+  const xml = new TextDecoder().decode(entries.get('word/document.xml').data);
+  assert.ok(xml.includes('<w:drawing'), 'drawing in document.xml');
+  assert.ok(xml.includes('r:embed="rId1"'), 'image relationship referenced');
+  assert.ok(xml.includes('descr="Logo"'), 'alt text in drawing');
+  const blocks = blocksOf('img.docx');
+  assert.ok(blocks.some((b) => b.text.includes('[gambar: logo.png]')), 'image paragraph listed with marker');
+});
+
+test('image insert via CLI: --after placement, --width/--height, --out, --dry-run, bad file', async () => {
+  const blocks = blocksOf('img.docx');
+  const firstId = blocks[0].id;
+  const out = ok(run('image', 'insert', 'img.docx', 'logo.png', '--after', firstId, '--width', '200', '--height', '100', '--out', 'img2.docx', '--json'), 'image insert after+size+out');
+  const j = JSON.parse(out);
+  assert.equal(j.image.width, 200 * 9525);
+  assert.equal(j.image.height, 100 * 9525);
+  assert.ok(fs.existsSync(path.join(tmp, 'img2.docx')));
+  const after = blocksOf('img2.docx');
+  // Block ids are assigned fresh on every parse, so placement is checked by
+  // position + content, not by the id from the insert process.
+  assert.equal(after[1].text, '[gambar: logo.png]', 'image paragraph placed right after the given block');
+  assert.equal(after[0].id, firstId, 'the given block is still first');
+  // --dry-run writes nothing
+  const before = sha('img.docx');
+  const dry = ok(run('image', 'insert', 'img.docx', 'logo.png', '--dry-run'), 'image insert dry-run');
+  assert.match(dry, /DRY-RUN: would insert image/);
+  assert.equal(sha('img.docx'), before);
+  assert.ok(!fs.existsSync(path.join(tmp, 'img-dry.docx')));
+  // unsupported file type fails clearly
+  fs.writeFileSync(path.join(tmp, 'notes.txt'), 'bukan gambar');
+  const bad = run('image', 'insert', 'img.docx', 'notes.txt');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unsupported image/);
+  // missing image file fails clearly
+  const missing = run('image', 'insert', 'img.docx', 'tidak-ada.png');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /image not found/);
+});
+
+test('generate with an image spec block renders a docx with the image', async () => {
+  const png1x1 = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+    'base64');
+  fs.writeFileSync(path.join(tmp, 'spec-img.json'), JSON.stringify({
+    title: 'Dokumen Bergambar',
+    blocks: [
+      { type: 'paragraph', text: 'Teks sebelum gambar.' },
+      { type: 'image', src: 'data:image/png;base64,' + png1x1.toString('base64'), name: 'logo.png', alt: 'Logo' },
+    ],
+  }));
+  ok(run('generate', 'spec-img.json', 'spec-img.docx'), 'generate with image spec');
+  const xml = await docXml('spec-img.docx');
+  assert.ok(xml.includes('<w:drawing'), 'drawing in generated docx');
+});
+
 test('legacy commands still work', () => {
   ok(run('new', 'legacy.docx', 'Dokumen Lama'), 'dock new');
   assert.match(ok(run('text', 'legacy.docx'), 'dock text'), /Dokumen Lama/);
