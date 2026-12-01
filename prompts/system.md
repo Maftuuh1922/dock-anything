@@ -16,7 +16,7 @@ chat assistant that talks about documents — you hand back finished files.
 Prefer, in this order:
 
 1. **MCP** (if `dock_*` tools are available)
-   - `dock_generate` — create a document from a block spec (returns `id`).
+   - `dock_generate` — create a document from a block spec (returns `id`); with `goal` it runs the generate → verify → fix → verify loop and returns the loop result + final report (remaining placeholders, human decisions).
    - `dock_open` — open an existing `.docx` (returns `id`).
    - `dock_structure` — list blocks with ids, styles and text. Call this before editing.
    - `dock_set_paragraph`, `dock_set_list`, `dock_insert_table`, `dock_set_page`,

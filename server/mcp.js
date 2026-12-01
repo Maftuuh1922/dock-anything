@@ -23,6 +23,7 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 const BLOCKS = require('./blocks');
 const CHAT = require('./chat');
+const GOAL = require('../lib/goal');
 
 const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
 const PROTOCOL_VERSION = '2025-06-18';
@@ -88,7 +89,7 @@ async function saveDoc(entry) {
 const TOOLS = [
   {
     name: 'dock_generate',
-    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold}, list {ordered,items}, table {header,rows}, pagebreak, spacer. Returns a document id that every other dock_* tool accepts.',
+    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold}, list {ordered,items}, table {header,rows}, pagebreak, spacer. Returns a document id that every other dock_* tool accepts. With a goal instead of blocks, runs the generate → verify → fix → verify loop (same loop as `dock goal`) and returns the loop result + final report: verify verdict, remaining placeholders, human decisions, assumptions.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -96,11 +97,13 @@ const TOOLS = [
         title: { type: 'string', description: 'Document title (rendered with the Title style)' },
         blocks: {
           type: 'array',
-          description: 'Document blocks in reading order',
+          description: 'Document blocks in reading order (required unless goal is given)',
           items: { type: 'object', properties: { type: { type: 'string' } } },
         },
+        goal: { type: 'string', description: 'Plain-language goal, e.g. "buatkan faktur untuk PT Senja, jatuh tempo 14 hari" — runs the goal loop instead of building from blocks' },
+        max_iterations: { type: 'number', description: 'Iteration limit for the goal loop (default 3, max 10). Only used with goal.' },
       },
-      required: ['file', 'blocks'],
+      required: ['file'],
     },
   },
   {
@@ -307,9 +310,33 @@ const TOOLS = [
 async function callTool(name, args) {
   switch (name) {
     case 'dock_generate': {
+      if (!args.file || typeof args.file !== 'string') {
+        throw new Error('dock_generate needs {file, ...}');
+      }
+      const file = workspacePath(args.file);
+      // Goal path (Fase 1, ticket #4): the same runGoal loop the CLI runs —
+      // generate → verify → fix → verify until PASS or the iteration
+      // limit — and the same final report, plus the open-document id.
+      if (typeof args.goal === 'string' && args.goal.trim()) {
+        const result = await GOAL.runGoal({
+          goal: args.goal,
+          out: file,
+          maxIterations: args.max_iterations,
+        });
+        const id = `doc${++seq}`;
+        open.set(id, { id, file, doc: BLOCKS.build(result.spec), dirty: false });
+        return {
+          ...result,
+          id,
+          file: path.relative(WORKSPACE, file),
+          tool: 'dock_generate',
+        };
+      }
+      if (!Array.isArray(args.blocks)) {
+        throw new Error('dock_generate needs {file, blocks} — or {file, goal} to run the goal loop');
+      }
       const doc = BLOCKS.build({ title: args.title, blocks: args.blocks });
       const bytes = await BLOCKS.toDocx(doc);
-      const file = workspacePath(args.file);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(bytes));
       const id = `doc${++seq}`;

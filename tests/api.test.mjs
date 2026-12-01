@@ -3,11 +3,21 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = 4257;
 const BASE = `http://127.0.0.1:${PORT}`;
 let srv;
+
+// Goal files land in the server's working directory: a fresh temp dir,
+// never the repo. Provider keys are stripped so the goal loop runs the
+// deterministic local brain.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-api-'));
+const cleanEnv = { ...process.env };
+delete cleanEnv.DOCK_AI_API_KEY;
+delete cleanEnv.DOCK_AI_BASE_URL;
+delete cleanEnv.DOCK_AI_MODEL;
 
 // load the engine for zip inspection
 for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
@@ -16,7 +26,8 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 
 before(async () => {
-  srv = spawn(process.execPath, [path.join(ROOT, 'server', 'http.js'), String(PORT)], { stdio: 'ignore' });
+  srv = spawn(process.execPath, [path.join(ROOT, 'server', 'http.js'), String(PORT)],
+    { stdio: 'ignore', cwd: tmp, env: cleanEnv });
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch(BASE + '/api/v1/health'); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 150));
@@ -53,7 +64,12 @@ test('schema describes the block spec', async () => {
 test('openapi lists every endpoint', async () => {
   const j = await (await fetch(BASE + '/api/v1/openapi.json')).json();
   assert.equal(j.openapi, '3.1.0');
-  for (const p of ['/render', '/convert', '/batch', '/schema', '/health']) assert.ok(j.paths[p], p);
+  for (const p of ['/render', '/convert', '/batch', '/schema', '/health', '/goal']) assert.ok(j.paths[p], p);
+});
+
+test('api index lists the goal endpoint', async () => {
+  const j = await (await fetch(BASE + '/api/v1')).json();
+  assert.ok(j.endpoints.includes('POST /api/v1/goal'), JSON.stringify(j.endpoints));
 });
 
 test('render docx produces a real OOXML package', async () => {
@@ -159,4 +175,86 @@ test('unknown API route is a JSON 404', async () => {
   const r = await fetch(BASE + '/api/v1/nope');
   assert.equal(r.status, 404);
   assert.equal((await r.json()).ok, false);
+});
+
+/* ------------------------------------------------------------------ */
+/* goal endpoint (Fase 1, ticket #4): same loop, same report as CLI    */
+/* ------------------------------------------------------------------ */
+
+const goalPost = (body) => fetch(BASE + '/api/v1/goal', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+test('goal endpoint runs the loop and returns the same report shape as the CLI', async () => {
+  const r = await goalPost({ goal: 'buatkan faktur untuk PT Senja, jatuh tempo 14 hari', file: 'goal-faktur.docx' });
+  assert.equal(r.status, 200, r.status === 200 ? '' : (await r.clone().text()).slice(0, 300));
+  const j = await r.json();
+  assert.equal(j.ok, true);
+  assert.equal(j.goal, 'buatkan faktur untuk PT Senja, jatuh tempo 14 hari');
+  assert.equal(j.kind, 'invoice');
+  assert.equal(j.stopped, 'pass');
+  assert.equal(j.attempts, 1);
+  assert.equal(j.maxIterations, 3);
+  assert.equal(j.iterations.length, 1);
+  assert.equal(j.iterations[0].action, 'generate');
+  assert.equal(j.iterations[0].verify.ok, true);
+  assert.deepEqual(j.placeholders, []);
+  assert.ok(j.decisions.length >= 1, 'a passing goal still names human decisions');
+  assert.ok(j.assumptions.length >= 1, 'template defaults must be named, not hidden');
+  assert.equal(j.spec.goal, j.goal, 'the final spec carries the goal field');
+  assert.equal(j.file, 'goal-faktur.docx');
+  assert.ok(j.bytes > 1000);
+  // The document itself rides along as base64, like POST /api/v1/chat.
+  assert.ok(typeof j.docx_base64 === 'string' && j.docx_base64.length > 100);
+  const doc = await DK.docx.parseDocx(new Uint8Array(Buffer.from(j.docx_base64, 'base64')));
+  const text = DK.ops.docText(doc);
+  assert.match(text, /PT Senja/);
+  assert.match(text, /Jatuh tempo:/);
+  assert.doesNotMatch(text, /___/);
+  // And the file was written where the caller asked.
+  assert.ok(fs.existsSync(path.join(tmp, 'goal-faktur.docx')));
+});
+
+test('goal endpoint stops at the iteration limit and names the placeholder', async () => {
+  const r = await goalPost({
+    goal: 'buatkan kontrak kerja sama dengan PT Senja',
+    file: 'goal-kontrak.docx', max_iterations: 1,
+  });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.ok, false);
+  assert.equal(j.stopped, 'limit');
+  assert.equal(j.attempts, 1);
+  assert.equal(j.maxIterations, 1);
+  assert.equal(j.placeholders.length, 1);
+  assert.match(j.placeholders[0].context, /berkedudukan di/);
+  assert.match(j.placeholders[0].decision, /alamat/i);
+  assert.ok(j.decisions.some((d) => /alamat/i.test(d)));
+  // Best-effort document still returned, even though verify FAILed.
+  assert.ok(j.docx_base64);
+  const doc = await DK.docx.parseDocx(new Uint8Array(Buffer.from(j.docx_base64, 'base64')));
+  assert.match(DK.ops.docText(doc), /PT Senja/);
+  assert.ok(fs.existsSync(path.join(tmp, 'goal-kontrak.docx')));
+});
+
+test('goal endpoint with no model is a 422 and writes no file', async () => {
+  const r = await goalPost({ goal: 'buatkan analisis pasar kopi arabika 2027', file: 'goal-analisis.docx' });
+  assert.equal(r.status, 422);
+  const j = await r.json();
+  assert.equal(j.ok, false);
+  assert.match(j.error, /tidak ada model|tidak ada provider/i);
+  assert.ok(!fs.existsSync(path.join(tmp, 'goal-analisis.docx')));
+});
+
+test('goal endpoint requires a goal and rejects an escaping file', async () => {
+  const noGoal = await goalPost({});
+  assert.equal(noGoal.status, 400);
+  assert.match((await noGoal.json()).error, /goal is required/);
+  const escape = await goalPost({
+    goal: 'buatkan faktur untuk PT Senja, jatuh tempo 14 hari',
+    file: '../escape.docx',
+  });
+  assert.equal(escape.status, 400);
+  assert.match((await escape.json()).error, /escapes/);
+  assert.ok(!fs.existsSync(path.join(tmp, '..', 'escape.docx')));
 });

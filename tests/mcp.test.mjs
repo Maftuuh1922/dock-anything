@@ -29,9 +29,14 @@ fs.writeFileSync(path.join(ws, 'sample.docx'), Buffer.from(await blocks.toDocx({
   ],
 })));
 
+// Strip provider keys: goal tests must run the deterministic local brain.
+const mcpEnv = { ...process.env, DOCK_WORKSPACE: ws };
+delete mcpEnv.DOCK_AI_API_KEY;
+delete mcpEnv.DOCK_AI_BASE_URL;
+delete mcpEnv.DOCK_AI_MODEL;
 const child = spawn('node', [path.join(ROOT, 'server/mcp.js')], {
   cwd: ROOT,
-  env: { ...process.env, DOCK_WORKSPACE: ws },
+  env: mcpEnv,
   stdio: ['pipe', 'pipe', 'pipe'],
 });
 let stderr = '';
@@ -219,6 +224,89 @@ print('center + 1.5 spacing + list + table + numbering all persisted')
   // 12. unknown tool -> error reply (not crash)
   const bad = await request('tools/call', { name: 'nope', arguments: {} });
   check('unknown tool returns isError', bad.result && bad.result.isError === true);
+
+  // 12b. dock_generate gains a goal parameter (Fase 1, ticket #4):
+  // the same loop as `dock goal` — generate → verify → fix → verify —
+  // over real JSON-RPC, returning the loop result + final report.
+  const genTool = list.result.tools.find((t) => t.name === 'dock_generate');
+  check('dock_generate schema gains goal + max_iterations',
+    genTool.inputSchema.properties.goal
+      && genTool.inputSchema.properties.max_iterations
+      && genTool.inputSchema.required.includes('file'),
+    JSON.stringify(Object.keys(genTool.inputSchema.properties)));
+
+  // Plain path unchanged: spec in, document id out.
+  const plain = await tool('dock_generate', {
+    file: 'plain.docx', title: 'Dokumen Biasa',
+    blocks: [{ type: 'paragraph', text: 'Isi biasa dari dock_generate.' }],
+  });
+  check('dock_generate without goal still builds from a spec',
+    plain.id && plain.blocks >= 1 && fs.existsSync(path.join(ws, 'plain.docx')),
+    `id=${plain.id} blocks=${plain.blocks}`);
+  const plainRead = await tool('dock_read', { id: plain.id });
+  check('plain dock_generate doc is open for other tools',
+    plainRead.text.includes('Isi biasa dari dock_generate.'));
+
+  // Goal happy path: invoice passes verify in one attempt.
+  const goalOk = await tool('dock_generate', {
+    file: 'goal-faktur.docx',
+    goal: 'buatkan faktur untuk PT Senja, jatuh tempo 14 hari',
+  });
+  check('dock_generate goal returns the loop result, not just a file',
+    goalOk.ok === true && goalOk.stopped === 'pass' && goalOk.id
+      && goalOk.goal === 'buatkan faktur untuk PT Senja, jatuh tempo 14 hari'
+      && goalOk.kind === 'invoice',
+    `stopped=${goalOk.stopped} attempts=${goalOk.attempts}`);
+  check('goal report: no placeholders, decisions + assumptions named',
+    Array.isArray(goalOk.placeholders) && goalOk.placeholders.length === 0
+      && (goalOk.decisions || []).length >= 1 && (goalOk.assumptions || []).length >= 1
+      && (goalOk.iterations || []).length === 1 && goalOk.iterations[0].verify.ok === true,
+    `placeholders=${(goalOk.placeholders || []).length} decisions=${(goalOk.decisions || []).length}`);
+  check('goal docx written and open for other tools',
+    fs.existsSync(path.join(ws, 'goal-faktur.docx')) && goalOk.bytes > 1000);
+  const goalRead = await tool('dock_read', { id: goalOk.id });
+  check('goal doc text carries the goal values',
+    goalRead.text.includes('PT Senja') && goalRead.text.includes('Jatuh tempo:')
+      && !goalRead.text.includes('___'),
+    goalRead.text.slice(0, 80));
+
+  // Iteration-limit stop: kontrak with max_iterations 1 stops at the limit
+  // and the report names the remaining placeholder.
+  const goalLimit = await tool('dock_generate', {
+    file: 'goal-kontrak.docx',
+    goal: 'buatkan kontrak kerja sama dengan PT Senja',
+    max_iterations: 1,
+  });
+  check('dock_generate goal stops at the iteration limit',
+    goalLimit.ok === false && goalLimit.stopped === 'limit'
+      && goalLimit.attempts === 1 && goalLimit.maxIterations === 1,
+    `stopped=${goalLimit.stopped} attempts=${goalLimit.attempts}`);
+  check('limit report names the remaining placeholder + decision',
+    (goalLimit.placeholders || []).length === 1
+      && /berkedudukan di/.test(goalLimit.placeholders[0].context)
+      && /alamat/i.test(goalLimit.placeholders[0].decision)
+      && (goalLimit.decisions || []).some((d) => /alamat/i.test(d)),
+    JSON.stringify(goalLimit.placeholders));
+
+  // No model: an unknown goal fails with a clear message, writes no file.
+  let noBrain = null;
+  try {
+    await tool('dock_generate', {
+      file: 'goal-analisis.docx',
+      goal: 'buatkan analisis pasar kopi arabika 2027',
+    });
+  } catch (e) { noBrain = e; }
+  check('dock_generate goal with no model errors clearly and writes no file',
+    noBrain && /tidak ada model|tidak ada provider/i.test(noBrain.message)
+      && !fs.existsSync(path.join(ws, 'goal-analisis.docx')),
+    noBrain ? noBrain.message.slice(0, 90) : 'no error thrown');
+
+  // Without a goal, blocks are still required (old callers unchanged).
+  let noBlocks = null;
+  try { await tool('dock_generate', { file: 'tanpa-blocks.docx', title: 'X' }); }
+  catch (e) { noBlocks = e; }
+  check('dock_generate without goal still requires blocks',
+    noBlocks && /blocks/.test(noBlocks.message), noBlocks && noBlocks.message.slice(0, 80));
 
   // 13. server still alive after all of the above
   const ping = await request('ping');

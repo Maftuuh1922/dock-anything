@@ -12,6 +12,7 @@
  *   GET  /api/v1/prompts/<name>    one prompt as markdown
  *   GET  /api/v1/templates         the eight built-in templates
  *   POST /api/v1/templates/<name>  render one template -> docx | html | md | json
+ *   POST /api/v1/goal              goal -> generate → verify → fix → verify loop + final report + docx
  *
  * No dependencies: Node http + the in-repo OOXML engine.
  */
@@ -20,6 +21,7 @@
 const B = require('./blocks');
 const T = require('./templates');
 const CHAT = require('./chat');
+const GOAL = require('../lib/goal');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -150,6 +152,13 @@ const OPENAPI = {
         responses: { 200: { description: 'Reply + applied actions + verify + updated doc' }, 400: { description: 'Bad input' }, 422: { description: 'Verify failed — nothing saved' } },
       },
     },
+    '/goal': {
+      post: {
+        summary: 'Run the goal loop: {goal, file?, max_iterations?} → generate → verify → fix → verify + final report',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { goal: { type: 'string' }, file: { type: 'string' }, max_iterations: { type: 'number' } } } } } },
+        responses: { 200: { description: 'Loop report + docx_base64 (ok is the verify verdict, false when the loop stopped at the limit or with no fix)' }, 400: { description: 'Missing goal or escaping file' }, 422: { description: 'Goal cannot be generated (no model/provider)' } },
+      },
+    },
   },
   components: { schemas: { Document: B.SCHEMA } },
 };
@@ -165,7 +174,7 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal'],
     });
     return true;
   }
@@ -213,6 +222,44 @@ async function handle(req, res, url) {
     } catch (e) {
       return fail(res, 422, e.message), true;
     }
+    return true;
+  }
+
+  // Goal endpoint (Fase 1, ticket #4): the same runGoal loop the CLI and
+  // dock_generate run — generate → verify → fix → verify until PASS or
+  // the iteration limit — and the same final report shape, plus the
+  // document as docx_base64 (mirrors POST /api/v1/chat). 200 always
+  // carries the loop report; `ok` is the verify verdict, so a loop that
+  // stopped at the limit still returns 200 with ok:false and its report.
+  // 422 only when nothing could be generated at all (no model/provider).
+  if (req.method === 'POST' && route === '/api/v1/goal') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const goal = body && typeof body.goal === 'string' ? body.goal.trim() : '';
+    if (!goal) return fail(res, 400, 'goal is required: { goal: "buatkan faktur untuk ..." }'), true;
+    let out = null;
+    if (body.file !== undefined && body.file !== null) {
+      // {file}: path relative to the server cwd; traversal is rejected.
+      const rel = String(body.file);
+      if (path.isAbsolute(rel)) return fail(res, 400, 'file must be relative to the server working directory'), true;
+      const abs = path.resolve(process.cwd(), rel);
+      const relCheck = path.relative(process.cwd(), abs);
+      if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+        return fail(res, 400, 'file escapes the server working directory: ' + rel), true;
+      }
+      out = abs;
+    }
+    let result;
+    try {
+      result = await GOAL.runGoal({ goal, out, maxIterations: body.max_iterations });
+    } catch (e) {
+      return fail(res, 422, e.message), true;
+    }
+    const docx = fs.readFileSync(result.file);
+    json(res, 200, Object.assign({}, result, {
+      file: path.relative(process.cwd(), result.file),
+      docx_base64: docx.toString('base64'),
+    }));
     return true;
   }
 
