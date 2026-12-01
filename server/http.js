@@ -108,7 +108,8 @@ const server = http.createServer((req, res) => {
   sendJson(res, 404, { ok: false, error: `not found: ${route}` });
 });
 
-const port = Number(process.argv[2]) || 8000;
+const numericArg = process.argv.slice(2).reverse().find((a) => /^\d+$/.test(a));
+const port = Number(numericArg) || Number(process.env.PORT) || 8000;
 server.listen(port, '127.0.0.1', () => {
   console.log(`dock-anything: http://127.0.0.1:${port}`);
 });
