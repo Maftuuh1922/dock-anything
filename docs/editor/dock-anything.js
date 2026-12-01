@@ -54,7 +54,7 @@
       trackOn: 'Tracking: ON',
       aiChat: 'AI Chat', chatPlaceholder: 'Ask about this document…',
       send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
-      chatThinking: 'Thinking…', chatVerify: 'verify',
+      chatThinking: 'Thinking…', chatVerify: 'verify', pictures: 'Pictures',
     },
     id: {
       save: 'Simpan', saved: 'Tersimpan', saving: 'Menyimpan…', failed: 'Gagal', open: 'Buka',
@@ -90,7 +90,7 @@
       trackOn: 'Lacak: AKTIF',
       aiChat: 'Chat AI', chatPlaceholder: 'Tanya tentang dokumen ini…',
       send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
-      chatThinking: 'Berpikir…', chatVerify: 'verify',
+      chatThinking: 'Berpikir…', chatVerify: 'verify', pictures: 'Gambar',
     },
   };
 
@@ -162,6 +162,7 @@
     accept: svg('<path d="M3 8.5 6 11.5 13 4.5"/>'),
     reject: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
     count: svg('<path d="M2.5 3h11M2.5 6.5h7M2.5 10h11M2.5 13.5h5"/>'),
+    picture: svg('<rect x="2" y="3" width="12" height="10" rx="1"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="M2 12.5 5.5 9l2.5 2.5 2-2L14 12.5"/>'),
   };
 
   // --- stylesheet -----------------------------------------------------------
@@ -236,6 +237,7 @@
 .dock-listmark{display:inline-block;min-width:1.2em}
 .dock-table{border-collapse:collapse;margin:8pt 0;width:100%;table-layout:fixed}
 .dock-td{border:1px solid #b9bcc1;padding:3pt 5pt;vertical-align:top}
+.dock-img{max-width:100%;height:auto;vertical-align:middle}
 .dock-td .dock-p:last-child{margin-bottom:0}
 .dock-ins{background:#dcf5dc;text-decoration:underline;text-decoration-color:#2da44e}
 .dock-del{background:#ffe3e3;text-decoration:line-through;text-decoration-color:#cf222e}
@@ -611,6 +613,24 @@
     }
 
     function makeRunEl(r) {
+      if (r.image) {
+        // An image run renders as an <img> whose src is a data: URL built
+        // from the media bytes in the package (doc.entries). The element is
+        // atomic (contentEditable=false) and carries the relationship id so
+        // flush() can map it back to the same model run.
+        var img = document.createElement('img');
+        img.className = 'dock-img';
+        img.contentEditable = 'false';
+        img.draggable = false;
+        img.alt = r.image.alt || r.image.name || '';
+        img.dataset.relId = r.image.relId;
+        var src = DK.docx.imageDataUrl(state.doc, r.image);
+        if (src) img.src = src;
+        if (r.image.linked) img.title = img.alt || r.image.target;
+        img.width = Math.max(1, Math.round(r.image.width / DK.docx.EMU_PER_PX));
+        img.height = Math.max(1, Math.round(r.image.height / DK.docx.EMU_PER_PX));
+        return img;
+      }
       var span = document.createElement('span');
       if (r.bold) span.style.fontWeight = '700';
       if (r.italic) span.style.fontStyle = 'italic';
@@ -772,7 +792,12 @@
       return FMT_KEYS.every(function (k) { return (a[k] || null) === (b[k] || null); });
     }
 
-    function readParagraphEl(pEl) {
+    // Read a paragraph element back into model runs. `oldRuns` is the
+    // paragraph's current model runs: an <img> carries no text, so its run
+    // is recovered from oldRuns by relationship id and kept by identity
+    // (drawingRaw and all). Without this, the first keystroke after a
+    // picture is shown would drop the picture from the model.
+    function readParagraphEl(pEl, oldRuns) {
       var runs = [];
       function walk(node, fmt) {
         for (var i = 0; i < node.childNodes.length; i++) {
@@ -784,6 +809,15 @@
           if (n.nodeType !== 1) continue;
           if (n.classList && n.classList.contains('dock-listmark')) continue;
           if (n.tagName === 'BR') { runs.push(Object.assign({ text: '\n' }, fmt)); continue; }
+          if (n.tagName === 'IMG') {
+            var relId = n.dataset ? n.dataset.relId : null;
+            var found = null;
+            (oldRuns || []).forEach(function (r) {
+              if (r.image && r.image.relId === relId) found = r;
+            });
+            if (found) runs.push(found);
+            continue;
+          }
           var f = Object.assign({}, fmt);
           var tag = n.tagName.toLowerCase();
           if (tag === 'b' || tag === 'strong') f.bold = true;
@@ -821,8 +855,10 @@
       var merged = [];
       runs.forEach(function (r) {
         var last = merged[merged.length - 1];
-        if (last && sameFmt(last, r)) last.text += r.text;
-        else merged.push(r);
+        // Image runs never merge with text runs in either direction: merging
+        // would swallow the picture into the text run (or text into it).
+        if (r.image || !last || last.image || !sameFmt(last, r)) merged.push(r);
+        else last.text += r.text;
       });
       return merged;
     }
@@ -833,7 +869,7 @@
         var id = pEl.dataset.blockId;
         if (!id) return;
         var block = DK.ops.findBlockDeep(state.doc, id);
-        if (block && block.type === 'paragraph') block.runs = readParagraphEl(pEl);
+        if (block && block.type === 'paragraph') block.runs = readParagraphEl(pEl, block.runs);
       });
     }
 
@@ -1322,7 +1358,22 @@
       pop.appendChild(grid);
     });
     gSym.grow.append(textBtn(IC.date, t.date, t.date, insertDateCmd), symBtn);
-    panels.insert.append(gTable.root, gPages.root, gSym.root);
+
+    var gPic = group(t.pictures, 70);
+    var picInput = document.createElement('input');
+    picInput.type = 'file';
+    picInput.accept = 'image/png,image/jpeg,image/gif,image/bmp';
+    picInput.hidden = true;
+    el.appendChild(picInput);
+    var picBtn = iconBtn(IC.picture, t.pictures, function () { picInput.click(); });
+    gPic.grow.appendChild(picBtn);
+    picInput.addEventListener('change', function () {
+      var f = picInput.files && picInput.files[0];
+      if (!f) return;
+      insertImageFile(f);
+      picInput.value = '';
+    });
+    panels.insert.append(gTable.root, gPages.root, gSym.root, gPic.root);
 
     // --- LAYOUT -----------------------------------------------------------
 
@@ -1543,6 +1594,28 @@
       setDirty(true);
     }
 
+    // Insert a picture file at the caret's paragraph (or at the end when
+    // nothing is selected). The same ops.insertImage the CLI and MCP use,
+    // so the result is identical on every surface.
+    function insertImageFile(file) {
+      if (!state.doc || !file) return;
+      file.arrayBuffer().then(function (buf) {
+        flush();
+        snap();
+        var block = selectedBlock();
+        var afterId = block ? block.id
+          : (state.doc.blocks[state.doc.blocks.length - 1] || {}).id;
+        DK.ops.insertImage(state.doc, afterId, {
+          bytes: new Uint8Array(buf), name: file.name || 'image.png',
+        });
+        rerender();
+        setDirty(true);
+        dispatch(el, 'dock:change', { reason: 'insert-image' });
+      }).catch(function (err) {
+        dispatch(el, 'dock:error', { phase: 'insert-image', error: err });
+      });
+    }
+
     function insertDateCmd() {
       insertText(new Date().toLocaleDateString(cfg.locale === 'id' ? 'id-ID' : 'en-US', {
         day: 'numeric', month: 'long', year: 'numeric',
@@ -1605,12 +1678,18 @@
       var offs = selectionOffsets(pEl);
       if (!block || !offs || offs.end <= offs.start) return;
       snap();
-      var flat = DK.ops.paragraphText(block);
-      var proto = block.runs[0] || {};
-      var rest = { text: flat.slice(0, offs.start) + flat.slice(offs.end) };
-      ['bold', 'italic', 'underline', 'strike', 'color', 'size', 'font']
-        .forEach(function (k) { if (proto[k]) rest[k] = proto[k]; });
-      block.runs = [rest];
+      // Remove only the selected text, keeping every other run — including
+      // image runs, which the old "collapse to one run" cut dropped.
+      var acc = 0, out = [];
+      block.runs.forEach(function (r) {
+        if (r.image) { out.push(r); return; }
+        var len = (r.text || '').length;
+        var s = Math.max(0, offs.start - acc), e = Math.min(len, offs.end - acc);
+        var kept = (r.text || '').slice(0, s) + (r.text || '').slice(e);
+        if (kept) out.push(Object.assign({}, r, { text: kept }));
+        acc += len;
+      });
+      block.runs = out;
       rerender();
       setDirty(true);
       restoreSelection(block.id, offs.start, offs.start);
@@ -1930,6 +2009,7 @@
       download: doDownload,
       undo: undo,
       redo: redo,
+      insertImage: insertImageFile,
       setZoom: setZoom,
       find: openFind,
       replace: openFindReplace,
