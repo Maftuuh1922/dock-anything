@@ -4,7 +4,8 @@
  *
  *   GET  /            -> demo page
  *   GET  /engine/*    -> engine + editor scripts
- *   GET  /doc         -> sample.docx bytes
+ *   GET  /dock-anything.embed.js -> the embed bundle (ticket #16, Fase 7)
+ *   GET  /doc[?file=<name>] -> sample.docx bytes, or a workspace document
  *   POST /save        -> store edited DOCX (raw body)
  *
  * Run:  node server/http.js [port]
@@ -30,6 +31,7 @@ const SAMPLE = SAMPLE_CANDIDATES.find((p) => fs.existsSync(p));
 const STATIC = {
   '/': { file: path.join(ROOT, 'demo', 'index.html'), type: 'text/html; charset=utf-8' },
   '/dock-anything.js': { file: path.join(ROOT, 'editor', 'dock-anything.js'), type: 'application/javascript; charset=utf-8' },
+  '/dock-anything.embed.js': { file: path.join(ROOT, 'dist', 'dock-anything.embed.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/zip.js': { file: path.join(ROOT, 'engine', 'zip.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/xml.js': { file: path.join(ROOT, 'engine', 'xml.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/docx.js': { file: path.join(ROOT, 'engine', 'docx.js'), type: 'application/javascript; charset=utf-8' },
@@ -65,19 +67,38 @@ const server = http.createServer((req, res) => {
     return send(res, 200, fs.readFileSync(f.file), f.type);
   }
 
-  if (route.startsWith('GET /engine/') || route === 'GET /dock-anything.js') {
+  if (route.startsWith('GET /engine/') || route === 'GET /dock-anything.js' || route === 'GET /dock-anything.embed.js') {
     const f = STATIC[url.pathname];
     if (!f || !fs.existsSync(f.file)) return sendJson(res, 404, { ok: false, error: 'not found: ' + url.pathname });
     return send(res, 200, fs.readFileSync(f.file), f.type);
   }
 
   if (route === 'GET /doc') {
-    if (!SAMPLE) return sendJson(res, 404, { ok: false, error: 'no sample.docx found' });
-    const bytes = fs.readFileSync(SAMPLE);
+    // Embed support (ticket #16): ?file=<workspace-relative .docx> loads
+    // that document into the editor instead of the sample. Same confinement
+    // rule as the REST API — relative to DOCK_WORKSPACE (or the server cwd),
+    // traversal rejected, 404 when missing. Without ?file= the sample.
+    const rel = url.searchParams.get('file');
+    let file = SAMPLE;
+    let name = 'sample.docx';
+    if (rel) {
+      if (path.isAbsolute(rel)) return sendJson(res, 400, { ok: false, error: 'file must be relative to the server working directory' });
+      const ws = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
+      const abs = path.resolve(ws, rel);
+      const check = path.relative(ws, abs);
+      if (check.startsWith('..') || path.isAbsolute(check)) {
+        return sendJson(res, 400, { ok: false, error: 'file escapes the server working directory: ' + rel });
+      }
+      if (!fs.existsSync(abs)) return sendJson(res, 404, { ok: false, error: 'file not found: ' + rel });
+      file = abs;
+      name = path.basename(abs);
+    }
+    if (!file) return sendJson(res, 404, { ok: false, error: 'no sample.docx found' });
+    const bytes = fs.readFileSync(file);
     res.writeHead(200, {
       'Content-Type': DOCX_CT,
       'Content-Length': bytes.length,
-      'Content-Disposition': 'inline; filename="sample.docx"',
+      'Content-Disposition': 'inline; filename="' + name + '"',
       'Cache-Control': 'no-store',
     });
     return res.end(bytes);

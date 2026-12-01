@@ -5,6 +5,11 @@
  *   dock serve [port]              reference HTTP server + demo editor
  *   dock mcp [workspace]           MCP server over stdio (for Hermes/Claude/opencode)
  *   dock build [outdir]            build the landing page into docs/ (or outdir)
+ *   dock embed [--api URL] [--file F] [--key K] [--width W] [--height H] [--out f] [--json]
+ *                                  one-line embed snippet + iframe snippet for
+ *                                  your SaaS page (Fase 7); the snippet loads
+ *                                  dist/dock-anything.embed.js and mounts
+ *                                  <dock-anything-editor> (docs/embed.md)
  *   dock new <file.docx> [title]   create a new document
  *   dock template [name] [out]     list or render a built-in template
  *   dock structure <file.docx>     list blocks (ids, styles, text) as a table
@@ -114,6 +119,7 @@ const REPORT = require(path.join(ROOT, 'lib', 'verify-report.js'));
 const BINDINGS = require(path.join(ROOT, 'lib', 'bindings.js'));
 const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
 const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
+const EMBED = require(path.join(ROOT, 'editor', 'embed.js'));
 
 let DRY_RUN = false;
 /** True when --dry-run is on (message already printed). Mutating handlers bail out. */
@@ -354,6 +360,47 @@ async function main() {
     const res = await buildSite(out);
     console.log(`site built → ${path.relative(process.cwd(), res.index)} (${res.bytes} bytes)`);
     console.log(`assets: ${res.assets.join(', ')}`);
+    return;
+  }
+
+  if (cmd === 'embed') {
+    // Fase 7 (ticket #16): the snippet is built by the same helpers the
+    // web component uses (editor/embed.js), so CLI output and component
+    // behaviour can never drift apart. --key is a tenant API key (ticket
+    // #17); without it the snippet works against a server with no key
+    // enforcement. --out writes the snippet + iframe snippet to a file.
+    const api = arg('--api', process.env.DOCK_API_URL || 'http://127.0.0.1:8000');
+    const opts = {
+      api,
+      file: arg('--file', undefined),
+      key: arg('--key', undefined),
+      width: arg('--width', undefined),
+      height: arg('--height', undefined),
+    };
+    const result = {
+      api,
+      url: EMBED.editorUrl(api, opts),
+      file: opts.file || null,
+      key: opts.key || null,
+      snippet: EMBED.snippet(opts),
+      iframe: EMBED.iframeSnippet(opts),
+    };
+    const out = arg('--out', undefined);
+    if (out) {
+      if (dryRun('write the embed snippet to ' + out)) return;
+      fs.writeFileSync(path.resolve(out), result.snippet + '\n' + result.iframe + '\n');
+    }
+    if (flag('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log('one-line embed (paste into your page):');
+      console.log(result.snippet);
+      console.log('\niframe mode (isolated from your page CSS/JS):');
+      console.log(result.iframe);
+      console.log('\neditor URL: ' + result.url);
+      if (!opts.key) console.log('no --key: works against a server without tenant-key enforcement (see `dock keys`, ticket #17).');
+      if (out) console.log('snippet written to ' + out);
+    }
     return;
   }
 
