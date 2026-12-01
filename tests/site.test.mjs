@@ -103,6 +103,56 @@ try {
   await page.screenshot({ path: path.join(ROOT, 'tests', 'site-hero.png') });
   await page.screenshot({ path: path.join(ROOT, 'tests', 'site-full.png'), fullPage: true });
   console.log('shots: tests/site-hero.png, tests/site-full.png');
+
+  // maker: chip + free-text prompt must produce a real document in the editor
+  await page.click('#makerChips [data-tpl="invoice"]');
+  await page.waitForFunction(
+    () => document.querySelectorAll('#editor table').length > 0 &&
+          /FAKTUR/i.test(document.getElementById('editor').innerText),
+    { timeout: 15000 });
+  const made = await page.evaluate(() => ({
+    rows: document.querySelectorAll('#editor table tr').length,
+    name: (document.querySelector('.frame-bar .name') || {}).textContent || '',
+    status: (document.getElementById('makerStatus') || {}).textContent || '',
+  }));
+  check('maker: chip builds a real invoice', made.rows >= 3 && /FAKTUR/i.test(made.name), made.status.trim().slice(0, 70));
+
+  await page.fill('#makerInput', 'surat izin sakit untuk Budi');
+  await page.press('#makerInput', 'Enter');
+  await page.waitForFunction(
+    () => /SURAT KETERANGAN/i.test(document.getElementById('editor').innerText),
+    { timeout: 15000 });
+  const promptOut = await page.evaluate(() => ({
+    text: document.getElementById('editor').innerText,
+    status: document.getElementById('makerStatus').textContent.trim(),
+  }));
+  check('maker: free-text prompt picks the right template',
+    /SURAT KETERANGAN/i.test(promptOut.text) && /Budi/i.test(promptOut.text), promptOut.status.slice(0, 70));
+  await page.screenshot({ path: path.join(ROOT, 'tests', 'site-maker.png') });
+
+  // responsive
+  for (const vp of [{ w: 390, h: 844, name: 'mobile' }, { w: 768, h: 1024, name: 'tablet' }]) {
+    const p2 = await browser.newPage({ viewport: { width: vp.w, height: vp.h } });
+    await p2.goto(`${BASE}/docs/index.html`, { waitUntil: 'load' });
+    await p2.waitForSelector('#editor[data-dock-state="ready"]', { timeout: 30000 }).catch(() => {});
+    await sleep(300);
+    const m = await p2.evaluate(() => {
+      const img = document.querySelector('.art-img');
+      return {
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        artOk: !!img && img.complete && img.naturalWidth > 0,
+        navHidden: getComputedStyle(document.querySelector('.nav nav')).display === 'none',
+        h1: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize),
+        tableScroll: getComputedStyle(document.querySelector('.table-wrap')).overflowX,
+      };
+    });
+    check(`${vp.name}: no horizontal overflow`, m.overflow <= 1, `${m.overflow}px`);
+    check(`${vp.name}: hero art loads`, m.artOk);
+    check(`${vp.name}: layout adapts`, m.h1 < 70 && m.tableScroll === 'auto',
+      `h1 ${m.h1}px`);
+    await p2.screenshot({ path: path.join(ROOT, 'tests', `site-${vp.name}.png`) });
+    await p2.close();
+  }
 } catch (err) {
   check('site run', false, String((err && err.stack) || err).slice(0, 600));
 } finally {

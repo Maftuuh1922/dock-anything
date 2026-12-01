@@ -50,6 +50,16 @@ async function buildSite(outDir) {
     fs.copyFileSync(path.join(ROOT, 'engine', f), path.join(engineOut, f));
     assets.push('engine/' + f);
   }
+  const artDir = path.join(ROOT, 'site', 'art');
+  if (fs.existsSync(artDir)) {
+    const artOut = path.join(out, 'art');
+    fs.mkdirSync(artOut, { recursive: true });
+    for (const f of fs.readdirSync(artDir)) {
+      fs.copyFileSync(path.join(artDir, f), path.join(artOut, f));
+      assets.push('art/' + f);
+    }
+  }
+
   const fontsOut = path.join(out, 'fonts');
   fs.mkdirSync(fontsOut, { recursive: true });
   for (const f of fs.readdirSync(path.join(ROOT, 'site', 'fonts'))) {
@@ -59,6 +69,9 @@ async function buildSite(outDir) {
 
   const editorOut = path.join(out, 'editor');
   fs.mkdirSync(editorOut, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'site', 'maker.js'), path.join(out, 'maker.js'));
+  assets.push('maker.js');
+
   fs.copyFileSync(path.join(ROOT, 'editor', 'dock-anything.js'),
     path.join(editorOut, 'dock-anything.js'));
   assets.push('editor/dock-anything.js');

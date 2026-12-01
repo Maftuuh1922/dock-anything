@@ -10,7 +10,7 @@
 <meta property="og:title" content="DockAnything — DOCX editor + MCP server" />
 <meta property="og:description" content="Edit DOCX di web tanpa Office. Engine OOXML sendiri, ribbon ala Word, 14 tool MCP untuk AI agent." />
 <meta property="og:image" content="screenshot.png" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23E00000'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='19' font-weight='700' fill='%23F2F2F2' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E" />
+<link rel="icon" href="art/logo.svg" type="image/svg+xml" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -33,12 +33,13 @@
   }
 
   :root {
-    --red: #e00000;
-    --red-body: #c40000;
-    --red-deep: #8f0000;
-    --red-ink: #8a0000;
-    --red-night: #1b0303;
-    --paper: #f2f2f2;
+    --red: #b00020;
+    --red-hi: #cf1233;
+    --red-body: #9c001c;
+    --red-deep: #72000f;
+    --red-ink: #8c0018;
+    --red-night: #16060a;
+    --paper: #f5f1ea;
     --ink: #f2f2f2;
     --rule: rgba(242, 242, 242, .26);
     --rule-ink: rgba(138, 0, 0, .22);
@@ -85,11 +86,7 @@
   }
   .nav { display: flex; align-items: center; gap: 30px; height: 62px; }
   .brand { display: flex; align-items: center; gap: 10px; }
-  .mark {
-    width: 24px; height: 24px; border-radius: var(--r); background: var(--paper); color: var(--red);
-    display: grid; place-items: center;
-    font: 700 13px/1 var(--display); letter-spacing: 0;
-  }
+  .mark { display: block; width: 24px; height: 24px; }
   .brand b { font-family: var(--display); font-weight: 400; font-size: 19px; letter-spacing: .01em; }
   .nav nav { display: flex; gap: 26px; }
   .nav nav a { color: rgba(242,242,242,.82); }
@@ -109,7 +106,16 @@
   .btn.small { padding: 8px 13px; font-size: 12px; }
 
   /* ---------- hero ---------- */
-  .hero { position: relative; overflow: hidden; background: var(--red); border-bottom: 1px solid var(--rule); }
+  .hero {
+    position: relative; overflow: hidden; border-bottom: 1px solid var(--rule);
+    background:
+      radial-gradient(120% 130% at 78% 14%, var(--red-hi) 0%, var(--red) 42%, #8a0018 100%);
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.055'/%3E%3C/svg%3E");
+  }
+  .hero > .wrap { position: relative; z-index: 3; }
   .hero .grid { display: grid; grid-template-columns: 1.06fr .94fr; gap: clamp(24px, 4vw, 60px);
     padding: clamp(52px, 7vw, 96px) 0 clamp(40px, 5vw, 64px); position: relative; z-index: 2; }
   .eyebrow { display: flex; align-items: center; gap: 12px; color: rgba(242,242,242,.78); margin-bottom: 22px; }
@@ -144,7 +150,7 @@
   .art .halo.two { inset: 18% 16%; border-style: dashed; opacity: .6; }
 
   /* ---------- stats strip ---------- */
-  .strip { background: var(--red); border-bottom: 1px solid var(--rule); }
+  .strip { background: var(--red-body); border-bottom: 1px solid var(--rule); }
   .strip .row { display: grid; grid-template-columns: repeat(4, 1fr); }
   .strip .cell { padding: 20px 0; border-right: 1px solid var(--rule); }
   .strip .cell:last-child { border-right: 0; }
@@ -163,7 +169,10 @@
   .sec-head .idx { color: inherit; opacity: .55; }
   .sec-head p { margin: 10px 0 0; max-width: 52ch; opacity: .82; }
 
-  .red { background: var(--red); border-bottom: 1px solid var(--rule); }
+  .red {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--red) 92%, white 8%) 0, var(--red) 220px);
+    border-bottom: 1px solid var(--rule);
+  }
   .night { background: var(--red-night); border-bottom: 1px solid rgba(242,242,242,.14); }
 
   /* demo frame */
@@ -175,7 +184,7 @@
   .dots i { width: 8px; height: 8px; border-radius: 50%; background: #d8d8d8; display: block; }
   .frame-bar .name { font-family: var(--mono); font-size: 11.5px; color: #6b6b6b; }
   .frame-bar .right { margin-left: auto; font-family: var(--mono); font-size: 11px; color: #8a8a8a; }
-  #editor { height: 640px; }
+  #editor { height: 640px; overflow: hidden; }
 
   /* features */
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--rule);
@@ -229,6 +238,76 @@
   .foot .meta { text-align: right; color: rgba(242,242,242,.7); }
   .foot .meta a { text-decoration: underline; text-underline-offset: 3px; }
 
+
+  /* ---------- maker ---------- */
+  .maker { border: 1px solid rgba(140,0,24,.34); background: rgba(255,255,255,.5); padding: 26px; }
+  .maker-label { color: rgba(140,0,24,.72); }
+  .maker-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .maker-row input {
+    flex: 1 1 320px; min-width: 0; height: 46px; padding: 0 14px;
+    border: 1px solid rgba(140,0,24,.4); background: #fff; color: #1a1013;
+    font: 400 14.5px/1.4 var(--body); border-radius: var(--r);
+  }
+  .maker-row input::placeholder { color: rgba(140,0,24,.45); }
+  .maker-row input:focus { outline: 2px solid var(--red); outline-offset: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip {
+    font: 400 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+    padding: 9px 13px; border: 1px solid rgba(140,0,24,.4); background: transparent;
+    color: var(--red-ink); border-radius: var(--r); cursor: pointer;
+  }
+  .chip:hover { background: var(--red-ink); color: var(--paper); }
+  .chip.on { background: var(--red); border-color: var(--red); color: var(--paper); }
+  .maker-status { margin-top: 14px; color: rgba(140,0,24,.72); }
+  .maker-status b { color: var(--red); }
+  @media (max-width: 620px) { .maker { padding: 18px; } .maker-row input { flex: 1 1 100%; } }
+
+  /* ---------- star ---------- */
+  .star-btn { gap: 8px; }
+  .star { color: #ffd166; font-size: 13px; line-height: 1; }
+  .star-btn:hover .star, .starband .btn:hover .star { transform: scale(1.15); }
+  .star { transition: transform .18s ease; display: inline-block; }
+  .starband {
+    background: var(--red-deep); border-top: 1px solid rgba(242,242,242,.18);
+    border-bottom: 1px solid rgba(242,242,242,.14);
+  }
+  .starrow { display: flex; align-items: center; justify-content: space-between;
+    gap: 20px; padding: 30px 0; flex-wrap: wrap; }
+  .star-kicker { opacity: .62; }
+  .star-title { font-family: var(--display); font-weight: 300; font-size: clamp(24px, 3vw, 38px);
+    line-height: 1.1; margin-top: 6px; }
+  .star-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .star-actions .btn.line { border-color: rgba(242,242,242,.45); }
+
+  .art-img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; }
+
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .split > *, .panes > *, .cards > * { min-width: 0; }
+  pre, pre.win { max-width: 100%; overflow-x: auto; }
+  body { overflow-x: hidden; }
+
+  /* ---------- motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { opacity: 0; transform: translateY(16px);
+      transition: opacity .7s ease, transform .7s cubic-bezier(.22,.7,.2,1); }
+    .reveal.in { opacity: 1; transform: none; }
+    .card, .btn, .tab, .ttab, .nav a { transition: color .18s ease, border-color .18s ease,
+      background-color .18s ease, transform .18s ease; }
+    .btn:hover { transform: translateY(-1px); }
+    .art-img { animation: artFloat 11s ease-in-out infinite; }
+    @keyframes artFloat {
+      0%, 100% { transform: translateY(-4px) scale(1); }
+      50% { transform: translateY(6px) scale(1.012); }
+    }
+  }
+
+  @media (max-width: 1120px) {
+    .hero .grid { grid-template-columns: 1fr; }
+    .art { min-height: 380px; max-height: 440px; order: -1; }
+    .art-img { height: 100%; }
+    .hero h1 { max-width: 20ch; }
+  }
+
   @media (max-width: 980px) {
     .hero .grid { grid-template-columns: 1fr; }
     .art { min-height: 300px; order: -1; }
@@ -238,10 +317,31 @@
     .nav nav { display: none; }
     #editor { height: 520px; }
   }
+  @media (max-width: 720px) {
+    .sec-head { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .strip .row { grid-template-columns: 1fr 1fr; }
+    .strip .cell:nth-child(2n) { border-right: 0; }
+    .strip .cell { border-bottom: 1px solid var(--rule); }
+    .strip .cell:nth-child(n+3) { border-bottom: 0; }
+    .terminal, .term { max-width: 100%; }
+    .term-body { flex-direction: column; gap: 10px; }
+    .term-body code { white-space: pre-wrap; }
+    .term-tabs { overflow-x: auto; }
+    .ttab { padding: 10px 12px; }
+    .split { grid-template-columns: 1fr; }
+    table { font-size: 12.5px; }
+    th, td { padding-right: 14px; }
+  }
+
   @media (max-width: 620px) {
     .cards { grid-template-columns: 1fr; }
     .foot { flex-direction: column; align-items: flex-start; }
     .foot .meta { text-align: left; }
+    #editor { height: 460px; }
+    .frame-bar .right { display: none; }
+    .hero .grid { padding-top: 34px; }
+    .art { min-height: 300px; max-height: 340px; }
+    .strip .k { font-size: 28px; }
   }
 </style>
 </head>
@@ -249,15 +349,21 @@
 
 <header>
   <div class="wrap nav">
-    <a class="brand" href="#top"><span class="mark">D</span><b>DockAnything</b></a>
+    <a class="brand" href="#top"><img class="mark" src="art/logo.svg" alt="" width="24" height="24" /><b>DockAnything</b></a>
     <nav>
       <a class="micro" href="#fitur">Fitur</a>
       <a class="micro" href="#demo">Demo</a>
+      <a class="micro" href="#buat">Buat</a>
       <a class="micro" href="#install">Instalasi</a>
       <a class="micro" href="#mcp">AI / MCP</a>
       <a class="micro" href="#build">Build</a>
+      <a class="micro" href="#bintang">Bintang</a>
     </nav>
     <div class="sp"></div>
+    <a class="btn line small star-btn" href="https://github.com/Maftuuh1922/dock-anything"
+       target="_blank" rel="noopener" title="Beri bintang di GitHub">
+      <span class="star">★</span><span class="js-stars">—</span>
+    </a>
     <a class="btn line small" href="#install">Pasang</a>
   </div>
 </header>
@@ -296,29 +402,11 @@ cd dock-anything &amp;&amp; npm link</code>
         </div>
       </div>
 
-      <div class="art" aria-hidden="true">
+      <div class="art">
         <div class="halo"></div>
         <div class="halo two"></div>
-        <svg viewBox="0 0 520 520" fill="none" stroke="#F2F2F2" stroke-width="1.4">
-          <circle cx="260" cy="260" r="196" stroke-opacity=".18"/>
-          <circle cx="260" cy="260" r="150" stroke-opacity=".26" stroke-dasharray="3 6"/>
-          <g stroke-opacity=".9">
-            <path d="M170 128h132l48 48v216H170z"/>
-            <path d="M302 128v48h48"/>
-            <path d="M196 226h128M196 252h128M196 278h96M196 304h112M196 330h84"/>
-          </g>
-          <g stroke-opacity=".55">
-            <path d="M170 128 96 62M350 128l74-66M170 392l-74 66M350 392l74 66"/>
-            <path d="M260 96V40M260 424v56M96 260H40M424 260h56"/>
-          </g>
-          <g stroke-opacity=".9" fill="#E00000">
-            <circle cx="96" cy="62" r="4"/><circle cx="424" cy="62" r="4"/>
-            <circle cx="96" cy="458" r="4"/><circle cx="424" cy="458" r="4"/>
-          </g>
-          <g stroke-opacity=".5" stroke-dasharray="2 5">
-            <circle cx="260" cy="260" r="112"/>
-          </g>
-        </svg>
+        <img class="art-img" src="art/hero.svg" alt="Ilustrasi dokumen di dalam cincin orbit" />
+
       </div>
     </div>
   </section>
@@ -360,12 +448,48 @@ cd dock-anything &amp;&amp; npm link</code>
     </div>
   </section>
 
+  <!-- MAKER -->
+  <section id="buat" class="paper">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">02 — Buat apa saja</div>
+          <h2>Ketik apa pun. Jadi dokumen.</h2>
+        </div>
+        <p>Satu kotak untuk semua: faktur, surat, laporan, CV, proposal, notulen, kontrak, SOP.
+          Ditulis langsung ke OOXML dan dimuat ke editor di atas — bukan pratinjau gambar.</p>
+      </div>
+
+      <form class="maker" id="makerForm" autocomplete="off">
+        <label class="maker-label micro" for="makerInput">Mau bikin apa?</label>
+        <div class="maker-row">
+          <input id="makerInput" type="text"
+                 placeholder="contoh: invoice kopi susu 3 item untuk PT Senja / surat izin sakit / laporan minggu 49" />
+          <button class="btn solid" type="submit">Buat dokumen</button>
+        </div>
+        <div class="chips" id="makerChips">
+          <button type="button" class="chip" data-tpl="invoice">Invoice</button>
+          <button type="button" class="chip" data-tpl="surat">Surat resmi</button>
+          <button type="button" class="chip" data-tpl="laporan">Laporan</button>
+          <button type="button" class="chip" data-tpl="cv">CV</button>
+          <button type="button" class="chip" data-tpl="proposal">Proposal</button>
+          <button type="button" class="chip" data-tpl="notulen">Notulen</button>
+          <button type="button" class="chip" data-tpl="kontrak">Kontrak</button>
+          <button type="button" class="chip" data-tpl="sop">SOP</button>
+        </div>
+        <p class="maker-status micro" id="makerStatus" role="status" aria-live="polite">
+          8 template siap. Pilih chip atau ketik bebas.
+        </p>
+      </form>
+    </div>
+  </section>
+
   <!-- FEATURES -->
   <section id="fitur" class="red">
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">02 — Fitur</div>
+          <div class="idx micro">03 — Fitur</div>
           <h2>Yang benar-benar jalan.</h2>
         </div>
         <p>Setiap tombol menulis OOXML asli yang bisa dibuka Word, LibreOffice, atau Google Docs.</p>
@@ -392,7 +516,7 @@ cd dock-anything &amp;&amp; npm link</code>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">03 — Install</div>
+          <div class="idx micro">04 — Install</div>
           <h2>Tiga cara, satu perintah.</h2>
         </div>
         <p>Node 18+ saja. Tidak ada dependency yang perlu di-install — clone lalu jalankan.</p>
@@ -445,7 +569,7 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">04 — AI / MCP</div>
+          <div class="idx micro">05 — AI / MCP</div>
           <h2>Agent yang menyunting dokumen.</h2>
         </div>
         <p>Satu server MCP: Hermes, Claude Code, opencode, atau Cursor bisa membaca dan menulis DOCX
@@ -467,7 +591,7 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
             <span class="mono">../../etc/passwd</span> ditolak. Perubahan baru ditulis saat
             <span class="mono">dock_save</span>.</p>
         </div>
-        <div>
+        <div class="table-wrap">
           <table>
             <thead><tr><th>Tool</th><th>Kegunaan</th></tr></thead>
             <tbody>
@@ -483,6 +607,7 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
             </tbody>
           </table>
         </div>
+        </div>
       </div>
     </div>
   </section>
@@ -492,7 +617,7 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">05 — Build</div>
+          <div class="idx micro">06 — Build</div>
           <h2>Halaman ini hasil build.</h2>
         </div>
         <p>Skrip build menstempel versi dan ukuran engine, lalu menyalin engine + editor ke
@@ -508,6 +633,25 @@ npx serve docs           # pratinjau lokal</code></pre>
     </div>
   </section>
 </main>
+
+<section id="bintang" class="starband">
+  <div class="wrap starrow">
+    <div>
+      <div class="micro star-kicker">Dukung proyek ini</div>
+      <div class="star-title">Beri bintang di GitHub.</div>
+    </div>
+    <div class="star-actions">
+      <a class="btn solid" href="https://github.com/Maftuuh1922/dock-anything"
+         target="_blank" rel="noopener">
+        <span class="star">★</span> Beri bintang
+      </a>
+      <a class="btn line" href="https://github.com/Maftuuh1922/dock-anything/stargazers"
+         target="_blank" rel="noopener">
+        <span class="js-stars">—</span> bintang
+      </a>
+    </div>
+  </div>
+</section>
 
 <footer>
   <div class="wrap foot">
@@ -538,6 +682,28 @@ npx serve docs           # pratinjau lokal</code></pre>
     });
   });
 
+  // live star count (degrades to a dash when offline or rate-limited)
+  fetch('https://api.github.com/repos/Maftuuh1922/dock-anything', {
+    headers: { Accept: 'application/vnd.github+json' }
+  }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d || typeof d.stargazers_count !== 'number') return;
+    var n = d.stargazers_count;
+    var label = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+    document.querySelectorAll('.js-stars').forEach(function (el) { el.textContent = label; });
+  }).catch(function () {});
+
+  // scroll reveal
+  var revealables = document.querySelectorAll('.sec-head, .card, .frame, .panes, .split, .strip .cell');
+  if ('IntersectionObserver' in window) {
+    revealables.forEach(function (el) { el.classList.add('reveal'); });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    revealables.forEach(function (el) { io.observe(el); });
+  }
+
   document.querySelectorAll('.copy').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var el = document.getElementById(btn.dataset.target);
@@ -557,5 +723,6 @@ npx serve docs           # pratinjau lokal</code></pre>
 <script src="engine/docx.js"></script>
 <script src="engine/ops.js"></script>
 <script src="editor/dock-anything.js"></script>
+<script src="maker.js"></script>
 </body>
 </html>

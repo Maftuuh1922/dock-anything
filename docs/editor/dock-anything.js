@@ -264,6 +264,17 @@
 .dock-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .dock-badge{position:absolute;right:12px;top:10px;background:#fce8e6;color:#b3261e;border-radius:10px;font-size:10.5px;padding:2px 8px;display:none;z-index:5}
 .dock-badge.on{display:block}
+@media (max-width:820px){
+  .dock{min-width:0}
+  .dock-search,.dock-tbtn,.dock-avatar{display:none}
+  .dock-titlebar{gap:6px;padding:0 8px}
+  .dock-docname{max-width:42vw}
+  .dock-tabs{overflow-x:auto;scrollbar-width:none}
+  .dock-tab{padding:7px 9px 8px;font-size:12px;white-space:nowrap}
+  .dock-statusbar{gap:10px;font-size:11px}
+  .dock-statusbar .item:nth-child(3){display:none}
+  .dock-canvas{padding:10px 8px 18px}
+}
 `;
     var s = document.createElement('style');
     s.id = 'dock-style';
@@ -1765,6 +1776,16 @@
       find: openFind,
       replace: openFindReplace,
       reload: load,
+      loadDoc: function (doc, opts) {
+        if (!doc || !Array.isArray(doc.blocks)) throw new Error('loadDoc: invalid document');
+        state.doc = doc;
+        if (opts && opts.fileName) { cfg.fileName = opts.fileName; }
+        setDirty(false);
+        rerender();
+        el.setAttribute('data-dock-state', 'ready');
+        dispatch(el, 'dock:loaded', { dock: api });
+        return api;
+      },
       destroy: function () {
         delete el.__dock;
         el.innerHTML = '';
