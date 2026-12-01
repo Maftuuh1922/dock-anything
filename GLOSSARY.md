@@ -256,7 +256,13 @@ it is a pointer to who defines it.
   `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
   and a check that cannot run reports `applicable: false` with the reason
   in its detail (see `lib/verify.js`).
-- The **Index** store schema and query language — Fase 5.
+- The **Index** store schema and query language — Fase 5. **Settled in
+  Fase 5 (ticket #11) for the schema:** one JSON file
+  (`.dock-index.json`, `lib/index.js`, ADR 0005) — one entry per `.docx`
+  with content, parties, dates, clauses, references, the full verify
+  result, and past problems; re-indexing is incremental by SHA-256.
+  The query language is **deferred to ticket #12** (precedent warnings
+  and cross-document audit read this store).
 - The negotiation policy language (how bounds are expressed beyond the
   two examples in this glossary) — Fase 4.
 - **Tenant Key** format, issuance, and rotation — Fase 7.

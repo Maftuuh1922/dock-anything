@@ -33,6 +33,11 @@
  *   dock document new|open|save|info|json <file.docx>
  *   dock review accept|reject <file.docx>
  *                                  accept/reject all tracked changes
+ *   dock index [dir] [--out file] [--json] [--force]
+ *                                  build the organisational memory index
+ *                                  (.dock-index.json) from every .docx in
+ *                                  the workspace: content, parties, dates,
+ *                                  clauses, verify results, past problems
  *   dock chat <file.docx> [-m "..."] [--json]
  *                                  AI chat saat pengeditan (mode lokal bila
  *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
@@ -795,6 +800,42 @@ async function main() {
     if (asJson) console.log(JSON.stringify(result, null, 2));
     else printGoalReport(result);
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'index') {
+    const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+    const dirArg = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null;
+    const dir = path.resolve(dirArg || process.env.DOCK_WORKSPACE || process.cwd());
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      throw new Error(`usage: dock index [dir] [--out file] [--json] [--force] — ${dirArg || dir} is not a directory`);
+    }
+    const out = path.resolve(arg('--out', path.join(dir, INDEX.DEFAULT_FILENAME)));
+    if (dryRun(`index ${INDEX.listDocxFiles(dir).length} document(s) in ${path.relative(process.cwd(), dir)} → ${path.relative(process.cwd(), out)}`)) return;
+    const { store, summary } = await INDEX.buildIndex(dir, { out, force: flag('--force') });
+    const relOut = path.relative(process.cwd(), out) || out;
+    if (flag('--json')) {
+      console.log(JSON.stringify({
+        summary,
+        documents: store.documents.map((d) => ({
+          path: d.path,
+          title: d.title,
+          sha256: d.sha256,
+          verifyOk: d.verify ? d.verify.ok : null,
+          problems: d.problems.length,
+          parseError: d.parseError || null,
+        })),
+      }, null, 2));
+      return;
+    }
+    console.log(`index: ${summary.total} document(s) → ${relOut} ` +
+      `(${summary.indexed} indexed, ${summary.unchanged} unchanged, ` +
+      `${summary.removed} removed, ${summary.errors} errors)`);
+    for (const d of store.documents) {
+      if (d.parseError) console.log(`  ${d.path} — parse gagal: ${d.parseError}`);
+      else console.log(`  ${d.path} — verify ${d.verify.ok ? 'PASS' : 'FAIL'}` +
+        (d.problems.length ? ` (${d.problems.length} masalah)` : ''));
+    }
     return;
   }
 
