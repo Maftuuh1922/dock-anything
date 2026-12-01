@@ -42,6 +42,20 @@ async function buildSite(outDir) {
 
   copy(path.join(ROOT, 'demo', 'sample.docx'), 'sample.docx');
 
+  // ship the engine + editor inside the built page so Pages (and any static host)
+  // can serve it from one folder
+  const engineOut = path.join(out, 'engine');
+  fs.mkdirSync(engineOut, { recursive: true });
+  for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
+    fs.copyFileSync(path.join(ROOT, 'engine', f), path.join(engineOut, f));
+    assets.push('engine/' + f);
+  }
+  const editorOut = path.join(out, 'editor');
+  fs.mkdirSync(editorOut, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'editor', 'dock-anything.js'),
+    path.join(editorOut, 'dock-anything.js'));
+  assets.push('editor/dock-anything.js');
+
   // hero image: prefer the clean visual capture, else the existing docs copy
   const shotSources = [
     path.join(out, 'screenshot.png'),
