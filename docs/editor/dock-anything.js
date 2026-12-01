@@ -52,6 +52,9 @@
       share: 'Share', growFont: 'Grow Font', shrinkFont: 'Shrink Font', pagesGroup: 'Pages',
       changes: 'Changes', pageSetup: 'Page Setup', notFound: 'Not found', selectTarget: 'Select target text',
       trackOn: 'Tracking: ON',
+      aiChat: 'AI Chat', chatPlaceholder: 'Ask about this document…',
+      send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
+      chatThinking: 'Thinking…', chatVerify: 'verify',
     },
     id: {
       save: 'Simpan', saved: 'Tersimpan', saving: 'Menyimpan…', failed: 'Gagal', open: 'Buka',
@@ -85,6 +88,9 @@
       shrinkFont: 'Perkecil Font', pagesGroup: 'Halaman', changes: 'Perubahan',
       pageSetup: 'Penyiapan Halaman', notFound: 'Tidak ditemukan', selectTarget: 'Pilih teks tujuan',
       trackOn: 'Lacak: AKTIF',
+      aiChat: 'Chat AI', chatPlaceholder: 'Tanya tentang dokumen ini…',
+      send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
+      chatThinking: 'Berpikir…', chatVerify: 'verify',
     },
   };
 
@@ -152,6 +158,7 @@
     download: svg('<path d="M8 2v8M5 7l3 3 3-3M3 13h10"/>'),
     open: svg('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 2H13a1 1 0 0 1 1 1v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5Z"/>'),
     track: svg('<path d="M3 8h10M8 3v10"/><circle cx="8" cy="8" r="5.5"/>'),
+    chat: svg('<path d="M2.5 3h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 9h4"/>'),
     accept: svg('<path d="M3 8.5 6 11.5 13 4.5"/>'),
     reject: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
     count: svg('<path d="M2.5 3h11M2.5 6.5h7M2.5 10h11M2.5 13.5h5"/>'),
@@ -275,6 +282,24 @@
   .dock-statusbar .item:nth-child(3){display:none}
   .dock-canvas{padding:10px 8px 18px}
 }
+.dock-chat{position:absolute;top:0;right:0;bottom:30px;width:320px;max-width:88%;background:#fff;
+  border-left:1px solid var(--dk-line);box-shadow:-4px 0 14px rgba(0,0,0,.08);z-index:50;
+  display:none;flex-direction:column}
+.dock-chat.on{display:flex}
+.dock-chat-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dk-line);font-weight:600;font-size:12.5px}
+.dock-chat-head .spacer{flex:1}
+.dock-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;user-select:text}
+.dock-chat-msg{max-width:92%;padding:7px 10px;border-radius:8px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.dock-chat-msg.user{align-self:flex-end;background:var(--dk-active);color:#174ea6}
+.dock-chat-msg.ai{align-self:flex-start;background:#f1f3f4}
+.dock-chat-msg.sys{align-self:flex-start;background:transparent;color:var(--dk-muted);font-size:11.5px;padding:2px 4px}
+.dock-chat-verify{padding:6px 12px;border-top:1px solid var(--dk-line);font-size:11.5px;color:var(--dk-muted)}
+.dock-chat-verify.pass{color:#137333}
+.dock-chat-verify.fail{color:#b3261e}
+.dock-chat-input{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--dk-line)}
+.dock-chat-input input{flex:1;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;min-width:0}
+.dock-chat-input button{height:30px;padding:0 12px;border:1px solid var(--dk-blue);border-radius:4px;background:var(--dk-blue);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
+.dock-chat-input button:disabled{opacity:.5;cursor:default}
 `;
     var s = document.createElement('style');
     s.id = 'dock-style';
@@ -318,6 +343,7 @@
     var cfg = Object.assign({
       src: d.src || null,
       saveUrl: d.saveUrl || null,
+      chatUrl: d.chatUrl || '/api/v1/chat',
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -389,6 +415,132 @@
     statusbar.append(stPage, stWords, stLang, spacer2, zoomWrap);
 
     el.append(titlebar, tabs, ribbon, canvas, statusbar);
+
+    // --- AI chat panel ----------------------------------------------------
+    // Toggleable sidebar (title-bar button). Sends the current document as
+    // base64 DOCX to POST cfg.chatUrl and reloads the returned DOCX bytes
+    // through loadDoc(); the verify result is shown under the messages.
+    var chatPanel = h('div', 'dock-chat');
+    var chatHead = h('div', 'dock-chat-head');
+    var chatTitle = h('span', null, t.aiChat);
+    var chatHeadSpacer = h('div', 'spacer');
+    var chatClose = h('button', 'dock-btn sq', '✕');
+    chatClose.type = 'button';
+    chatClose.title = t.close;
+    chatClose.setAttribute('aria-label', t.close);
+    chatHead.append(chatTitle, chatHeadSpacer, chatClose);
+    var chatMsgs = h('div', 'dock-chat-msgs');
+    var chatVerify = h('div', 'dock-chat-verify', '');
+    var chatInputRow = h('div', 'dock-chat-input');
+    var chatInput = document.createElement('input');
+    chatInput.type = 'text';
+    chatInput.placeholder = t.chatPlaceholder;
+    chatInput.setAttribute('aria-label', t.aiChat);
+    var chatSend = h('button', null, t.send);
+    chatSend.type = 'button';
+    chatInputRow.append(chatInput, chatSend);
+    chatPanel.append(chatHead, chatMsgs, chatVerify, chatInputRow);
+    el.appendChild(chatPanel);
+
+    var chatHistory = [];
+    var chatBusy = false;
+
+    function chatAddMsg(text, cls) {
+      var m = h('div', 'dock-chat-msg ' + cls, text);
+      chatMsgs.appendChild(m);
+      chatMsgs.scrollTop = chatMsgs.scrollHeight;
+      return m;
+    }
+    chatAddMsg(t.chatEmpty, 'sys');
+
+    function chatToggle(force) {
+      var show = force !== undefined ? force : !chatPanel.classList.contains('on');
+      chatPanel.classList.toggle('on', show);
+      if (show) chatInput.focus();
+      return show;
+    }
+    chatClose.addEventListener('click', function () { chatToggle(false); });
+
+    var chatBtn = h('button', 'dock-tbtn', '');
+    chatBtn.type = 'button';
+    chatBtn.title = t.aiChat;
+    chatBtn.innerHTML = IC.chat + '<span>' + t.aiChat + '</span>';
+    chatBtn.addEventListener('click', function () { chatToggle(); });
+    titlebar.insertBefore(chatBtn, spacer1);
+
+    function bytesToB64(bytes) {
+      var bin = '';
+      var chunk = 0x8000;
+      for (var i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+    function b64ToBytes(b64) {
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function sendChatMessage(message) {
+      var text = String(message != null ? message : chatInput.value || '').trim();
+      if (!text || chatBusy || !state.doc) return Promise.resolve(null);
+      chatBusy = true;
+      chatSend.disabled = true;
+      chatAddMsg(text, 'user');
+      chatInput.value = '';
+      var thinking = chatAddMsg(t.chatThinking, 'ai');
+      flush();
+      return DK.docx.serializeDocx(state.doc).then(function (bytes) {
+        return fetch(cfg.chatUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ docx_base64: bytesToB64(bytes), message: text, history: chatHistory }),
+        });
+      }).then(function (res) {
+        return res.json().then(function (json) {
+          if (!res.ok) throw new Error((json && json.error) || ('HTTP ' + res.status));
+          return json;
+        });
+      }).then(function (json) {
+        thinking.remove();
+        chatHistory.push({ role: 'user', content: text });
+        chatHistory.push({ role: 'assistant', content: json.reply || '' });
+        chatAddMsg(json.reply || '', 'ai');
+        if (json.verify) {
+          var v = json.verify;
+          var failed = (v.checks || []).filter(function (c) { return !c.ok; });
+          chatVerify.textContent = t.chatVerify + ': ' + (v.ok ? 'PASS'
+            : 'FAIL — ' + failed.map(function (c) { return c.name; }).join('; '));
+          chatVerify.className = 'dock-chat-verify ' + (v.ok ? 'pass' : 'fail');
+        }
+        if (json.docx_base64) {
+          return DK.docx.parseDocx(b64ToBytes(json.docx_base64)).then(function (doc) {
+            api.loadDoc(doc);
+            setDirty(true);
+            dispatch(el, 'dock:change', { reason: 'chat' });
+            return json;
+          });
+        }
+        return json;
+      }).catch(function (err) {
+        thinking.remove();
+        chatAddMsg(t.engineError + ': ' + err.message, 'sys');
+        dispatch(el, 'dock:error', { phase: 'chat', error: err });
+        return null;
+      }).then(function (out) {
+        chatBusy = false;
+        chatSend.disabled = false;
+        return out;
+      });
+    }
+    chatSend.addEventListener('click', function () { sendChatMessage(); });
+    chatInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
+      e.stopPropagation();
+    });
 
     // --- state ------------------------------------------------------------
     var state = {
@@ -1782,6 +1934,12 @@
       find: openFind,
       replace: openFindReplace,
       reload: load,
+      chat: {
+        send: sendChatMessage,
+        toggle: chatToggle,
+        open: function () { return chatToggle(true); },
+        close: function () { return chatToggle(false); },
+      },
       loadDoc: function (doc, opts) {
         if (!doc || !Array.isArray(doc.blocks)) throw new Error('loadDoc: invalid document');
         state.doc = doc;
