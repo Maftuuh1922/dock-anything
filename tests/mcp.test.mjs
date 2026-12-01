@@ -105,7 +105,7 @@ try {
     'dock_insert_paragraph', 'dock_delete_block', 'dock_format', 'dock_review',
     'dock_save', 'dock_list', 'dock_set_paragraph', 'dock_set_list',
     'dock_insert_table', 'dock_set_page', 'dock_image_insert'];
-  check('tools/list has all 17 tools',
+  check('tools/list has all 19 tools',
     expected.every((t) => toolNames.includes(t)), `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
   check('tool schemas present', openSchema && openSchema.required.includes('file'));
@@ -418,6 +418,69 @@ print('image inserted via MCP: drawing + rel + alt + identical media bytes')
       && negRead.text.includes('Jangka waktu: 18 bulan')
       && !negRead.text.includes('Rp 10.000.000'),
     negRead.text.slice(0, 120));
+
+  // 12d. dock_board (Fase 4, ticket #10): the editorial board reviews
+  // one document — drafter, fact, legal, style — findings are block +
+  // reason + evidence, fixes are tracked changes for dock_review.
+  const boardTool = list.result.tools.find((t) => t.name === 'dock_board');
+  check('dock_board tool is listed with file required',
+    boardTool && boardTool.inputSchema.required.includes('file'),
+    JSON.stringify(boardTool && boardTool.inputSchema.required));
+  fs.writeFileSync(path.join(ws, 'kontrak-dewan.docx'),
+    Buffer.from(await blocks.toDocx({
+      title: 'KONTRAK KERJA SAMA',
+      blocks: [
+        { type: 'paragraph', text: 'Nomor: KTR/2026/001' },
+        { type: 'heading', level: 1, text: 'Pasal 1' },
+        { type: 'paragraph', text: 'Pihak  pertama wajib membayar tepat waktu.' },
+        {
+          type: 'table',
+          header: ['Uraian', 'Jumlah'],
+          rows: [
+            ['Jasa A', 'Rp 4.000.000'],
+            ['Jasa B', 'Rp 2.500.000'],
+            ['Total', 'Rp 6.000.000'],
+          ],
+        },
+        { type: 'heading', level: 1, text: 'Pasal 3' },
+        { type: 'heading', level: 3, text: 'Ketentuan Tambahan' },
+      ],
+    })));
+  const board = await tool('dock_board', { file: 'kontrak-dewan.docx', out: 'kontrak-dewan.board.docx' });
+  const boardRoles = (board.findings || []).map((f) => f.role);
+  check('dock_board reviews with all four roles, findings are block + reason + evidence',
+    board.ok === true && board.status === 'complete'
+      && ['drafter', 'fact', 'legal', 'style'].every((r) => boardRoles.includes(r))
+      && board.findings.every((f) => typeof f.block === 'string' && f.block.length > 0
+        && typeof f.reason === 'string' && f.reason.length > 0
+        && Array.isArray(f.evidence.blocks) && f.evidence.blocks.length > 0)
+      && board.findings.some((f) => f.role === 'fact' && f.check === 'table totals match row sums')
+      && board.findings.some((f) => f.role === 'legal' && f.check === 'clause number gap')
+      && board.findings.some((f) => f.role === 'style' && f.check === 'double space'),
+    `roles=${[...new Set(boardRoles)].join(',')} findings=${board.findings.length}`);
+  check('dock_board writes the reviewed docx with the report sidecar',
+    fs.existsSync(path.join(ws, 'kontrak-dewan.board.docx'))
+      && fs.existsSync(path.join(ws, 'kontrak-dewan.board.json'))
+      && board.bytes > 1000
+      && board.fixes.some((x) => x.author === 'dock-board-fact')
+      && board.fixes.some((x) => x.author === 'dock-board-style'),
+    `bytes=${board.bytes} fixes=${JSON.stringify(board.fixes.map((x) => x.author))}`);
+  let boardNoFile = null;
+  try { await tool('dock_board', {}); }
+  catch (e) { boardNoFile = e; }
+  check('dock_board without file errors clearly',
+    boardNoFile && /dock_board needs \{file\}/.test(boardNoFile.message),
+    boardNoFile ? boardNoFile.message.slice(0, 80) : 'no error thrown');
+  // Human approval over MCP: review accept applies the board diff.
+  const boardOpen = await tool('dock_open', { file: 'kontrak-dewan.board.docx' });
+  await tool('dock_review', { id: boardOpen.id, action: 'accept' });
+  await tool('dock_save', { id: boardOpen.id });
+  const boardRead = await tool('dock_read', { id: boardOpen.id });
+  check('dock_review accept applies the board diff',
+    boardRead.text.includes('Rp 6.500.000')
+      && boardRead.text.includes('Pihak pertama wajib membayar tepat waktu.')
+      && !boardRead.text.includes('Rp 6.000.000'),
+    boardRead.text.slice(0, 120));
 
   // 13. server still alive after all of the above
   const ping = await request('ping');

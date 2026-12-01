@@ -25,6 +25,7 @@ const BLOCKS = require('./blocks');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
 const NEGOTIATE = require('../lib/negotiate');
+const BOARD = require('../lib/board');
 
 const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
 const PROTOCOL_VERSION = '2025-06-18';
@@ -327,6 +328,18 @@ const TOOLS = [
     },
   },
   {
+    name: 'dock_board',
+    description: 'Review one document with the editorial board (Fase 4): a drafter, a fact checker, a legal checker, and a style checker review the same document. Every finding is a block + reason + evidence. Findings with a safe mechanical fix (a wrong table total, double spaces, a repeated word) are written as tracked changes (author dock-board-<role>) — nothing is agreed until a human runs dock_review accept|reject. Local deterministic rules run offline; with DOCK_AI_API_KEY set each role also asks the provider for additional findings. Returns the full board report: findings per role, fixes, verify before/after.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Path to the .docx to review, relative to the workspace' },
+        out: { type: 'string', description: 'Output .docx path relative to the workspace (default: <file>.board.docx)' },
+      },
+      required: ['file'],
+    },
+  },
+  {
     name: 'dock_chat',
     description: 'Chat with a DOCX file while editing it. Local offline intents (summary, word count, structure, find, tracked replace, add paragraph) work without any key; with DOCK_AI_API_KEY set it uses an OpenAI-compatible provider. Edits are applied as tracked changes (author dock-chat) and saved only after verify PASS — on FAIL nothing is written.',
     inputSchema: {
@@ -561,6 +574,22 @@ async function callTool(name, args) {
         file: path.relative(WORKSPACE, result.file),
         logFile: path.relative(WORKSPACE, result.logFile),
         tool: 'dock_negotiate',
+      };
+    }
+    case 'dock_board': {
+      if (!args.file || typeof args.file !== 'string') {
+        throw new Error('dock_board needs {file}');
+      }
+      const file = workspacePath(args.file);
+      const out = args.out ? workspacePath(args.out)
+        : file.replace(/\.docx$/i, '') + '.board.docx';
+      const result = await BOARD.runBoard({ file, out });
+      return {
+        ...result,
+        file: path.relative(WORKSPACE, result.file),
+        out: path.relative(WORKSPACE, result.out),
+        reportFile: path.relative(WORKSPACE, result.reportFile),
+        tool: 'dock_board',
       };
     }
     case 'dock_chat': {
