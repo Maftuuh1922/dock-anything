@@ -55,6 +55,12 @@
  *                                  add-page-break|remove|list|set-text|
  *                                  set-paragraph|format|set-list
  *   dock export render <file.docx> <out> [--format md|html]
+ *   dock export pdf <file.docx> [out.pdf] [--renderer <bin>] [--json]
+ *                                  render the document to PDF with an
+ *                                  external renderer (LibreOffice
+ *                                  headless); fails clearly when none is
+ *                                  installed — PDF is optional, the core
+ *                                  stays zero-dependency
  *   dock export presets            list export formats
  *   dock document import <file.md|csv|html|txt> [-o file.docx]
  *   dock document new|open|save|info|json <file.docx>
@@ -1012,6 +1018,34 @@ async function main() {
       for (const p of presets) console.log(`  ${p.format.padEnd(6)} ${p.label} (${p.ext})`);
       return;
     }
+    if (sub === 'pdf') {
+      const PDF = require(path.join(ROOT, 'lib', 'pdf.js'));
+      const file = process.argv[4];
+      const outArg = process.argv[5] && !process.argv[5].startsWith('--') ? process.argv[5] : null;
+      if (!file) throw new Error('usage: dock export pdf <file.docx> [out.pdf] [--renderer <bin>] [--json]');
+      const out = path.resolve(arg('--out', outArg || file.replace(/\.docx$/i, '') + '.pdf'));
+      const asJson = flag('--json');
+      if (dryRun(`export pdf ${path.relative(process.cwd(), path.resolve(file))} → ${path.relative(process.cwd(), out)} (renderer: LibreOffice)`)) return;
+      let result;
+      try {
+        result = PDF.exportPdf(path.resolve(file), out, { renderer: arg('--renderer') });
+      } catch (e) {
+        if (e && (e.code === 'RENDERER_MISSING' || e.code === 'PDF_EXPORT_FAILED')) {
+          if (asJson) {
+            console.log(JSON.stringify({ ok: false, file: path.resolve(file), out, error: e.message, code: e.code }, null, 2));
+            process.exitCode = 1;
+            return;
+          }
+          console.error(e.message);
+          process.exitCode = 1;
+          return;
+        }
+        throw e;
+      }
+      if (asJson) console.log(JSON.stringify({ file: result.file, out: result.out, bytes: result.bytes, pages: result.pages, renderer: result.renderer }, null, 2));
+      else console.log(`pdf → ${path.relative(process.cwd(), result.out)} (${num(result.bytes)} bytes, ${result.pages} page${result.pages === 1 ? '' : 's'}, renderer: ${result.renderer})`);
+      return;
+    }
     if (sub === 'render') {
       const file = process.argv[4];
       const outArg = process.argv[5];
@@ -1029,7 +1063,7 @@ async function main() {
       else console.log(`export → ${path.relative(process.cwd(), out)} (${Buffer.byteLength(text)} bytes, ${format})`);
       return;
     }
-    throw new Error('usage: dock export render <file.docx> <out> [--format md|html] | dock export presets');
+    throw new Error('usage: dock export render <file.docx> <out> [--format md|html] | dock export pdf <file.docx> [out.pdf] [--renderer <bin>] [--json] | dock export presets');
   }
 
   if (cmd === 'document') {

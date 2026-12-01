@@ -230,6 +230,28 @@ dock kit .                       # AGENTS.md + .agent/skills/dock-anything/SKILL
 `dock kit` is the "make this repo agent-native" switch: one command writes the agent
 notes, a SKILL.md for Hermes/Claude/OpenCode, and the MCP server entry.
 
+### PDF export (optional — needs LibreOffice)
+
+```bash
+dock export pdf out.docx              # → out.pdf (same name, .pdf extension)
+dock export pdf out.docx faktur.pdf   # explicit output
+dock export pdf out.docx --json       # { file, out, bytes, pages, renderer }
+```
+
+PDF is a render of the same document model, produced by an external
+renderer — LibreOffice headless — so the core stays zero-dependency and
+`package.json` gains no dependency. Without LibreOffice the command
+fails with a clear error naming what to install, and writes no file:
+
+```bash
+sudo apt install libreoffice-writer                 # Debian/Ubuntu
+brew install --cask libreoffice                     # macOS
+winget install TheDocumentFoundation.LibreOffice    # Windows
+```
+
+If LibreOffice lives outside PATH, point at it with
+`DOCK_PDF_RENDERER=/path/to/soffice` or `dock export pdf … --renderer <bin>`.
+
 ## Tests
 
 ```bash
