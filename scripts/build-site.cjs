@@ -1,0 +1,68 @@
+/*
+ * Site build: site/index.html → <out>/index.html with version/asset stamping.
+ * Zero dependencies. Used by `npm run build` and `dock build`.
+ */
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+
+function kb(bytes) {
+  return Math.round(bytes / 1024);
+}
+
+async function buildSite(outDir) {
+  const out = path.resolve(outDir || path.join(ROOT, 'docs'));
+  fs.mkdirSync(out, { recursive: true });
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  let html = fs.readFileSync(path.join(ROOT, 'site', 'index.html'), 'utf8');
+
+  const engineBytes = ['zip.js', 'xml.js', 'docx.js', 'ops.js']
+    .map((f) => fs.statSync(path.join(ROOT, 'engine', f)).size)
+    .reduce((a, b) => a + b, 0);
+
+  html = html
+    .replace(/\{\{VERSION\}\}/g, pkg.version)
+    .replace(/\{\{ENGINE_KB\}\}/g, String(kb(engineBytes)));
+
+  const index = path.join(out, 'index.html');
+  fs.writeFileSync(index, html);
+
+  const assets = [];
+  const copy = (from, name) => {
+    if (!fs.existsSync(from)) return;
+    const dest = path.join(out, name);
+    if (path.resolve(from) === path.resolve(dest)) { assets.push(name); return; }
+    fs.copyFileSync(from, dest);
+    assets.push(name);
+  };
+
+  copy(path.join(ROOT, 'demo', 'sample.docx'), 'sample.docx');
+
+  // hero image: prefer the clean visual capture, else the existing docs copy
+  const shotSources = [
+    path.join(out, 'screenshot.png'),
+    path.join(ROOT, 'tests', 'visual-home.png'),
+    path.join(ROOT, 'tests', 'e2e-screenshot.png'),
+  ];
+  const shot = shotSources.find((p) => fs.existsSync(p));
+  if (shot) copy(shot, 'screenshot.png');
+  else assets.push('screenshot.png (missing)');
+
+  return { index, bytes: html.length, assets, out };
+}
+
+module.exports = { buildSite };
+
+if (require.main === module) {
+  buildSite(process.argv[2]).then((r) => {
+    console.log(`built ${path.relative(process.cwd(), r.index)} (${r.bytes} bytes)`);
+    console.log(`assets: ${r.assets.join(', ')}`);
+  }).catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}

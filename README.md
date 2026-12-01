@@ -59,6 +59,33 @@ splits A4/Letter pages with real margins from `sectPr`.
   tab and serialized back (orientation swaps width/height).
 - **Tracked changes**: `w:ins`/`w:del` with author + date, accept/reject flow.
 
+## Install
+
+```bash
+git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything
+npm link                      # registers `dock` (or: ln -s "$PWD/bin/dock.js" ~/.local/bin/dock)
+
+dock serve 8000               # demo editor → http://127.0.0.1:8000
+dock mcp ~/docs               # MCP server for AI agents
+dock build                    # landing page → docs/
+dock new notes.docx "Notes"   # create a document
+dock check notes.docx         # structure report
+dock replace notes.docx --find Draft --replace Final --all
+```
+
+Node 18+ is the only requirement — there are **no dependencies to install**.
+
+## Landing page
+
+`npm run build` compiles `site/index.html` into `docs/index.html` (version and engine size
+stamped), copies the demo document and screenshot, and GitHub Pages serves it from
+`master:/docs`:
+
+**https://maftuuh1922.github.io/dock-anything/**
+
+The page ships a live editor demo, install tabs, the MCP configuration, and a tools table.
+
 ## Quick start — web
 
 ```html
@@ -155,6 +182,7 @@ node tests/engine.test.mjs   # 31 checks — round-trip, fonts, spacing, lists, 
 node tests/mcp.test.mjs      # 24 checks — real JSON-RPC, 14 tools, persisted Word edits
 node tests/e2e.test.mjs      # 22 checks — Chromium: ribbon, typing, bold, fonts, lists,
                              #             table insert, find/replace, undo/redo, zoom, save
+node tests/site.test.mjs     # 10 checks — landing page: meta keywords, sections, demo editor, tabs
 node tests/visual.test.mjs   # screenshots of every ribbon tab
 ```
 

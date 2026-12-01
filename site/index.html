@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DockAnything — editor DOCX Word-style, engine OOXML sendiri, MCP untuk AI agent</title>
+<meta name="description" content="DockAnything: editor DOCX mirip Word di browser dengan engine OOXML buatan sendiri (ZIP + XML + DOCX parser), 14 tool MCP untuk Hermes, Claude Code dan opencode, plus embed dua endpoint. Zero dependencies, MIT." />
+<meta name="keywords" content="docx editor, word editor, ooxml, docx parser, mcp server, model context protocol, ai agent tools, hermes, claude code, opencode, web editor, embed dokumen, zero dependencies, self-hosted" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="DockAnything — DOCX editor + MCP server" />
+<meta property="og:description" content="Edit DOCX di web tanpa Office. Engine OOXML sendiri, ribbon ala Word, 14 tool MCP untuk AI agent." />
+<meta property="og:image" content="screenshot.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23185abd'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "DockAnything",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Web, Linux, macOS, Windows",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "description": "Word-style DOCX editor with its own OOXML engine and an MCP server for AI agents.",
+  "keywords": "docx, ooxml, word editor, mcp, ai agents, zero dependencies"
+}
+</script>
+<style>
+  :root {
+    --bg: #0c1220; --bg2: #111a2c; --card: #151f33; --line: #23304a;
+    --ink: #eef3fb; --muted: #9fb0c9; --blue: #2f7cf6; --blue2: #185abd;
+    --green: #2ea36b; --amber: #f0b429;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+  a { color: #8ab4ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+  header {
+    position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px);
+    background: rgba(12,18,32,.82); border-bottom: 1px solid var(--line);
+  }
+  .nav { display: flex; align-items: center; gap: 18px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: .2px; }
+  .logo {
+    width: 26px; height: 26px; border-radius: 7px; background: var(--blue2);
+    display: grid; place-items: center; font-size: 14px; font-weight: 800;
+  }
+  .nav .links { display: flex; gap: 18px; margin-left: 12px; flex-wrap: wrap; }
+  .nav .links a { color: var(--muted); font-size: 13.5px; }
+  .nav .links a:hover { color: var(--ink); }
+  .nav .spacer { flex: 1; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px; border-radius: 8px;
+    padding: 9px 15px; font-size: 13.5px; font-weight: 600; border: 1px solid transparent;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary:hover { background: #4689ff; text-decoration: none; }
+  .btn.ghost { border-color: var(--line); color: var(--ink); }
+  .btn.ghost:hover { border-color: #3a4a6b; text-decoration: none; }
+
+  .hero { padding: 64px 0 26px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .badge {
+    font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); background: var(--bg2);
+  }
+  .badge b { color: var(--ink); font-weight: 600; }
+  h1 { font-size: clamp(30px, 4.4vw, 52px); line-height: 1.1; margin: 0 0 14px; letter-spacing: -.5px; }
+  h1 .hl { background: linear-gradient(90deg, #6fa8ff, #9d7bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); font-size: 16.5px; max-width: 640px; margin: 0 0 22px; }
+  .cta { display: flex; gap: 10px; flex-wrap: wrap; }
+  .shot {
+    margin-top: 34px; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5);
+    background: #e9edf3;
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 34px 0 10px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat .n { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+  .stat .l { color: var(--muted); font-size: 12px; }
+
+  section { padding: 54px 0; }
+  section + section { border-top: 1px solid var(--line); }
+  h2 { font-size: 26px; margin: 0 0 8px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 26px; max-width: 680px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .card .ico { font-size: 18px; margin-bottom: 8px; }
+
+  .demo-shell { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #ebebeb; }
+  #editor { height: 620px; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tab {
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+    padding: 7px 13px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .tab[aria-selected="true"] { background: var(--bg2); color: var(--ink); border-color: #3a4a6b; }
+  pre {
+    margin: 0; background: #0a1019; border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; overflow: auto; font: 12.5px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #cfe0ff; position: relative;
+  }
+  .copy {
+    position: absolute; top: 8px; right: 8px; border: 1px solid var(--line);
+    background: #111a2c; color: var(--muted); border-radius: 6px; font-size: 11px;
+    padding: 3px 8px; cursor: pointer;
+  }
+  .copy:hover { color: var(--ink); }
+  code { background: #0e1728; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  td code { font-size: 12px; }
+  footer { padding: 30px 0 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
+  .foot { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .dot { color: var(--green); }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .nav .links { display: none; }
+    #editor { height: 520px; }
+  }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand"><span class="logo">D</span> DockAnything</div>
+    <nav class="links">
+      <a href="#fitur">Fitur</a>
+      <a href="#demo">Demo</a>
+      <a href="#install">Install</a>
+      <a href="#mcp">AI / MCP</a>
+      <a href="#build">Build</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="btn ghost" href="https://github.com/Maftuuh1922/dock-anything" target="_blank" rel="noopener">GitHub</a>
+    <a class="btn primary" href="#demo">Coba demo</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div class="badges">
+      <span class="badge"><b>MIT</b> license</span>
+      <span class="badge"><b>0</b> dependencies</span>
+      <span class="badge"><b>14</b> MCP tools</span>
+      <span class="badge"><b>77</b> tests passing</span>
+      <span class="badge">v{{VERSION}}</span>
+    </div>
+    <h1>Edit dokumen <span class="hl">DOCX</span> di web.<br />Tanpa Office, tanpa wrapper.</h1>
+    <p class="lead">
+      DockAnything punya engine sendiri: parser ZIP, parser XML, model OOXML, serializer,
+      dan renderer. Ribbon-nya mengikuti Microsoft Word — Beranda, Sisipkan, Tata Letak,
+      Tinjau — dan dokumen yang sama bisa dikendalikan AI lewat MCP.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Mulai install</a>
+      <a class="btn ghost" href="#mcp">Sambungkan ke AI agent</a>
+    </div>
+
+    <div class="shot"><img src="screenshot.png" alt="DockAnything editor menampilkan dokumen DOCX dengan ribbon Word" /></div>
+
+    <div class="stats">
+      <div class="stat"><div class="n">{{ENGINE_KB}} KB</div><div class="l">engine, tanpa dependency</div></div>
+      <div class="stat"><div class="n">3</div><div class="l">suite tes: engine · MCP · E2E</div></div>
+      <div class="stat"><div class="n">2</div><div class="l">endpoint backend (GET /doc, POST /save)</div></div>
+      <div class="stat"><div class="n">7</div><div class="l">format OOXML didukung</div></div>
+    </div>
+  </div>
+
+  <section id="fitur">
+    <div class="wrap">
+      <h2>Fitur yang benar-benar jalan</h2>
+      <p class="sub">Bukan mockup: setiap tombol menulis OOXML asli yang bisa dibuka Word, LibreOffice, atau Google Docs.</p>
+      <div class="grid">
+        <div class="card"><div class="ico">🎛️</div><h3>Ribbon ala Word 365</h3><p>File, Beranda, Sisipkan, Tata Letak, Tinjau, Bantuan — grup Papan Klip, Font, Paragraf, Gaya, Pengeditan.</p></div>
+        <div class="card"><div class="ico">🅱️</div><h3>Format karakter lengkap</h3><p>Tebal, miring, garis bawah, coret, sub/superskrip, warna, sorot, ukuran, dan jenis font per-run.</p></div>
+        <div class="card"><div class="ico">📋</div><h3>Daftar OOXML asli</h3><p>Bullet dan penomoran memakai <code>w:numPr</code>; <code>numbering.xml</code> diinjeksi otomatis bila belum ada.</p></div>
+        <div class="card"><div class="ico">📄</div><h3>Halaman &amp; tata letak</h3><p>Paginasi mengukur tinggi nyata, margin dari <code>sectPr</code>, orientasi dan ukuran Letter/A4.</p></div>
+        <div class="card"><div class="ico">🧮</div><h3>Tabel &amp; gambar dokumen</h3><p>Sisip tabel 8×8, render tabel, teks berwarna, highlight, dan tautan dari file asli.</p></div>
+        <div class="card"><div class="ico">🕵️</div><h3>Track changes</h3><p><code>w:ins</code>/<code>w:del</code> dengan penulis dan tanggal, plus terima/tolak semua perubahan.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <h2>Demo langsung</h2>
+      <p class="sub">Ini editor asli yang memuat <code>sample.docx</code> dari repo — coba ketik, tebal-kan teks, buat daftar, sisip tabel.</p>
+      <div class="demo-shell">
+        <div id="editor"
+             data-dock-anything
+             data-src="sample.docx"
+             data-locale="id"
+             data-file-name="sample.docx"
+             data-user-name="Pengunjung"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="sub">Butuh Node 18+. Tidak ada <code>npm install</code> dependency — cukup clone dan jalankan.</p>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-pane="p1">CLI global</button>
+        <button class="tab" role="tab" aria-selected="false" data-pane="p2">Clone &amp; jalankan</button>
+        <button class="tab" role="tab" aria-selected="false" data-pane="p3">Pasang di web</button>
+      </div>
+
+      <div class="pane" id="p1">
+<pre><button class="copy">copy</button>git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything
+npm link            # daftarkan perintah `dock`
+
+dock serve 8000     # buka http://127.0.0.1:8000
+dock mcp ~/docs     # server MCP untuk AI agent
+dock build          # build halaman ini ke docs/
+dock check file.docx</pre>
+      </div>
+
+      <div class="pane" id="p2" hidden>
+<pre><button class="copy">copy</button>git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything
+node server/http.js 8000     # demo editor + 2 endpoint
+node server/mcp.js           # MCP (stdio)
+node tests/engine.test.mjs   # 31 cek</pre>
+      </div>
+
+      <div class="pane" id="p3" hidden>
+<pre><button class="copy">copy</button>&lt;div id="editor" data-dock-anything
+     data-src="/doc" data-save-url="/save"
+     data-locale="id" style="height:100vh"&gt;&lt;/div&gt;
+
+&lt;script src="engine/zip.js"&gt;&lt;/script&gt;
+&lt;script src="engine/xml.js"&gt;&lt;/script&gt;
+&lt;script src="engine/docx.js"&gt;&lt;/script&gt;
+&lt;script src="engine/ops.js"&gt;&lt;/script&gt;
+&lt;script src="editor/dock-anything.js"&gt;&lt;/script&gt;</pre>
+        <p class="sub" style="margin-top:12px">Backend cukup dua endpoint: <code>GET /doc</code> mengirim byte <code>.docx</code>, <code>POST /save</code> menerima byte <code>.docx</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="mcp">
+    <div class="wrap">
+      <h2>AI agent yang mengedit dokumen</h2>
+      <p class="sub">Daftarkan satu server MCP, lalu Hermes, Claude Code, opencode, atau Cursor bisa membaca dan menyunting DOCX dengan struktur asli.</p>
+      <pre><button class="copy">copy</button>{
+  "mcpServers": {
+    "dock-anything": {
+      "command": "node",
+      "args": ["/path/to/dock-anything/server/mcp.js"],
+      "env": { "DOCK_WORKSPACE": "/path/to/docs" }
+    }
+  }
+}</pre>
+      <div style="height:18px"></div>
+      <table>
+        <thead><tr><th>Tool</th><th>Kegunaan</th></tr></thead>
+        <tbody>
+          <tr><td><code>dock_open</code></td><td>buka file, ringkasan struktur, dapatkan id dokumen</td></tr>
+          <tr><td><code>dock_read</code></td><td>baca teks penuh atau satu paragraf</td></tr>
+          <tr><td><code>dock_structure</code></td><td>daftar blok beserta id, gaya, dan teks</td></tr>
+          <tr><td><code>dock_replace</code></td><td>cari &amp; ganti, opsional sebagai tracked change</td></tr>
+          <tr><td><code>dock_set_paragraph</code></td><td>rata, gaya, inden, spasi baris, warna latar</td></tr>
+          <tr><td><code>dock_set_list</code></td><td>bullet / penomoran / hapus daftar</td></tr>
+          <tr><td><code>dock_insert_table</code></td><td>sisip tabel baris × kolom</td></tr>
+          <tr><td><code>dock_set_page</code></td><td>margin, orientasi, ukuran kertas</td></tr>
+          <tr><td><code>dock_save</code></td><td>tulis kembali ke <code>.docx</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="build">
+    <div class="wrap">
+      <h2>Build &amp; deploy</h2>
+      <p class="sub">Halaman ini dihasilkan oleh skrip build repo, bukan file tangan.</p>
+<pre><button class="copy">copy</button>npm run build            # → docs/index.html + aset
+npm test                 # engine · mcp · e2e (77 cek)
+npx serve docs           # pratinjau lokal</pre>
+      <p class="sub" style="margin-top:14px">
+        Output <code>docs/</code> siap dipasang di GitHub Pages (branch <code>master</code>, folder <code>/docs</code>),
+        Netlify, Vercel, atau server statis apa pun.
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span><span class="dot">●</span> MIT · v{{VERSION}}</span>
+    <span>engine sendiri · zero dependency</span>
+    <a href="https://github.com/Maftuuh1922/dock-anything" target="_blank" rel="noopener">github.com/Maftuuh1922/dock-anything</a>
+  </div>
+</footer>
+
+<script>
+  // tabs
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', 'false'); });
+      tab.setAttribute('aria-selected', 'true');
+      document.querySelectorAll('.pane').forEach(function (p) { p.hidden = true; });
+      document.getElementById(tab.dataset.pane).hidden = false;
+    });
+  });
+  // copy buttons
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.parentElement;
+      var text = pre.innerText.replace(/^copy\s*/, '');
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'copied';
+        setTimeout(function () { btn.textContent = 'copy'; }, 1400);
+      });
+    });
+  });
+</script>
+
+<script src="../engine/zip.js"></script>
+<script src="../engine/xml.js"></script>
+<script src="../engine/docx.js"></script>
+<script src="../engine/ops.js"></script>
+<script src="../editor/dock-anything.js"></script>
+</body>
+</html>

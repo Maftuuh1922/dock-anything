@@ -1,0 +1,40 @@
+{
+  "name": "dock-anything",
+  "version": "1.2.0",
+  "description": "Word-style DOCX editor + own OOXML engine + MCP server for AI agents. Zero dependencies.",
+  "license": "MIT",
+  "author": "Maftuuh1922",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Maftuuh1922/dock-anything.git"
+  },
+  "homepage": "https://maftuuh1922.github.io/dock-anything/",
+  "bin": {
+    "dock": "bin/dock.js",
+    "dock-anything": "bin/dock.js"
+  },
+  "files": [
+    "bin/",
+    "engine/",
+    "editor/",
+    "server/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "serve": "node server/http.js 8000",
+    "mcp": "node server/mcp.js",
+    "test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/e2e.test.mjs"
+  },
+  "keywords": [
+    "docx", "docx-editor", "ooxml", "word", "word-editor", "document-editor",
+    "web-editor", "browser-editor", "docx-parser", "mcp", "mcp-server",
+    "model-context-protocol", "ai-agents", "agent-tools", "zero-dependencies",
+    "self-hosted", "office"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
