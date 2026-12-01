@@ -250,7 +250,16 @@ it is a pointer to who defines it.
   in `lib/goal.js`). Renders ignore it: a goal is metadata about
   intent, not content (ADR 0001).
 - The wire shape of a **Binding** (which fields, how a **Source** is
-  addressed) — Fase 3.
+  addressed) — Fase 3. **Settled in Fase 3 (ticket #7):** a binding is
+  `{ blockId, target, source, boundAt, lastValue }` stored as
+  `dock/bindings.json` inside the `.docx` (see `lib/bindings.js` and
+  `docs/adr/0005-bindings-ride-with-the-document.md`); a source is
+  `{ kind: "json"|"csv"|"url"|"command", ref, path? | row?, column? }`
+  — a JSON dot path, a CSV data row + header name (or column index), a
+  URL, or a command whose stdout is read raw (or as JSON when `path` is
+  given). The target is a locator (index + style/header + text
+  fingerprint), not just the block id, because ids are not persisted in
+  the `.docx`.
 - The **Evidence** citation format in verify output — Fase 2, settled by
   ticket #5: every check carries
   `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
