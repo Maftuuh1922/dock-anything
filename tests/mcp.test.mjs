@@ -308,6 +308,79 @@ print('center + 1.5 spacing + list + table + numbering all persisted')
   check('dock_generate without goal still requires blocks',
     noBlocks && /blocks/.test(noBlocks.message), noBlocks && noBlocks.message.slice(0, 80));
 
+  // 12c. dock_negotiate (Fase 4, ticket #9): two agents redline two
+  // conflicting drafts toward the middle inside human-set bounds.
+  const negTool = list.result.tools.find((t) => t.name === 'dock_negotiate');
+  check('dock_negotiate tool is listed with bounds required',
+    negTool && negTool.inputSchema.required.includes('bounds')
+      && negTool.inputSchema.required.includes('draft_a')
+      && negTool.inputSchema.required.includes('draft_b'),
+    JSON.stringify(negTool && negTool.inputSchema.required));
+  const kontrak = (price, deadline, duration, penalty) => ({
+    title: 'KONTRAK KERJA SAMA',
+    blocks: [
+      { type: 'paragraph', text: 'Nomor: KTR/2026/001' },
+      { type: 'paragraph', text: 'PIHAK PERTAMA: PT Senja' },
+      { type: 'paragraph', text: 'PIHAK KEDUA: PT Maju' },
+      { type: 'heading', level: 1, text: 'Pasal 1' },
+      { type: 'paragraph', text: `Harga: Rp ${price}` },
+      { type: 'paragraph', text: `Jatuh tempo: ${deadline} hari` },
+      { type: 'paragraph', text: `Jangka waktu: ${duration} bulan` },
+      { type: 'paragraph', text: `Denda: ${penalty}% per hari keterlambatan` },
+      { type: 'heading', level: 1, text: 'Pasal 5' },
+      { type: 'paragraph', text: 'Klausul kerahasiaan: kedua pihak menjaga kerahasiaan kontrak ini.' },
+    ],
+  });
+  fs.writeFileSync(path.join(ws, 'kontrak-a.docx'),
+    Buffer.from(await blocks.toDocx(kontrak('10.000.000', 14, 12, 2))));
+  fs.writeFileSync(path.join(ws, 'kontrak-b.docx'),
+    Buffer.from(await blocks.toDocx(kontrak('14.000.000', 30, 24, 4))));
+  const negBounds = {
+    ranges: {
+      price: { min: 8000000, max: 16000000 },
+      deadlineDays: { min: 7, max: 30 },
+      durationMonths: { min: 6, max: 36 },
+      penaltyPercent: { min: 1, max: 5 },
+    },
+    immutable: ['Klausul kerahasiaan: kedua pihak menjaga kerahasiaan kontrak ini.'],
+    maxRounds: 6,
+  };
+  const neg = await tool('dock_negotiate', {
+    draft_a: 'kontrak-a.docx', draft_b: 'kontrak-b.docx',
+    bounds: negBounds, out: 'kontrak-sepakat.docx',
+  });
+  check('dock_negotiate converges to the middle (local brain)',
+    neg.ok === true && neg.status === 'agreed'
+      && Math.abs(neg.agreed.price - 12000000) <= 60000
+      && neg.agreed.deadlineDays === 22 && neg.agreed.durationMonths === 18
+      && neg.roundsUsed >= 1 && neg.roundsUsed <= 6
+      && neg.rounds.some((t) => t.agent === 'a') && neg.rounds.some((t) => t.agent === 'b')
+      && neg.verify.ok === true,
+    `status=${neg.status} agreed=${JSON.stringify(neg.agreed)} rounds=${neg.roundsUsed}`);
+  check('negotiated docx written with the turn log sidecar',
+    fs.existsSync(path.join(ws, 'kontrak-sepakat.docx'))
+      && fs.existsSync(path.join(ws, 'kontrak-sepakat.negotiation.json'))
+      && neg.bytes > 1000,
+    `bytes=${neg.bytes}`);
+  let negNoBounds = null;
+  try {
+    await tool('dock_negotiate', { draft_a: 'kontrak-a.docx', draft_b: 'kontrak-b.docx' });
+  } catch (e) { negNoBounds = e; }
+  check('dock_negotiate without bounds refuses and writes no file',
+    negNoBounds && /bounds/i.test(negNoBounds.message)
+      && !fs.existsSync(path.join(ws, 'kontrak-a.negotiated.docx')),
+    negNoBounds ? negNoBounds.message.slice(0, 90) : 'no error thrown');
+  // Human approval over MCP: review accept applies the agreed diff.
+  const negOpen = await tool('dock_open', { file: 'kontrak-sepakat.docx' });
+  await tool('dock_review', { id: negOpen.id, action: 'accept' });
+  await tool('dock_save', { id: negOpen.id });
+  const negRead = await tool('dock_read', { id: negOpen.id });
+  check('dock_review accept applies the negotiated diff',
+    negRead.text.includes('Jatuh tempo: 22 hari')
+      && negRead.text.includes('Jangka waktu: 18 bulan')
+      && !negRead.text.includes('Rp 10.000.000'),
+    negRead.text.slice(0, 120));
+
   // 13. server still alive after all of the above
   const ping = await request('ping');
   check('server alive after full run', ping.result !== undefined);
