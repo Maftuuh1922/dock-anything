@@ -471,6 +471,165 @@ test('CLI: dock verify on the invoice template passes and carries the cross-chec
   assert.equal(check(j, 'table totals match row sums').ok, true);
 });
 
+// --- proof refs survive a .docx save/load round-trip (ticket #23) ---------
+//
+// The bug: dock/proof.json locks block ids at build time (dk2, dk3/r1c2),
+// but block ids are not preserved inside the .docx — on parse, fresh ids
+// come from a per-process counter (dk13, dk24), so PROOF.refsForBlock
+// never matches after save/load and `dock verify` on a file always yields
+// evidence.sources: []. The seams under test: verifyFile (CLI `dock
+// verify`), parseDocx (ids restored), docToSpec (chat seam).
+
+/** Invoice with provenance on two table cells and one clause. */
+function sourcedInvoice() {
+  return {
+    title: 'FAKTUR',
+    blocks: [
+      {
+        type: 'table',
+        header: ['No', 'Deskripsi', 'Jumlah'],
+        rows: [
+          ['1', 'Desain dokumen', { value: 'Rp 1.500.000', source: { kind: 'data-row', ref: 'po.csv:row 3' } }],
+          ['2', 'Implementasi editor', { value: 'Rp 3.500.000', source: { kind: 'data-row', ref: 'po.csv:row 4' } }],
+          ['Total', '—', { value: 'Rp 5.000.000', source: { kind: 'file', ref: 'po.csv' } }],
+        ],
+      },
+      {
+        type: 'paragraph',
+        text: 'Denda mengikuti undang-undang.',
+        source: { kind: 'law', ref: 'UU 11/2020 Pasal 5' },
+      },
+    ],
+  };
+}
+
+const allSources = (result) => [...new Set(
+  (result.checks || []).flatMap((c) => (c.evidence && c.evidence.sources) || []))];
+
+test('proof refs survive save/load: dock verify on a file cites the build sources', async () => {
+  const spec = sourcedInvoice();
+  // In-process verify cites the sources (this already works).
+  const inProc = VERIFY.verifyDoc(BLOCKS.build(spec));
+  assert.ok(allSources(inProc).includes('po.csv:row 3'), 'in-process verify must cite po.csv:row 3');
+  assert.ok(allSources(inProc).includes('UU 11/2020 Pasal 5'), 'in-process verify must cite UU 11/2020 Pasal 5');
+  // After .docx save + load, the same sources must be cited — not [].
+  const file = await writeDocx('proof-verify-roundtrip.docx', spec);
+  const result = await VERIFY.verifyFile(file);
+  assert.equal(result.ok, true);
+  const sources = allSources(result);
+  assert.ok(sources.includes('po.csv:row 3'), `verify on file must cite po.csv:row 3, got: ${JSON.stringify(sources)}`);
+  assert.ok(sources.includes('po.csv:row 4'), `verify on file must cite po.csv:row 4, got: ${JSON.stringify(sources)}`);
+  assert.ok(sources.includes('UU 11/2020 Pasal 5'), `verify on file must cite UU 11/2020 Pasal 5, got: ${JSON.stringify(sources)}`);
+  // The totals check in particular cites the table's cell sources.
+  const totals = check(result, 'table totals match row sums');
+  assert.ok(totals.evidence.sources.includes('po.csv:row 3'));
+});
+
+test('round-trip restores block ids, so proof refs match the parsed blocks', async () => {
+  const spec = sourcedInvoice();
+  const built = BLOCKS.build(spec);
+  const tableId = built.blocks.find((b) => b.type === 'table').id;
+  const clauseId = built.blocks.find((b) => b.type === 'paragraph' && /Denda/.test(BLOCKS.DK.ops.paragraphText(b))).id;
+  const file = await writeDocx('proof-ids-roundtrip.docx', built);
+  const parsed = await BLOCKS.DK.docx.parseDocx(new Uint8Array(fs.readFileSync(file)));
+  const parsedTable = parsed.blocks.find((b) => b.type === 'table');
+  const parsedClause = parsed.blocks.find((b) => b.type === 'paragraph' && /Denda/.test(BLOCKS.DK.ops.paragraphText(b)));
+  assert.equal(parsedTable.id, tableId, 'parsed table must keep its build-time id');
+  assert.equal(parsedClause.id, clauseId, 'parsed clause paragraph must keep its build-time id');
+  assert.ok(PROOF.refsForBlock(parsed.proof, parsedTable.id).length >= 3,
+    'refsForBlock must find the table cell refs on the parsed doc');
+  assert.equal(PROOF.blockSource(parsed.proof, parsedClause.id).ref, 'UU 11/2020 Pasal 5');
+});
+
+test('CLI: dock verify --json on a saved file cites the build sources', async () => {
+  const file = await writeDocx('proof-cli-roundtrip.docx', sourcedInvoice());
+  const res = spawnSync(process.execPath, [DOCK, 'verify', file, '--json'], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const j = JSON.parse(res.stdout);
+  const sources = [...new Set(j.checks.flatMap((c) => c.evidence.sources || []))];
+  assert.ok(sources.includes('po.csv:row 3'), `CLI verify must cite po.csv:row 3, got: ${JSON.stringify(sources)}`);
+  assert.ok(sources.includes('UU 11/2020 Pasal 5'), `CLI verify must cite UU 11/2020 Pasal 5, got: ${JSON.stringify(sources)}`);
+});
+
+test('docToSpec on a parsed doc recovers the sources (chat seam)', async () => {
+  const file = await writeDocx('proof-doctospec-roundtrip.docx', sourcedInvoice());
+  const parsed = await BLOCKS.DK.docx.parseDocx(new Uint8Array(fs.readFileSync(file)));
+  const spec = docToSpec(parsed);
+  const table = spec.blocks.find((b) => b.type === 'table');
+  assert.equal(table.rows[0][2].value, 'Rp 1.500.000');
+  assert.deepEqual(table.rows[0][2].source, { kind: 'data-row', ref: 'po.csv:row 3' });
+  const clause = spec.blocks.find((b) => b.type === 'paragraph' && /Denda/.test(b.text));
+  assert.deepEqual(clause.source, { kind: 'law', ref: 'UU 11/2020 Pasal 5' });
+});
+
+test('anchors follow the block, not its position: deleting an earlier paragraph keeps the sources', async () => {
+  const file = await writeDocx('proof-delete-shift.docx', {
+    title: 'FAKTUR',
+    blocks: [
+      { type: 'paragraph', text: 'Pengantar yang akan dihapus.' },
+      {
+        type: 'paragraph',
+        text: 'Denda mengikuti undang-undang.',
+        source: { kind: 'law', ref: 'UU 11/2020 Pasal 5' },
+      },
+    ],
+  });
+  // Simulate a Word edit: load, delete the first paragraph, save again.
+  const doc2 = await BLOCKS.DK.docx.parseDocx(new Uint8Array(fs.readFileSync(file)));
+  doc2.blocks.shift();
+  const file2 = path.join(tmp, 'proof-delete-shift-2.docx');
+  fs.writeFileSync(file2, Buffer.from(await BLOCKS.DK.docx.serializeDocx(doc2)));
+  const result = await VERIFY.verifyFile(file2);
+  assert.ok(allSources(result).includes('UU 11/2020 Pasal 5'),
+    `sources must survive deleting an earlier block, got: ${JSON.stringify(allSources(result))}`);
+});
+
+test('a second save/load round-trip keeps the same block ids (anchors are stable)', async () => {
+  const file = await writeDocx('proof-double-roundtrip.docx', sourcedInvoice());
+  const once = await BLOCKS.DK.docx.parseDocx(new Uint8Array(fs.readFileSync(file)));
+  const onceIds = once.blocks.map((b) => b.id);
+  const file2 = path.join(tmp, 'proof-double-roundtrip-2.docx');
+  fs.writeFileSync(file2, Buffer.from(await BLOCKS.DK.docx.serializeDocx(once)));
+  const twice = await BLOCKS.DK.docx.parseDocx(new Uint8Array(fs.readFileSync(file2)));
+  assert.deepEqual(twice.blocks.map((b) => b.id), onceIds, 'ids must be identical after a second round-trip');
+  const result = await VERIFY.verifyFile(file2);
+  assert.ok(allSources(result).includes('po.csv:row 3'));
+});
+
+test('old proof.json without anchors still parses: refs present, no crash, graceful loss', async () => {
+  // A document saved before anchors existed: strip the anchors field out
+  // of dock/proof.json and re-zip, then parse it.
+  const file = await writeDocx('proof-old-no-anchors.docx', sourcedInvoice());
+  const entries = await BLOCKS.DK.zip.readZip(new Uint8Array(fs.readFileSync(file)));
+  const proof = JSON.parse(new TextDecoder().decode(entries.get('dock/proof.json').data));
+  assert.ok(proof.anchors, 'setup: the fresh save must carry anchors');
+  delete proof.anchors;
+  // writeZip takes raw Uint8Array values, while readZip returns {data}
+  // objects — unwrap first.
+  const raw = new Map([...entries].map(([k, v]) => [k, v && v.data ? v.data : v]));
+  raw.set('dock/proof.json', new TextEncoder().encode(JSON.stringify(proof)));
+  const oldFile = path.join(tmp, 'proof-old-no-anchors-stripped.docx');
+  fs.writeFileSync(oldFile, Buffer.from(await BLOCKS.DK.zip.writeZip(raw)));
+  const parsed = await BLOCKS.DK.docx.parseDocx(new Uint8Array(fs.readFileSync(oldFile)));
+  assert.ok(parsed.proof, 'old proof store must still load');
+  assert.equal(Object.keys(parsed.proof.refs).length, 4, 'old refs must still be present');
+  // Without anchors there is nothing to restore from: ids are fresh, so
+  // refs do not match (the pre-#23 behaviour) — but parsing must not fail.
+  const result = await VERIFY.verifyFile(oldFile);
+  assert.equal(result.ok, true, 'a doc with unmatchable old proof must still verify');
+});
+
+test('a document without proof gets no anchors stamped into its XML', async () => {
+  const file = await writeDocx('proof-no-proof.docx', {
+    title: 'POLOS',
+    blocks: [{ type: 'paragraph', text: 'Dokumen tanpa sumber.' }],
+  });
+  const entries = await BLOCKS.DK.zip.readZip(new Uint8Array(fs.readFileSync(file)));
+  assert.ok(!entries.get('dock/proof.json'), 'no proof part for a sourceless document');
+  const xml = new TextDecoder().decode(entries.get('word/document.xml').data);
+  assert.doesNotMatch(xml, /w14:paraId/, 'no anchor attributes on a proof-less document');
+});
+
 // --- chat unification -------------------------------------------------------------
 
 test('chat delegates to lib/verify: the chat report carries the cross-consistency checks', async () => {
