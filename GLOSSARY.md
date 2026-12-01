@@ -339,7 +339,7 @@ it is a pointer to who defines it.
   `dock precedent <file.docx>` warns a new document from past problems
   and `dock audit [--party X] [--kind K] [--past-due] [--before DATE]
   [--problem CHECK]` answers cross-document questions, both reading only
-  the store (`lib/precedent.js`, ADR 0006). A precedent matches when the
+  the store (`lib/precedent.js`, ADR 0007). A precedent matches when the
   past document shares a clause number with the new one, the problem is
   tied to that clause, and kind or party is shared; a warning suggests
   the same clause number from a document whose verify passed.
