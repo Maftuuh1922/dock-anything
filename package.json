@@ -18,6 +18,7 @@
     "engine/",
     "editor/",
     "server/",
+    "!server/saved/",
     "scripts/",
     "examples/",
     "README.md",
