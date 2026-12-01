@@ -328,6 +328,14 @@
         if (Number.isFinite(fid)) footnoteId = fid;
         continue;
       }
+      if (c.name === W + 'footnoteRef' && ctx.doc && ctx.doc.footnoteId !== null && ctx.doc.footnoteId !== undefined) {
+        // The marker inside a footnote paragraph in word/footnotes.xml:
+        // <w:footnoteRef/> carries no id, so the enclosing footnote's id
+        // rides in ctx.doc.footnoteId (set by parseFootnotesPart). Without
+        // it the element falls through to raw XML below — never dropped.
+        footnoteId = ctx.doc.footnoteId;
+        continue;
+      }
       if (c.name === W + 'commentReference') {
         var cid = parseInt(X.attr(c, W + 'id') || '', 10);
         if (Number.isFinite(cid)) commentId = cid;
@@ -1290,9 +1298,11 @@
         var id = parseInt(X.attr(el, W + 'id') || '', 10);
         if (!Number.isFinite(id)) return;
         if (id === 0 || id === 1) { out.push({ id: id, special: true, raw: X.serializeXml(el) }); return; }
+        var sd = subDocForPart(doc, 'footnotes.xml');
+        sd.footnoteId = id;
         out.push({
           id: id,
-          blocks: parseBlockChildren(el.children, null, null, subDocForPart(doc, 'footnotes.xml')),
+          blocks: parseBlockChildren(el.children, null, null, sd),
           attrs: el.attrs.slice(),
         });
       });
@@ -1305,7 +1315,7 @@
     var inner = (doc.footnotes || []).map(function (fn) {
       if (fn.special) return fn.raw || '';
       return '<w:footnote' + attrsStr(fn.attrs) + '>' +
-        serializeBlockList(fn.blocks || []) + '</w:footnote>';
+        serializeBlockList(fn.blocks || [], { footnoteRef: true }) + '</w:footnote>';
     }).join('');
     var rootAttrs = withRns(meta.rootAttrs, inner);
     var openTag = '<w:footnotes';
@@ -1503,7 +1513,7 @@
     });
   }
 
-  function serializeParagraph(block) {
+  function serializeParagraph(block, opts) {
     var pPr = '';
     if (block.pPrRaw && !block.pPrEdited) pPr = block.pPrRaw;
     else {
@@ -1609,7 +1619,7 @@
       for (var c = stack.length - 1; c >= common; c--) out.push(closeWrapper(stack[c]));
       stack.length = common;
       for (var o = common; o < want.length; o++) { out.push(openWrapper(want[o])); stack.push(want[o]); }
-      out.push(serializeRun(runs[i], !!runs[i].delAuthor));
+      out.push(serializeRun(runs[i], !!runs[i].delAuthor, opts));
     }
     emitInlinesUpTo(Infinity);
     for (var c2 = stack.length - 1; c2 >= 0; c2--) out.push(closeWrapper(stack[c2]));
@@ -1620,7 +1630,7 @@
     return '<w:p' + attrsStr(block.pAttrs) + '>' + pPr + body + '</w:p>';
   }
 
-  function serializeRun(run, isDel) {
+  function serializeRun(run, isDel, opts) {
     var rPr = '';
     if (run.rPrRaw && !run.rPrEdited) rPr = run.rPrRaw;
     else rPr = serializeRPr(run);
@@ -1669,7 +1679,13 @@
       parts.push('<w:instrText xml:space="preserve">' + X.escapeText(run.instrText) + '</w:instrText>');
     }
     if (run.footnoteId !== null && run.footnoteId !== undefined) {
-      parts.push('<w:footnoteReference w:id="' + run.footnoteId + '"/>');
+      // Inside a footnote paragraph (word/footnotes.xml) Word/LibreOffice
+      // expect <w:footnoteRef/>; <w:footnoteReference w:id="N"/> there
+      // makes LibreOffice refuse the file (ticket #24). Body runs keep
+      // footnoteReference. The flag rides down from serializeFootnotesPart.
+      parts.push(opts && opts.footnoteRef
+        ? '<w:footnoteRef/>'
+        : '<w:footnoteReference w:id="' + run.footnoteId + '"/>');
     }
     if (run.commentId !== null && run.commentId !== undefined) {
       parts.push('<w:commentReference w:id="' + run.commentId + '"/>');
@@ -1690,7 +1706,7 @@
     return '<w:r' + attrsStr(run.rAttrs) + '>' + rPr + parts.join('') + '</w:r>';
   }
 
-  function serializeTable(table) {
+  function serializeTable(table, opts) {
     var out = ['<w:tbl' + attrsStr(table.tblAttrs) + '>'];
     out.push(table.tblPrRaw ||
       '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' +
@@ -1719,7 +1735,7 @@
         out.push('<w:tc' + attrsStr(cell.tcAttrs) + '>');
         out.push(cell.tcPrRaw || '<w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>');
         if (!cell.blocks.length) out.push('<w:p/>');
-        else out.push(serializeBlockList(cell.blocks));
+        else out.push(serializeBlockList(cell.blocks, opts));
         out.push('</w:tc>');
       });
       out.push('</w:tr>');
@@ -1728,22 +1744,22 @@
     return out.join('');
   }
 
-  function serializeBlock(block) {
-    if (block.type === 'paragraph') return serializeParagraph(block);
-    if (block.type === 'table') return serializeTable(block);
+  function serializeBlock(block, opts) {
+    if (block.type === 'paragraph') return serializeParagraph(block, opts);
+    if (block.type === 'table') return serializeTable(block, opts);
     return block.xml || '';
   }
 
   // Serialize a block list, re-wrapping consecutive blocks that live inside
   // the same block-level content control (<w:sdt>). One wrapper level is
   // peeled per recursion so nested controls nest correctly.
-  function serializeBlockList(blocks) {
+  function serializeBlockList(blocks, opts) {
     var out = '';
     var i = 0;
     while (i < blocks.length) {
       var b = blocks[i];
       var stack = Array.isArray(b.sdtStack) ? b.sdtStack : [];
-      if (!stack.length) { out += serializeBlock(b); i++; continue; }
+      if (!stack.length) { out += serializeBlock(b, opts); i++; continue; }
       var outerKey = sdtKey([stack[0]]);
       var group = [];
       while (i < blocks.length) {
@@ -1759,7 +1775,7 @@
       var ex = '';
       (stack[0].extra || []).forEach(function (x) { ex += x; });
       out += '<w:sdt>' + (stack[0].pr || '') + '<w:sdtContent>' +
-        serializeBlockList(inner) + ex + '</w:sdtContent></w:sdt>';
+        serializeBlockList(inner, opts) + ex + '</w:sdtContent></w:sdt>';
     }
     return out;
   }

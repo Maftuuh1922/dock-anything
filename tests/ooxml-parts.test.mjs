@@ -122,7 +122,7 @@ const FOOTNOTES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' 
   '<w:footnote w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
   '<w:footnote w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>' +
   '<w:footnote w:id="2"><w:p><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>' +
-  '<w:footnoteReference w:id="2"/></w:r><w:r><w:t>Catatan kaki pertama.</w:t></w:r></w:p></w:footnote>' +
+  '<w:footnoteRef/></w:r><w:r><w:t>Catatan kaki pertama.</w:t></w:r></w:p></w:footnote>' +
   '</w:footnotes>';
 const COMMENTS_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<w:comments xmlns:w="' + W + '">' +
@@ -250,7 +250,7 @@ function allRuns(doc) {
   check('serialize: TOC sdt kept', countTag(xml1, 'w:sdt') === 1);
   check('serialize: footnotes part keeps separator + self-reference',
     partOf(after, 'word/footnotes.xml').includes('<w:separator/>') &&
-    partOf(after, 'word/footnotes.xml').includes('<w:footnoteReference w:id="2"/>'));
+    partOf(after, 'word/footnotes.xml').includes('<w:footnoteRef/>'));
   const doc2 = await DK.docx.parseDocx(outBytes);
   check('round-trip: header/footnote/comment/TOC still modeled',
     DK.ops.headerFooterText(doc2, 'header') === 'Kop Surat PT Contoh' &&
@@ -412,6 +412,14 @@ print('parts docx valid, %d entries' % len(z.namelist()))
     partOf(after, 'word/footnotes.xml').includes('Sumber: arsip 2024.'));
   check('footnote: marker in document.xml',
     countTag(xml1, 'w:footnoteReference') === 2);
+  // Ticket #24: inside a footnote paragraph (word/footnotes.xml) Word and
+  // LibreOffice expect <w:footnoteRef/> — <w:footnoteReference w:id="N"/>
+  // there makes LibreOffice 24.2 refuse to load the document. Body runs
+  // keep footnoteReference (checked above: 2 in document.xml).
+  const fnXml = partOf(after, 'word/footnotes.xml');
+  check('footnote: marker inside footnotes.xml is footnoteRef, not footnoteReference',
+    fnXml.includes('<w:footnoteRef/>') && !fnXml.includes('footnoteReference'),
+    fnXml.slice(0, 500));
   check('comment: comments.xml created',
     after.has('word/comments.xml') &&
     partOf(after, 'word/comments.xml').includes('Tolong perjelas.') &&
@@ -428,6 +436,13 @@ print('parts docx valid, %d entries' % len(z.namelist()))
     DK.ops.footnoteText(doc2, 2) === 'Sumber: arsip 2024.' &&
     DK.ops.commentText(doc2, 1) === 'Setuju.' &&
     DK.ops.footnoteNumbers(doc2)[3] === 2);
+  // Ticket #24: the marker run inside the footnote entry survives a
+  // round-trip as a modeled footnoteId (not anonymous raw XML), so the
+  // editor and HTML/Markdown export keep showing the footnote number.
+  const fnEntry = (doc2.footnotes || []).find((f) => f.id === 2) || { blocks: [] };
+  check('footnote: re-parse restores the marker run inside the footnote entry',
+    (fnEntry.blocks[0] || { runs: [] }).runs.some((r) => r.footnoteId === 2),
+    JSON.stringify((fnEntry.blocks[0] || { runs: [] }).runs.map((r) => r.footnoteId)));
   let threw = '';
   try { DK.ops.addFootnote(doc2, 'no-such-block', 'x'); } catch (e) { threw = e.message; }
   check('footnote: unknown block throws', /not found/.test(threw), threw);

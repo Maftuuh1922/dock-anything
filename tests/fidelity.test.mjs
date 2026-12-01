@@ -234,7 +234,7 @@ const FOOTNOTES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<w:footnote w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
   '<w:footnote w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>' +
   '<w:footnote w:id="2"><w:p><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>' +
-  '<w:footnoteReference w:id="2"/></w:r><w:r><w:t>Catatan kaki penguji.</w:t></w:r></w:p></w:footnote>' +
+  '<w:footnoteRef/></w:r><w:r><w:t>Catatan kaki penguji.</w:t></w:r></w:p></w:footnote>' +
   '</w:footnotes>';
 const FONTTABLE = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<w:fonts xmlns:w="' + W + '"><w:font w:name="Calibri"><w:family w:val="swiss"/></w:font></w:fonts>';
