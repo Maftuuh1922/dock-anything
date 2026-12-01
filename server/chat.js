@@ -35,6 +35,7 @@ const path = require('node:path');
 const BLOCKS = require('./blocks');
 const DK = BLOCKS.DK;
 const VERIFY = require(path.join(__dirname, '..', 'lib', 'verify.js'));
+const REPORT = require(path.join(__dirname, '..', 'lib', 'verify-report.js'));
 const PROOF = require(path.join(__dirname, '..', 'lib', 'proof.js'));
 
 const AUTHOR = 'dock-chat';
@@ -104,11 +105,9 @@ function verifyDoc(doc) {
   };
 }
 
-function verifySummary(verify) {
-  const failed = (verify.checks || []).filter((c) => !c.ok);
-  if (verify.ok) return 'verify: PASS';
-  return 'verify: FAIL — ' + failed.map((c) => `${c.name}${c.detail ? ' (' + c.detail + ')' : ''}`).join('; ');
-}
+// One-line verify summary: lib/verify-report.js owns the rendering, so
+// the chat error string cites the same evidence as `dock verify`.
+const verifySummary = REPORT.verifySummary;
 
 /* ------------------------------------------------------------------ */
 /* doc <-> spec                                                        */

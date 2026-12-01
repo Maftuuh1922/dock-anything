@@ -37,6 +37,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 const { handleChat } = require('./chat');
+const REPORT = require(path.join(__dirname, '..', 'lib', 'verify-report.js'));
 
 function usage() {
   console.log([
@@ -71,7 +72,7 @@ function printResult(result, asJson) {
     const v = result.verify;
     console.log(v.ok ? 'verify: PASS' : 'verify: FAIL');
     for (const c of v.checks || []) {
-      if (!c.ok) console.log(`  FAIL ${c.name}${c.detail ? ' — ' + c.detail : ''}`);
+      if (!c.ok) console.log(`  FAIL ${c.name}${c.detail ? ' — ' + c.detail : ''} [bukti: ${REPORT.formatEvidence(c.evidence)}]`);
     }
   }
   if (result.saved) console.log(`saved: ${result.file} (${result.bytes} bytes)`);

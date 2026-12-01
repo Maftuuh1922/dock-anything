@@ -56,6 +56,7 @@ const DK = globalThis.DockAnything;
 const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
 const VERIFY = require(path.join(ROOT, 'lib', 'verify.js'));
+const REPORT = require(path.join(ROOT, 'lib', 'verify-report.js'));
 const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
 const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
 
@@ -307,10 +308,7 @@ async function main() {
     if (!file) throw new Error('usage: dock verify <file.docx> [--json]');
     const { file: f, ok, checks } = await VERIFY.verifyFile(file);
     if (flag('--json')) console.log(JSON.stringify({ file: f, ok, checks }, null, 2));
-    else {
-      console.log(`${ok ? 'PASS' : 'FAIL'} ${file}`);
-      for (const c of checks) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ' — ' + c.detail : ''}`);
-    }
+    else console.log(REPORT.formatReport({ file: f, ok, checks }));
     if (!ok) process.exitCode = 1;
     return;
   }
@@ -449,7 +447,7 @@ async function main() {
     } else {
       console.log(`DONE ${rel} (${num(bytes.length)} bytes · ${num(doc.blocks.length)} blocks · ${num(tables)} table${tables === 1 ? '' : 's'})`);
       const failed = result.checks.filter((c) => !c.ok);
-      console.log(`verify: ${result.ok ? 'PASS' : 'FAIL'}${result.ok ? '' : ' — ' + failed.map((c) => c.name).join(', ')}`);
+      console.log(`verify: ${result.ok ? 'PASS' : 'FAIL'}${result.ok ? '' : ' — ' + failed.map((c) => `${c.name} [bukti: ${REPORT.formatEvidence(c.evidence)}]`).join(', ')}`);
     }
     if (!result.ok) process.exitCode = 1;
     return;
