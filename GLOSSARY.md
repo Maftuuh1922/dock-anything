@@ -251,11 +251,20 @@ it is a pointer to who defines it.
 
 - Whether `goal` travels as a field inside the block **Spec** or as a
   separate parameter — Fase 1 (ROADMAP.md says field; the v1.6.0 spec
-  says parameter).
+  says parameter). **Settled in Fase 1 (ticket #3): both.** `goal` is a
+  field inside the block **Spec** (`{goal, title, blocks}`) — the
+  document's own description, so the intent that produced it is recorded
+  with it and preserved by `BLOCKS.build` as `doc.goal` — **and** a
+  parameter at the call site (`dock goal "<tujuan>"`, `runGoal({goal})`
+  in `lib/goal.js`). Renders ignore it: a goal is metadata about
+  intent, not content (ADR 0001).
 - The wire shape of a **Binding** (which fields, how a **Source** is
   addressed) — Fase 3.
-- The **Evidence** citation format in verify output — Fase 2 (today's
-  checks report name + detail only, with no cited block).
+- The **Evidence** citation format in verify output — Fase 2, settled by
+  ticket #5: every check carries
+  `evidence: { blocks: [<block id>, …], sources: [<source ref>, …] }`,
+  and a check that cannot run reports `applicable: false` with the reason
+  in its detail (see `lib/verify.js`).
 - The **Index** store schema and query language — Fase 5.
 - The negotiation policy language (how bounds are expressed beyond the
   two examples in this glossary) — Fase 4.

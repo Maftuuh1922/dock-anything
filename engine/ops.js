@@ -390,12 +390,23 @@
     return b.ind;
   }
 
-  /** Insert a table after a block id. */
-  function insertTable(doc, afterId, rows, cols) {
+  /**
+   * Insert a table after a block id. `fill` (optional) fills the new cells:
+   * a string fills every cell, a rows×cols array fills cell by cell.
+   * Default is empty cells — the historical behaviour for the editor, the
+   * writer and MCP. Chat passes a visible placeholder (server/chat.js) so
+   * a chat-inserted table never trips "no empty table cells" on save.
+   */
+  function insertTable(doc, afterId, rows, cols, fill) {
     var table = { type: 'table', id: ns.docx.nextId(), tblPrRaw: null, tblGrid: null, rows: [] };
     for (var r = 0; r < rows; r++) {
       var row = [];
-      for (var c = 0; c < cols; c++) row.push({ tcPrRaw: null, blocks: [newParagraph('')] });
+      for (var c = 0; c < cols; c++) {
+        var v = '';
+        if (typeof fill === 'string') v = fill;
+        else if (Array.isArray(fill) && Array.isArray(fill[r]) && fill[r][c] != null) v = String(fill[r][c]);
+        row.push({ tcPrRaw: null, blocks: [newParagraph(v)] });
+      }
       table.rows.push(row);
     }
     if (!afterId) { doc.blocks.unshift(table); return table; }
