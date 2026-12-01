@@ -279,5 +279,15 @@ it is a pointer to who defines it.
   tied to that clause, and kind or party is shared; a warning suggests
   the same clause number from a document whose verify passed.
 - The negotiation policy language (how bounds are expressed beyond the
-  two examples in this glossary) — Fase 4.
+  two examples in this glossary) — Fase 4. **Settled in Fase 4 (ticket
+  #9):** bounds are a JSON object `{ranges, immutable?, maxRounds?}`.
+  `ranges` maps each negotiable term (`price` in Rp, `deadlineDays`,
+  `durationMonths`, `penaltyPercent`) to `{min, max}` hard limits — a
+  term the two drafts share but bounds do not cover refuses the run,
+  so no negotiation ever runs unbounded. `immutable` lists clause text
+  that must survive verbatim in both drafts. `maxRounds` caps the
+  exchange (default 6, max 20). Agents exchange term-value proposals
+  turn by turn; every proposal is validated against the bounds before
+  it is applied, and the final diff is tracked changes the human
+  approves through `dock review` (see `lib/negotiate.js`).
 - **Tenant Key** format, issuance, and rotation — Fase 7.

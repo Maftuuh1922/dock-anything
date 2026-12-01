@@ -37,6 +37,10 @@
  *   dock document new|open|save|info|json <file.docx>
  *   dock review accept|reject <file.docx>
  *                                  accept/reject all tracked changes
+ *   dock negotiate <a.docx> <b.docx> --bounds <bounds.json> [--out f] [--max-rounds N] [--json]
+ *                                  two agents redline the drafts toward the
+ *                                  middle inside human-set bounds; the final
+ *                                  diff is tracked changes for `dock review`
  *   dock index [dir] [--out file] [--json] [--force]
  *                                  build the organisational memory index
  *                                  (.dock-index.json) from every .docx in
@@ -910,6 +914,57 @@ async function main() {
     result.precedentWarnings = await warningsForFile(result.file, result.kind);
     if (asJson) console.log(JSON.stringify(result, null, 2));
     else printGoalReport(result, result.precedentWarnings);
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'negotiate') {
+    const NEGOTIATE = require(path.join(ROOT, 'lib', 'negotiate.js'));
+    const fileA = process.argv[3];
+    const fileB = process.argv[4];
+    if (!fileA || !fileB || fileA.startsWith('--') || fileB.startsWith('--')) {
+      throw new Error('usage: dock negotiate <draf-a.docx> <draf-b.docx> --bounds <bounds.json> [--out f] [--max-rounds N] [--json]');
+    }
+    const boundsArg = arg('--bounds');
+    let bounds;
+    if (boundsArg) {
+      try {
+        bounds = JSON.parse(fs.readFileSync(path.resolve(boundsArg), 'utf8'));
+      } catch (e) {
+        if (e.code === 'ENOENT') throw new Error(`bounds file not found: ${boundsArg}`);
+        throw new Error(`bounds file tidak bisa dibaca sebagai JSON: ${e.message}`);
+      }
+    }
+    // No --bounds: runNegotiation refuses (parseBounds) — the refusal is
+    // the behaviour, not a usage hint. The catch below renders it.
+    const outArg = arg('--out') || null;
+    const maxRounds = arg('--max-rounds') !== undefined ? intArg('--max-rounds') : undefined;
+    const asJson = flag('--json');
+    const outDefault = path.resolve(fileA.replace(/\.docx$/i, '') + '.negotiated.docx');
+    if (dryRun(`negotiate ${path.relative(process.cwd(), path.resolve(fileA))} ↔ ${path.relative(process.cwd(), path.resolve(fileB))} within bounds ${boundsArg || '(none)'} → ${path.relative(process.cwd(), outArg ? path.resolve(outArg) : outDefault)}`)) return;
+    let result;
+    try {
+      result = await NEGOTIATE.runNegotiation({
+        draftA: path.resolve(fileA),
+        draftB: path.resolve(fileB),
+        bounds,
+        out: outArg ? path.resolve(outArg) : undefined,
+        maxRounds,
+        onLog: asJson ? () => {} : console.log,
+      });
+    } catch (e) {
+      if (e && e.code === 'NEGOTIATION_REFUSED') {
+        if (asJson) {
+          console.log(JSON.stringify({ ok: false, status: 'refused', error: e.message }, null, 2));
+          process.exitCode = 1;
+          return;
+        }
+        throw e;
+      }
+      throw e;
+    }
+    if (asJson) console.log(JSON.stringify(result, null, 2));
+    else console.log(NEGOTIATE.formatReport(result));
     if (!result.ok) process.exitCode = 1;
     return;
   }
