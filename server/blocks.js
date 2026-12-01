@@ -7,7 +7,8 @@
  * the same tree, so every format routes through one code path.
  *
  * Spec:
- *   { "title": "Faktur", "blocks": [
+ *   { "goal": "buatkan faktur untuk PT Senja, jatuh tempo 14 hari",
+ *     "title": "Faktur", "blocks": [
  *       { "type": "title",     "text": "FAKTUR" },
  *       { "type": "heading",   "level": 1, "text": "Ringkasan" },
  *       { "type": "paragraph", "text": "...", "align": "right", "bold": true },
@@ -16,6 +17,13 @@
  *       { "type": "pagebreak" },
  *       { "type": "spacer" }
  *   ] }
+ *
+ * `goal` is the user's stated intent for the document (Fase 1, ticket #3):
+ * it travels as a field inside the Spec — the document's own description —
+ * and as a parameter at the call site (`dock goal "<tujuan>"`,
+ * `runGoal({ goal })` in lib/goal.js). build() preserves it on the built
+ * doc as `doc.goal`; renders ignore it (a goal is metadata about intent,
+ * not content — ADR 0001, one model, many renderings).
  */
 'use strict';
 
@@ -78,6 +86,9 @@ function build(spec) {
   const s = spec || {};
   const blocks = Array.isArray(s.blocks) ? s.blocks : [];
   const doc = newDoc(s);
+  // The goal that produced this document, when the spec carries one
+  // (Fase 1). Recorded on the model, never rendered.
+  if (typeof s.goal === 'string' && s.goal.trim()) doc.goal = s.goal;
   const lists = []; // {id, kind}
 
   if (s.title) doc.blocks.push(para(s.title, 'Title'));
@@ -334,6 +345,7 @@ const SCHEMA = {
   title: 'DockAnything document',
   type: 'object',
   properties: {
+    goal: { type: 'string', description: 'The user\'s stated intent for the document, in plain language (Fase 1: `dock goal`). Recorded with the spec, never rendered.' },
     title: { type: 'string', description: 'Rendered as the document Title style.' },
     page: {
       type: 'object',
