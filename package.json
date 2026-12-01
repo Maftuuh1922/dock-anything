@@ -33,7 +33,7 @@
     "resume": "node scripts/make-resume.mjs",
     "serve": "node server/http.js 8000",
     "mcp": "node server/mcp.js",
-"test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs"
+"test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/precedent.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs"
   },
   "keywords": [
     "docx", "docx-editor", "ooxml", "word", "word-editor", "document-editor",

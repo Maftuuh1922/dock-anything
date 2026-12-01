@@ -69,6 +69,13 @@
  *                                  (.dock-index.json) from every .docx in
  *                                  the workspace: content, parties, dates,
  *                                  clauses, verify results, past problems
+ *   dock precedent <file.docx> [--index f] [--json]
+ *                                  warn a document from past problems in
+ *                                  the index (same clause, same party/kind)
+ *   dock audit [--party X] [--kind K] [--past-due] [--before DATE]
+ *                                  [--problem CHECK] [--index f] [--json]
+ *                                  cross-document audit from the index:
+ *                                  matching documents + repeated patterns
  *   dock chat <file.docx> [-m "..."] [--json]
  *                                  AI chat saat pengeditan (mode lokal bila
  *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
@@ -121,7 +128,7 @@ function countTracked(doc) {
 }
 
 /** Final report for `dock goal`: DONE + verify + placeholders + decisions + assumptions. */
-function printGoalReport(r) {
+function printGoalReport(r, warnings) {
   console.log(`DONE ${path.relative(process.cwd(), r.file)} (${num(r.bytes)} bytes)`);
   console.log(`verify: ${r.verify.ok ? 'PASS' : 'FAIL'}`);
   if (r.placeholders.length) {
@@ -139,6 +146,50 @@ function printGoalReport(r) {
   if (r.assumptions.length) {
     console.log('asumsi:');
     for (const a of r.assumptions) console.log(`  • ${a}`);
+  }
+  // Precedent warnings ride along when the index holds a matching past
+  // problem (Fase 5, ticket #12); silence when there is no index or no
+  // match — a warning is advisory, never a second verdict.
+  if (warnings && warnings.length) {
+    console.log(`peringatan preseden (${warnings.length}):`);
+    for (const w of warnings) {
+      for (const line of w.message.split('\n')) console.log(`  ${line}`);
+    }
+  }
+}
+
+/** Find the index store for a directory, or null when there is none. */
+function findIndexFile(dir) {
+  const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+  const cands = [];
+  if (dir) cands.push(path.join(path.resolve(dir), INDEX.DEFAULT_FILENAME));
+  if (process.env.DOCK_WORKSPACE) cands.push(path.join(path.resolve(process.env.DOCK_WORKSPACE), INDEX.DEFAULT_FILENAME));
+  cands.push(path.join(process.cwd(), INDEX.DEFAULT_FILENAME));
+  for (const c of cands) if (fs.existsSync(c)) return c;
+  return null;
+}
+
+/**
+ * Precedent warnings for a written .docx, from the nearest index.
+ * Advisory only: no index, an unreadable index, or no match all mean no
+ * warnings — never a failure of the command that produced the document.
+ */
+async function warningsForFile(fileAbs, kind) {
+  try {
+    const indexFile = findIndexFile(path.dirname(fileAbs));
+    if (!indexFile) return [];
+    const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+    const PRECEDENT = require(path.join(ROOT, 'lib', 'precedent.js'));
+    const store = INDEX.loadIndex(indexFile);
+    const { doc } = await readDoc(fileAbs);
+    const facts = INDEX.extractFacts(doc);
+    let rel = path.relative(store.workspace, fileAbs).split(path.sep).join('/');
+    if (rel.startsWith('..')) rel = null;
+    return PRECEDENT.findWarnings(store, Object.assign({}, facts, {
+      kind: kind || undefined, path: rel || undefined,
+    }));
+  } catch (e) {
+    return [];
   }
 }
 
@@ -320,8 +371,17 @@ async function main() {
     const out = path.resolve(process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : `${name}.docx`);
     if (dryRun(`render template ${name} → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`)) return;
     fs.writeFileSync(out, Buffer.from(bytes));
-    if (flag('--json')) console.log(JSON.stringify({ template: name, file: out, bytes: bytes.length }, null, 2));
-    else console.log(`${path.relative(process.cwd(), out)}: ${bytes.length} bytes (template: ${name})`);
+    const precedentWarnings = await warningsForFile(out, name);
+    if (flag('--json')) console.log(JSON.stringify({ template: name, file: out, bytes: bytes.length, precedentWarnings }, null, 2));
+    else {
+      console.log(`${path.relative(process.cwd(), out)}: ${bytes.length} bytes (template: ${name})`);
+      if (precedentWarnings.length) {
+        console.log(`peringatan preseden (${precedentWarnings.length}):`);
+        for (const w of precedentWarnings) {
+          for (const line of w.message.split('\n')) console.log(`  ${line}`);
+        }
+      }
+    }
     return;
   }
 
@@ -1074,8 +1134,11 @@ async function main() {
       }
       throw e;
     }
+    // Precedent warnings ride along from the nearest index (ticket #12);
+    // they warn, they never change the goal verdict.
+    result.precedentWarnings = await warningsForFile(result.file, result.kind);
     if (asJson) console.log(JSON.stringify(result, null, 2));
-    else printGoalReport(result);
+    else printGoalReport(result, result.precedentWarnings);
     if (!result.ok) process.exitCode = 1;
     return;
   }
@@ -1164,6 +1227,62 @@ async function main() {
       else console.log(`  ${d.path} — verify ${d.verify.ok ? 'PASS' : 'FAIL'}` +
         (d.problems.length ? ` (${d.problems.length} masalah)` : ''));
     }
+    return;
+  }
+
+  if (cmd === 'precedent') {
+    const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+    const PRECEDENT = require(path.join(ROOT, 'lib', 'precedent.js'));
+    const fileArg = process.argv[3];
+    if (!fileArg || fileArg.startsWith('--')) throw new Error('usage: dock precedent <file.docx> [--index f] [--json]');
+    const fileAbs = path.resolve(fileArg);
+    const indexArg = arg('--index');
+    const indexFile = indexArg ? path.resolve(indexArg) : findIndexFile(path.dirname(fileAbs));
+    if (!indexFile || !fs.existsSync(indexFile)) {
+      throw new Error('indeks tidak ditemukan — jalankan `dock index` dulu untuk membangun .dock-index.json' +
+        (indexArg ? ` (${indexArg})` : ''));
+    }
+    if (!fs.existsSync(fileAbs)) throw new Error(`docx not found: ${fileArg}`);
+    const store = INDEX.loadIndex(indexFile);
+    const { doc } = await readDoc(fileAbs);
+    const facts = INDEX.extractFacts(doc);
+    let rel = path.relative(store.workspace, fileAbs).split(path.sep).join('/');
+    if (rel.startsWith('..')) rel = null;
+    const warnings = PRECEDENT.findWarnings(store, Object.assign({}, facts, { path: rel || undefined }));
+    if (flag('--json')) {
+      console.log(JSON.stringify({ file: fileArg, warnings }, null, 2));
+      return;
+    }
+    if (!warnings.length) {
+      console.log(`tidak ada preseden yang cocok untuk ${fileArg}.`);
+      return;
+    }
+    console.log(`peringatan preseden untuk ${fileArg} — ${warnings.length} peringatan:`);
+    for (const w of warnings) {
+      for (const line of w.message.split('\n')) console.log(`  ${line}`);
+    }
+    return;
+  }
+
+  if (cmd === 'audit') {
+    const INDEX = require(path.join(ROOT, 'lib', 'index.js'));
+    const PRECEDENT = require(path.join(ROOT, 'lib', 'precedent.js'));
+    const indexArg = arg('--index');
+    const indexFile = indexArg ? path.resolve(indexArg) : findIndexFile(null);
+    if (!indexFile || !fs.existsSync(indexFile)) {
+      throw new Error('indeks tidak ditemukan — jalankan `dock index` dulu untuk membangun .dock-index.json' +
+        (indexArg ? ` (${indexArg})` : ''));
+    }
+    const store = INDEX.loadIndex(indexFile);
+    const result = PRECEDENT.auditIndex(store, {
+      party: arg('--party') || undefined,
+      kind: arg('--kind') || undefined,
+      pastDue: flag('--past-due'),
+      before: arg('--before') || undefined,
+      problem: arg('--problem') || undefined,
+    });
+    if (flag('--json')) console.log(JSON.stringify(result, null, 2));
+    else console.log(PRECEDENT.formatAudit(result));
     return;
   }
 

@@ -335,8 +335,14 @@ it is a pointer to who defines it.
   (`.dock-index.json`, `lib/index.js`, ADR 0005) — one entry per `.docx`
   with content, parties, dates, clauses, references, the full verify
   result, and past problems; re-indexing is incremental by SHA-256.
-  The query language is **deferred to ticket #12** (precedent warnings
-  and cross-document audit read this store).
+  **Settled in Fase 5 (ticket #12) for the query language:**
+  `dock precedent <file.docx>` warns a new document from past problems
+  and `dock audit [--party X] [--kind K] [--past-due] [--before DATE]
+  [--problem CHECK]` answers cross-document questions, both reading only
+  the store (`lib/precedent.js`, ADR 0006). A precedent matches when the
+  past document shares a clause number with the new one, the problem is
+  tied to that clause, and kind or party is shared; a warning suggests
+  the same clause number from a document whose verify passed.
 - The negotiation policy language (how bounds are expressed beyond the
   two examples in this glossary) — Fase 4. **Settled in Fase 4 (ticket
   #9):** bounds are a JSON object `{ranges, immutable?, maxRounds?}`.
