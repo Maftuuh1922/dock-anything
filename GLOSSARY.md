@@ -33,6 +33,15 @@ paragraph per item and a page break becomes a paragraph marked as a break.
 Not: a Word paragraph (one kind of block), nor a raw OOXML element.
 _Avoid_: paragraph (as the general word), OOXML element
 
+**Image**:
+An **Image** is model content carried by a **Run** — an embedded picture
+(its bytes in `word/media/`, referenced by relationship) or a linked
+picture (an external target). An **Image** has a name, alt text, and a size
+in EMU; its bytes live in the package, not in the **Block** text. The same
+image renders in DOCX, HTML, Markdown, and the editor from the one model.
+Not: a drawing element or raw XML — those are the serialized form.
+_Avoid_: drawing
+
 **Render**:
 One format-specific output of a **Document**'s block model: DOCX, HTML,
 or Markdown (PDF via an external renderer). Renders are views of the same
