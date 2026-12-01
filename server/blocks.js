@@ -13,6 +13,7 @@
  *       { "type": "paragraph", "text": "...", "align": "right", "bold": true },
  *       { "type": "list",      "ordered": true, "items": ["a", "b"] },
  *       { "type": "table",     "header": ["A"], "rows": [["1"]] },
+ *       { "type": "image",     "src": "data:image/png;base64,...", "name": "logo.png", "alt": "Logo", "width": 200, "height": 100 },
  *       { "type": "pagebreak" },
  *       { "type": "spacer" }
  *   ] }
@@ -107,6 +108,20 @@ function build(spec) {
       }
     } else if (type === 'table') {
       doc.blocks.push(table(b.header || b.columns || [], b.rows || []));
+    } else if (type === 'image') {
+      // An image block carries its bytes as a data: URL; the op stores them
+      // in the package (word/media + relationship) exactly like an insert.
+      const src = String(b.src || '');
+      const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(src.trim());
+      if (!m) throw new Error('image block needs "src" as a data:image/...;base64,... URL');
+      const afterId = doc.blocks.length ? doc.blocks[doc.blocks.length - 1].id : null;
+      DK.ops.insertImage(doc, afterId, {
+        bytes: new Uint8Array(Buffer.from(m[2], 'base64')),
+        name: b.name || ('image.' + (m[1].split('/')[1] || 'png')),
+        alt: b.alt || '',
+        width: b.width != null ? Number(b.width) : undefined,
+        height: b.height != null ? Number(b.height) : undefined,
+      });
     } else if (type === 'pagebreak' || type === 'page-break') {
       const p = para('');
       p.pageBreakBefore = true;
@@ -142,6 +157,29 @@ function tableRows(t) {
   return (t.rows || []).map((row) => row.map(cellText));
 }
 
+/** HTML for one paragraph's runs: text escaped, image runs become <img>. */
+function runsHtml(b, doc) {
+  return (b.runs || []).map((r) => {
+    if (r.image) {
+      const img = r.image;
+      const src = DK.docx.imageDataUrl(doc, img) || '';
+      const w = Math.round(img.width / DK.docx.EMU_PER_PX);
+      const h = Math.round(img.height / DK.docx.EMU_PER_PX);
+      return '<img src="' + esc(src) + '" alt="' + esc(img.alt || img.name || '') +
+        '" width="' + w + '" height="' + h + '" style="max-width:100%;height:auto">';
+    }
+    return esc(r.text || '');
+  }).join('');
+}
+
+/** Markdown for one paragraph's runs: image runs become ![alt](target). */
+function runsMarkdown(b) {
+  return (b.runs || []).map((r) => {
+    if (r.image) return '![' + (r.image.alt || r.image.name || '') + '](' + (r.image.target || '') + ')';
+    return r.text || '';
+  }).join('');
+}
+
 /** HTML for a spec (or doc). Styles are inline so the output is portable. */
 function toHtml(specOrDoc, opts) {
   const doc = (opts && opts.isDoc) || isDocModel(specOrDoc) ? specOrDoc : build(specOrDoc);
@@ -158,7 +196,7 @@ function toHtml(specOrDoc, opts) {
       continue;
     }
     if (b.type !== 'paragraph') continue;
-    const text = esc((b.runs || []).map((r) => r.text || '').join(''));
+    const text = runsHtml(b, doc);
     const align = b.jc === 'both' ? 'justify' : (b.jc || 'left');
     const style = 'text-align:' + align + ';margin:0 0 10px;line-height:1.55';
     if (b.style === 'Title') out.push('<h1 style="font-size:32px;margin:0 0 16px;line-height:1.15">' + text + '</h1>');
@@ -190,7 +228,7 @@ function toMarkdown(specOrDoc, opts) {
       continue;
     }
     if (b.type !== 'paragraph') continue;
-    const text = (b.runs || []).map((r) => r.text || '').join('');
+    const text = runsMarkdown(b);
     if (b.style === 'Title') lines.push('# ' + text, '');
     else if (b.style === 'Subtitle') lines.push('*' + text + '*', '');
     else if (/^Heading([1-3])$/.test(b.style || '')) lines.push('#'.repeat(Number(b.style.slice(-1)) + 1) + ' ' + text, '');
@@ -350,6 +388,7 @@ const SCHEMA = {
           { type: 'object', required: ['type', 'text'], properties: { type: { enum: ['heading', 'h1', 'h2', 'h3'] }, level: { type: 'integer', minimum: 1, maximum: 3 }, text: { type: 'string' } } },
           { type: 'object', required: ['type', 'items'], properties: { type: { enum: ['list', 'bullets', 'numbers'] }, ordered: { type: 'boolean' }, items: { type: 'array', items: { type: 'string' } } } },
           { type: 'object', required: ['type', 'header', 'rows'], properties: { type: { const: 'table' }, header: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } } } },
+          { type: 'object', required: ['type', 'src'], properties: { type: { const: 'image' }, src: { type: 'string', description: 'Image bytes as a data:image/...;base64,... URL' }, name: { type: 'string', description: 'File name, e.g. logo.png' }, alt: { type: 'string', description: 'Alt text' }, width: { type: 'integer', minimum: 1, description: 'Display width in pixels' }, height: { type: 'integer', minimum: 1, description: 'Display height in pixels' } } },
           { type: 'object', required: ['type'], properties: { type: { enum: ['pagebreak', 'page-break', 'spacer'] } } },
         ],
       },

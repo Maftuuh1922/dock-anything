@@ -17,7 +17,14 @@
  *   Run       = { text, bold, italic, underline, strike, superscript, subscript,
  *                 color, size, font, highlight, link, linkAnchor, linkAttrs,
  *                 rAttrs, sdtStack, insAuthor, insDate, insId, insExtra,
- *                 delAuthor, delDate, delId, delExtra }
+ *                 delAuthor, delDate, delId, delExtra, image }
+ *   image     = { relId, target, name, alt, width, height, contentType,
+ *                 floating, linked, docPrId, drawingRaw, drawingEdited }
+ *               width/height are EMU (914400 per inch); target is the media
+ *               part path relative to word/ (embedded) or the external URL
+ *               (linked). The image bytes live in doc.entries, never in the
+ *               run — undo snapshots copy blocks only, so an undone insert
+ *               leaves an orphaned (harmless, unreferenced) media part.
  *   page      = { w, h, orient, top, right, bottom, left, header, footer, cols }
  *
  * Fidelity rule (pass-through): parts and XML the user did not change are
@@ -147,6 +154,7 @@
 
     var text = '';
     var unknown = [];
+    var image = null;
     for (var i = 0; i < r.children.length; i++) {
       var c = r.children[i];
       if (c.type !== 'el') { if (c.type === 'text') text += c.value; continue; }
@@ -162,9 +170,18 @@
       }
       if (c.name === W + 'tab') { text += '\t'; continue; }
       if (c.name === W + 'noBreakHyphen') { text += '-'; continue; }
+      if (c.name === W + 'drawing') {
+        // A picture becomes a run with an `image` model (first-class content);
+        // anything else drawn (chart, diagram) stays raw XML, as before.
+        var img = ctx.doc ? parseDrawing(c, ctx.doc) : null;
+        if (img) { image = img; continue; }
+        unknown.push(X.serializeXml(c));
+        continue;
+      }
       unknown.push(X.serializeXml(c));
     }
     var run = { text: text };
+    if (image) run.image = image;
     for (var k in fmt) if (k !== 'rPrRaw' && fmt[k]) run[k] = fmt[k];
     run.rPrRaw = fmt.rPrRaw || null;
     // Element attributes (w:rsidRPr, ...) — pass-through, else every run
@@ -270,7 +287,7 @@
     }
   }
 
-  function parseParagraph(p, id) {
+  function parseParagraph(p, id, doc) {
     var pPr = X.firstNamed(p, W + 'pPr');
     var block = {
       type: 'paragraph',
@@ -328,7 +345,7 @@
       if (jc) block.jc = X.attr(jc, W + 'val') || 'left';
     }
 
-    var ctx = { track: null, author: null, date: null, id: null, extra: null };
+    var ctx = { track: null, author: null, date: null, id: null, extra: null, doc: doc || null };
     parseInlineList(p.children, block, ctx, null, function (xml) {
       block.inlines.push({ at: block.runs.length, xml: xml });
     });
@@ -343,7 +360,8 @@
   // Block-level content controls (<w:sdt> wrapping paragraphs) are unwrapped
   // so their text is visible to the model, and the wrapper is re-emitted by
   // serializeBlockList; an sdt with no parsable blocks stays verbatim.
-  function parseBlockChildren(children, sdtStack, onSectPr) {
+  // `doc` is threaded through so image runs can resolve their relationships.
+  function parseBlockChildren(children, sdtStack, onSectPr, doc) {
     var blocks = [];
     for (var i = 0; i < children.length; i++) {
       var c = children[i];
@@ -353,11 +371,11 @@
       }
       if (c.type !== 'el') continue;
       if (c.name === W + 'p') {
-        var pb = parseParagraph(c);
+        var pb = parseParagraph(c, undefined, doc);
         tagSdt(pb, sdtStack);
         blocks.push(pb);
       } else if (c.name === W + 'tbl') {
-        var tb = parseTable(c);
+        var tb = parseTable(c, doc);
         tagSdt(tb, sdtStack);
         blocks.push(tb);
       } else if (c.name === W + 'sectPr') {
@@ -368,7 +386,7 @@
         var content = X.firstNamed(c, W + 'sdtContent');
         var info = { pr: sdtPr ? X.serializeXml(sdtPr) : '', extra: [] };
         if (content) {
-          var inner = parseBlockChildren(content.children, (sdtStack || []).concat([info]), null);
+          var inner = parseBlockChildren(content.children, (sdtStack || []).concat([info]), null, doc);
           if (inner.length) blocks.push.apply(blocks, inner);
           else blocks.push({ type: 'raw', id: nextId(), xml: X.serializeXml(c) });
         } else {
@@ -385,7 +403,7 @@
 
   // --- table parsing ---------------------------------------------------------
 
-  function parseTable(tbl) {
+  function parseTable(tbl, doc) {
     var table = {
       type: 'table', id: nextId(), tblPrRaw: null, tblGrid: null, tblAttrs: null,
       tblExtra: [], trPrs: [], trAttrs: [], rows: [],
@@ -420,7 +438,7 @@
         if (tcPr) cell.tcPrRaw = X.serializeXml(tcPr);
         cell.blocks = parseBlockChildren(tc.children.filter(function (ch) {
           return !(ch.type === 'el' && ch.name === W + 'tcPr');
-        }), null, null);
+        }), null, null, doc);
         row.push(cell);
       }
       table.rows.push(row);
@@ -532,6 +550,378 @@
     return '<w:sectPr>' + parts.join('') + '</w:sectPr>';
   }
 
+  // --- images ----------------------------------------------------------------
+
+  var EMU_PER_PX = 9525; // 914400 EMU per inch / 96 px per inch
+  var PIC_URI = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+  var RELS_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+  var IMAGE_CONTENT_TYPES = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    bmp: 'image/bmp',
+    tif: 'image/tiff',
+    tiff: 'image/tiff',
+    webp: 'image/webp',
+    emf: 'image/x-emf',
+    wmf: 'image/x-wmf',
+    svg: 'image/svg+xml',
+  };
+
+  function extOf(name) {
+    var m = /\.([A-Za-z0-9]+)$/.exec(String(name || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  /** Content type of a package part, from [Content_Types].xml (Override wins). */
+  function contentTypeForPart(doc, part) {
+    var entry = doc.entries && doc.entries.get('[Content_Types].xml');
+    if (!entry) return '';
+    try {
+      var root = X.parseXml(new TextDecoder().decode(entry.data));
+      var ext = extOf(part);
+      var fallback = '';
+      for (var i = 0; i < root.children.length; i++) {
+        var el = root.children[i];
+        if (el.type !== 'el') continue;
+        if (el.name === 'Override' && X.attr(el, 'PartName') === '/word/' + part) {
+          return X.attr(el, 'ContentType') || '';
+        }
+        if (el.name === 'Default' && X.attr(el, 'Extension') === ext) {
+          fallback = X.attr(el, 'ContentType') || '';
+        }
+      }
+      return fallback;
+    } catch (e) { return ''; }
+  }
+
+  /**
+   * Relationships of word/document.xml: rId -> {type, target, targetMode}.
+   * Parsed once per document and kept on doc.rels; image insert keeps it
+   * in sync with the rels part in doc.entries.
+   */
+  function parseRels(doc) {
+    if (doc.rels) return doc.rels;
+    var map = new Map();
+    var entry = doc.entries && doc.entries.get('word/_rels/document.xml.rels');
+    if (entry) {
+      try {
+        var root = X.parseXml(new TextDecoder().decode(entry.data));
+        root.children.forEach(function (el) {
+          if (el.type !== 'el' || el.name !== 'Relationship') return;
+          var id = X.attr(el, 'Id');
+          if (!id) return;
+          map.set(id, {
+            type: X.attr(el, 'Type') || '',
+            target: X.attr(el, 'Target') || '',
+            targetMode: X.attr(el, 'TargetMode') || null,
+          });
+        });
+      } catch (e) { /* malformed rels: drawings fall back to raw XML */ }
+    }
+    doc.rels = map;
+    return map;
+  }
+
+  /** Relationship targets are relative to word/; tolerate an absolute form. */
+  function relTargetPath(target) {
+    var t = String(target || '');
+    if (t.charAt(0) === '/') t = t.slice(1);
+    if (t.indexOf('word/') === 0) t = t.slice(5);
+    return t;
+  }
+
+  /**
+   * Parse a <w:drawing> element into an image model, or null when it is not
+   * an embedded/linked picture (chart, diagram, ...): those stay raw XML in
+   * run.unknownRaw, exactly as before — never lost, just not modeled.
+   * A picture whose relationship cannot be resolved also stays raw rather
+   * than being modeled with a dangling reference.
+   */
+  function parseDrawing(el, doc) {
+    var wrap = null, floating = false;
+    for (var i = 0; i < el.children.length; i++) {
+      var c = el.children[i];
+      if (c.type !== 'el') continue;
+      if (c.name === 'wp:inline') { wrap = c; floating = false; break; }
+      if (c.name === 'wp:anchor') { wrap = c; floating = true; break; }
+    }
+    if (!wrap) return null;
+    var extent = X.firstNamed(wrap, 'wp:extent');
+    var docPr = X.firstNamed(wrap, 'wp:docPr');
+    var graphic = X.firstNamed(wrap, 'a:graphic');
+    if (!extent || !graphic) return null;
+    var graphicData = X.firstNamed(graphic, 'a:graphicData');
+    if (!graphicData || X.attr(graphicData, 'uri') !== PIC_URI) return null;
+    var pic = X.firstNamed(graphicData, 'pic:pic');
+    if (!pic) return null;
+    var blipFill = X.firstNamed(pic, 'pic:blipFill');
+    var blip = blipFill ? X.firstNamed(blipFill, 'a:blip') : null;
+    if (!blip) return null;
+    var embed = X.attr(blip, 'r:embed');
+    var link = X.attr(blip, 'r:link');
+    if (!embed && !link) return null;
+    var relId = embed || link;
+    var rel = doc ? parseRels(doc).get(relId) : null;
+    if (!rel) return null;
+    var cx = parseInt(X.attr(extent, 'cx') || '0', 10);
+    var cy = parseInt(X.attr(extent, 'cy') || '0', 10);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || cx <= 0 || cy <= 0) return null;
+    var img = {
+      relId: relId,
+      target: embed ? relTargetPath(rel.target) : rel.target,
+      name: (docPr && X.attr(docPr, 'name')) || '',
+      alt: (docPr && X.attr(docPr, 'descr')) || '',
+      width: cx,
+      height: cy,
+      contentType: '',
+      floating: floating,
+      linked: !embed,
+      docPrId: docPr ? parseInt(X.attr(docPr, 'id') || '0', 10) || 0 : 0,
+      drawingRaw: X.serializeXml(el),
+    };
+    if (embed && doc) {
+      img.contentType = contentTypeForPart(doc, img.target) ||
+        IMAGE_CONTENT_TYPES[extOf(img.target)] || '';
+    }
+    return img;
+  }
+
+  /**
+   * Serialize an image model to <w:drawing>. Untouched pictures round-trip
+   * verbatim (the fidelity rule); a rebuilt drawing is only produced for
+   * new or edited images. Floating (wp:anchor) pictures are never rebuilt —
+   * their positioning XML has no model home yet — so they always keep
+   * drawingRaw.
+   */
+  function serializeDrawing(img) {
+    if (img.drawingRaw && !img.drawingEdited) return img.drawingRaw;
+    if (img.floating) return img.drawingRaw || '';
+    var relAttr = img.linked
+      ? ' r:link="' + X.escapeAttr(img.relId) + '"'
+      : ' r:embed="' + X.escapeAttr(img.relId) + '"';
+    var name = img.name || 'Picture';
+    var id = img.docPrId || 1;
+    return '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" ' +
+      'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+      '<wp:extent cx="' + img.width + '" cy="' + img.height + '"/>' +
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+      '<wp:docPr id="' + id + '" name="' + X.escapeAttr(name) + '"' +
+      (img.alt ? ' descr="' + X.escapeAttr(img.alt) + '"' : '') + '/>' +
+      '<wp:cNvGraphicFramePr/>' +
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      '<a:graphicData uri="' + PIC_URI + '">' +
+      '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:nvPicPr><pic:cNvPr id="' + id + '" name="' + X.escapeAttr(name) + '"/>' +
+      '<pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip' + relAttr +
+      ' xmlns:r="' + RELS_NS + '"/>' +
+      '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + img.width +
+      '" cy="' + img.height + '"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+      '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+  }
+
+  // --- image media (package bookkeeping) ------------------------------------
+
+  /** Sniff an image's format + pixel size from its bytes (PNG/JPEG/GIF/BMP). */
+  function sniffImage(bytes) {
+    if (!bytes || bytes.length < 10) return null;
+    // PNG: 8-byte signature, IHDR width/height as big-endian u32 at 16/20.
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      if (bytes.length < 24) return null;
+      var w = bytes[16] * 16777216 + bytes[17] * 65536 + bytes[18] * 256 + bytes[19];
+      var h = bytes[20] * 16777216 + bytes[21] * 65536 + bytes[22] * 256 + bytes[23];
+      return w > 0 && h > 0 ? { ext: 'png', contentType: 'image/png', width: w, height: h } : null;
+    }
+    // GIF: 'GIF87a'/'GIF89a', width/height little-endian u16 at 6/8.
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+      var gw = bytes[6] | (bytes[7] << 8);
+      var gh = bytes[8] | (bytes[9] << 8);
+      return gw > 0 && gh > 0 ? { ext: 'gif', contentType: 'image/gif', width: gw, height: gh } : null;
+    }
+    // BMP: 'BM', width/height little-endian i32 at 18/22 (DIB header).
+    if (bytes[0] === 0x42 && bytes[1] === 0x4d) {
+      if (bytes.length < 26) return null;
+      var bw = bytes[18] | (bytes[19] << 8) | (bytes[20] << 16) | (bytes[21] << 24);
+      var bh = bytes[22] | (bytes[23] << 8) | (bytes[24] << 16) | (bytes[25] << 24);
+      if (bh < 0) bh = -bh; // top-down BMP stores a negative height
+      return bw > 0 && bh > 0 ? { ext: 'bmp', contentType: 'image/bmp', width: bw, height: bh } : null;
+    }
+    // JPEG: SOI, then scan segments for a Start-Of-Frame (baseline/progressive).
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+      var i = 2;
+      while (i + 9 < bytes.length) {
+        if (bytes[i] !== 0xff) { i++; continue; }
+        var marker = bytes[i + 1];
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+        if (marker === 0xda) return null; // SOS: image data, SOF would precede it
+        var len = (bytes[i + 2] << 8) | bytes[i + 3];
+        if (len < 2) return null;
+        if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+          var jh = (bytes[i + 5] << 8) | bytes[i + 6];
+          var jw = (bytes[i + 7] << 8) | bytes[i + 8];
+          return jw > 0 && jh > 0 ? { ext: 'jpg', contentType: 'image/jpeg', width: jw, height: jh } : null;
+        }
+        i += 2 + len;
+      }
+    }
+    return null;
+  }
+
+  /** Write doc.rels back to word/_rels/document.xml.rels in doc.entries. */
+  function writeRels(doc) {
+    var rels = parseRels(doc);
+    var s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+    rels.forEach(function (rel, id) {
+      s += '<Relationship Id="' + X.escapeAttr(id) + '" Type="' + X.escapeAttr(rel.type) +
+        '" Target="' + X.escapeAttr(rel.target) + '"' +
+        (rel.targetMode ? ' TargetMode="' + X.escapeAttr(rel.targetMode) + '"' : '') + '/>';
+    });
+    s += '</Relationships>';
+    doc.entries.set('word/_rels/document.xml.rels', { data: new TextEncoder().encode(s) });
+  }
+
+  /** Ensure [Content_Types].xml declares a Default for an image extension. */
+  function ensureImageContentType(doc, ext, contentType) {
+    var entry = doc.entries.get('[Content_Types].xml');
+    var s = entry ? new TextDecoder().decode(entry.data) : null;
+    if (!s) {
+      s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '</Types>';
+    }
+    if (s.indexOf('Extension="' + ext + '"') !== -1) return;
+    s = s.replace('</Types>',
+      '<Default Extension="' + ext + '" ContentType="' + contentType + '"/></Types>');
+    doc.entries.set('[Content_Types].xml', { data: new TextEncoder().encode(s) });
+  }
+
+  /** Next free wp:docPr id across the document's image runs (Word wants unique ids). */
+  function nextDocPrId(doc) {
+    var max = 0;
+    function walk(blocks) {
+      (blocks || []).forEach(function (b) {
+        if (b.type === 'paragraph') {
+          (b.runs || []).forEach(function (r) {
+            if (r.image && r.image.docPrId) max = Math.max(max, r.image.docPrId);
+          });
+        } else if (b.type === 'table') {
+          b.rows.forEach(function (row) {
+            row.forEach(function (cell) { walk(cell.blocks); });
+          });
+        }
+      });
+    }
+    walk(doc.blocks);
+    return max + 1;
+  }
+
+  /**
+   * Store image bytes in the package and wire the relationship + content type.
+   * Returns the image model fields (relId, target, name, alt, width, height
+   * in EMU, contentType, docPrId). One function owns all package bookkeeping
+   * so the CLI, the MCP tool, the spec build and the editor get identical
+   * results from the same op. opts: {alt, width, height} in pixels — a single
+   * dimension keeps the sniffed aspect ratio; with no dimensions the native
+   * size is used. Throws on an unsupported type or an unknowable size.
+   */
+  function addImageMedia(doc, bytes, name, opts) {
+    var o = opts || {};
+    if (!bytes || !bytes.length) throw new Error('addImageMedia: image bytes are empty');
+    var sniffed = sniffImage(bytes);
+    var ext = extOf(name);
+    if (!sniffed && !IMAGE_CONTENT_TYPES[ext]) {
+      throw new Error('addImageMedia: unsupported image type for "' + name +
+        '" (png, jpg, gif, bmp)');
+    }
+    // Trust the bytes over the file name when they disagree (a .png that is
+    // really a JPEG still needs the JPEG content type).
+    if (sniffed) ext = sniffed.ext;
+    var contentType = (sniffed && sniffed.contentType) || IMAGE_CONTENT_TYPES[ext];
+    var pxW = o.width, pxH = o.height;
+    if (pxW != null && (typeof pxW !== 'number' || !Number.isFinite(pxW) || pxW <= 0)) {
+      throw new Error('addImageMedia: width must be a positive number of pixels');
+    }
+    if (pxH != null && (typeof pxH !== 'number' || !Number.isFinite(pxH) || pxH <= 0)) {
+      throw new Error('addImageMedia: height must be a positive number of pixels');
+    }
+    if (pxW && !pxH) {
+      if (!sniffed) throw new Error('addImageMedia: pass both width and height for "' + name + '" (size cannot be sniffed)');
+      pxH = Math.max(1, Math.round(pxW * sniffed.height / sniffed.width));
+    }
+    if (pxH && !pxW) {
+      if (!sniffed) throw new Error('addImageMedia: pass both width and height for "' + name + '" (size cannot be sniffed)');
+      pxW = Math.max(1, Math.round(pxH * sniffed.width / sniffed.height));
+    }
+    if (!pxW || !pxH) {
+      if (!sniffed) throw new Error('addImageMedia: pass width and height for "' + name + '" (size cannot be sniffed)');
+      pxW = sniffed.width; pxH = sniffed.height;
+    }
+
+    var n = 1, target;
+    while (true) {
+      target = 'media/image' + n + '.' + ext;
+      if (!doc.entries.has('word/' + target)) break;
+      n++;
+    }
+    var data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    doc.entries.set('word/' + target, { data: data });
+
+    var rels = parseRels(doc);
+    var maxId = 0;
+    rels.forEach(function (rel, id) {
+      var m = /^rId(\d+)$/.exec(id);
+      if (m) maxId = Math.max(maxId, parseInt(m[1], 10));
+    });
+    var relId = 'rId' + (maxId + 1);
+    rels.set(relId, { type: RELS_NS + '/image', target: target, targetMode: null });
+    writeRels(doc);
+    ensureImageContentType(doc, ext, contentType);
+
+    var base = String(name || 'Picture').split(/[\\/]/).pop() || 'Picture';
+    return {
+      relId: relId,
+      target: target,
+      name: base,
+      alt: o.alt || '',
+      width: Math.round(pxW * EMU_PER_PX),
+      height: Math.round(pxH * EMU_PER_PX),
+      contentType: contentType,
+      floating: false,
+      linked: false,
+      docPrId: nextDocPrId(doc),
+      drawingRaw: null,
+    };
+  }
+
+  /** Portable base64 (Buffer in Node, btoa in browsers) — no dependencies. */
+  function base64Encode(bytes) {
+    if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
+    var bin = '';
+    var chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  /** data: URL for an embedded image run (editor <img> src, HTML render). */
+  function imageDataUrl(doc, img) {
+    if (!img || img.linked) return null;
+    var entry = doc.entries && doc.entries.get('word/' + img.target);
+    var bytes = entry && entry.data;
+    if (!bytes || !bytes.length) return null;
+    return 'data:' + (img.contentType || 'image/png') + ';base64,' + base64Encode(bytes);
+  }
+
   // --- document parse/serialize ---------------------------------------------
 
   function parseDocx(bytes) {
@@ -552,6 +942,7 @@
         numbering: { abstract: [], nums: {} },
         rootAttrs: root.attrs.slice(),
         entries: entries,
+        rels: null, // parsed lazily by parseRels (image relationships)
       };
 
       var numEntry = entries.get('word/numbering.xml');
@@ -563,7 +954,7 @@
       doc.blocks = parseBlockChildren(body.children, null, function (c) {
         doc.sectPr = X.serializeXml(c);
         doc.page = parseSectPr(c);
-      });
+      }, doc);
       if (!doc.page) doc.page = parseSectPr(null);
       return doc;
     });
@@ -726,6 +1117,12 @@
       }
     }
     flushSeg();
+    if (run.image) {
+      // Text (if any) comes first, then the drawing — image-only runs are
+      // the common case and serialize exactly.
+      var drawing = serializeDrawing(run.image);
+      if (drawing) parts.push(drawing);
+    }
     if (!parts.length) parts.push(isDel ? '<w:delText/>' : '<w:t/>');
     (run.unknownRaw || []).forEach(function (u) { parts.push(u); });
     return '<w:r' + attrsStr(run.rAttrs) + '>' + rPr + parts.join('') + '</w:r>';
@@ -931,12 +1328,28 @@
 
   function patchRels(doc) {
     var rels = doc.entries.get('word/_rels/document.xml.rels');
-    if (!rels) return;
+    if (!rels) {
+      // A fresh document has no rels part yet: create it with the numbering
+      // relationship instead of leaving numbering.xml unreferenced (Word
+      // reads numbering through this relationship; without it lists may not
+      // render). The image insert creates the same part the same way, so
+      // either operation order ends with both relationships present.
+      var created = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rIdDockNum1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' +
+        '</Relationships>';
+      doc.entries.set('word/_rels/document.xml.rels', { data: new TextEncoder().encode(created) });
+      doc.rels = null;
+      return;
+    }
     var s = new TextDecoder().decode(rels.data);
     if (s.indexOf('numbering.xml') !== -1) return;
     s = s.replace('</Relationships>',
       '<Relationship Id="rIdDockNum1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>');
     doc.entries.set('word/_rels/document.xml.rels', { data: new TextEncoder().encode(s) });
+    // The rels part changed under the parseRels cache: drop the cache so a
+    // later image insert re-reads the part instead of overwriting this rel.
+    doc.rels = null;
   }
 
   ns.docx = {
@@ -951,5 +1364,12 @@
     abstractFor: abstractFor,
     ensureNumbering: ensureNumbering,
     nextId: nextId,
+    EMU_PER_PX: EMU_PER_PX,
+    parseDrawing: parseDrawing,
+    serializeDrawing: serializeDrawing,
+    parseRels: parseRels,
+    sniffImage: sniffImage,
+    addImageMedia: addImageMedia,
+    imageDataUrl: imageDataUrl,
   };
 })(globalThis.DockAnything = globalThis.DockAnything || {});

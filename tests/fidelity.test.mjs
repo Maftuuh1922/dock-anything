@@ -345,6 +345,28 @@ async function buildRichFixture() {
     Object.values(DK.ops.listLabels(doc)).includes('1.'));
   check('rich: title style parsed',
     doc.blocks.some((b) => b.type === 'paragraph' && b.style === 'Title'));
+  // Ticket #13: the picture is model content, not raw XML pass-through.
+  const richImgs = [];
+  DK.ops.allParagraphs(doc).forEach((e) => {
+    (e.block.runs || []).forEach((r) => { if (r.image) richImgs.push(r); });
+  });
+  check('rich: image is modeled (not raw XML)', richImgs.length === 1, `${richImgs.length} image run(s)`);
+  check('rich: image model fields',
+    richImgs.length === 1 && richImgs[0].image.relId === 'rId5' &&
+    richImgs[0].image.target === 'media/image1.png' &&
+    richImgs[0].image.width === 914400 && richImgs[0].image.height === 914400 &&
+    richImgs[0].image.contentType === 'image/png',
+    richImgs[0] ? `${richImgs[0].image.relId} ${richImgs[0].image.target} ${richImgs[0].image.width}x${richImgs[0].image.height}` : 'no image');
+  check('rich: image run holds no raw drawing XML',
+    richImgs.length === 1 && !(richImgs[0].unknownRaw || []).some((u) => u.includes('w:drawing')));
+  const richImgs2 = [];
+  DK.ops.allParagraphs(doc2).forEach((e) => {
+    (e.block.runs || []).forEach((r) => { if (r.image) richImgs2.push(r); });
+  });
+  check('rich: image still modeled after round-trip',
+    richImgs2.length === 1 && richImgs2[0].image.relId === 'rId5' &&
+    richImgs2[0].image.target === 'media/image1.png',
+    `${richImgs2.length} image run(s)`);
 
   // Edit round-trip: one small edit, everything else untouched.
   const dEdit = await DK.docx.parseDocx(origBytes);
