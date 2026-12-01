@@ -45,9 +45,19 @@ function sendJson(res, code, obj) {
   send(res, code, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
+const api = require('./api');
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const route = `${req.method} ${url.pathname}`;
+
+  if (url.pathname.startsWith('/api/')) {
+    api.handle(req, res, url).catch((err) => {
+      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    });
+    return;
+  }
 
   if (route === 'GET /' || route === 'GET /index.html') {
     const f = STATIC['/'];

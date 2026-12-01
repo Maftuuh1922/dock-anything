@@ -1,6 +1,6 @@
 {
   "name": "dock-anything",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Word-style DOCX editor + own OOXML engine + MCP server for AI agents. Zero dependencies.",
   "license": "MIT",
   "author": "Maftuuh1922",

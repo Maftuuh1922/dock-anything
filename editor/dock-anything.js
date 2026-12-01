@@ -168,7 +168,7 @@
   --dk-wall:#f3f3f3;--dk-hover:#f1f3f4;--dk-active:#e8f0fe;
   display:flex;flex-direction:column;height:100%;min-height:420px;background:var(--dk-wall);
   color:var(--dk-ink);font:400 13px/1.45 "Segoe UI",system-ui,-apple-system,Arial,sans-serif;
-  border:1px solid var(--dk-line);border-radius:6px;overflow:hidden;user-select:none}
+  position:relative;border:1px solid var(--dk-line);border-radius:6px;overflow:hidden;user-select:none}
 .dock-titlebar{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;background:#fff;flex:0 0 auto}
 .dock-appicon{width:20px;height:20px;border-radius:3px;background:var(--dk-blue);color:#fff;display:grid;place-items:center;font-weight:700;font-size:11px;flex:0 0 auto}
 .dock-docname{font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
@@ -920,7 +920,7 @@
 
     function popover(build) {
       var pop = h('div', 'dock-pop');
-      ribbon.appendChild(pop);
+      el.appendChild(pop);
       var open = false;
       var currentAnchor = null;
       return {
@@ -930,11 +930,17 @@
           pop.innerHTML = '';
           build(pop);
           currentAnchor = anchor;
-          var host = ribbon.getBoundingClientRect();
+          pop.__anchor = anchor;
+          var host = el.getBoundingClientRect();
           var r = anchor.getBoundingClientRect();
-          pop.style.left = Math.max(4, r.left - host.left) + 'px';
+          if (!r.width && !r.height) { pop.classList.remove('on'); open = false; return; }
+          pop.style.left = '4px';
           pop.style.top = (r.bottom - host.top + 4) + 'px';
           pop.classList.add('on');
+          var pw = pop.offsetWidth;
+          var left = r.left - host.left;
+          if (pw) left = Math.max(4, Math.min(left, host.width - pw - 8));
+          pop.style.left = left + 'px';
           open = true;
         },
         isOpen: function () { return open; },

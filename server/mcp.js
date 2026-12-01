@@ -21,10 +21,11 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
   new Function(require('node:fs').readFileSync(path.join(__dirname, '..', 'engine', f), 'utf8'))();
 }
 const DK = globalThis.DockAnything;
+const BLOCKS = require('./blocks');
 
 const WORKSPACE = path.resolve(process.env.DOCK_WORKSPACE || process.cwd());
 const PROTOCOL_VERSION = '2025-06-18';
-const SERVER_INFO = { name: 'dock-anything', version: '1.0.0' };
+const SERVER_INFO = { name: 'dock-anything', version: require('../package.json').version };
 
 /** @type {Map<string, {id:string, file:string, doc:any, dirty:boolean}>} */
 const open = new Map();
@@ -84,6 +85,23 @@ async function saveDoc(entry) {
 // --- tool definitions --------------------------------------------------------
 
 const TOOLS = [
+  {
+    name: 'dock_generate',
+    description: 'Create a new DOCX from a JSON block spec — the "document hand" of an agent. Blocks: title, heading {level}, paragraph {align,bold}, list {ordered,items}, table {header,rows}, pagebreak, spacer. Returns a document id that every other dock_* tool accepts.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Output .docx path relative to the workspace' },
+        title: { type: 'string', description: 'Document title (rendered with the Title style)' },
+        blocks: {
+          type: 'array',
+          description: 'Document blocks in reading order',
+          items: { type: 'object', properties: { type: { type: 'string' } } },
+        },
+      },
+      required: ['file', 'blocks'],
+    },
+  },
   {
     name: 'dock_open',
     description: 'Open a DOCX file from the workspace and return its structure (block ids, paragraph count, preview). Returns a document id for further tools.',
@@ -274,6 +292,22 @@ const TOOLS = [
 
 async function callTool(name, args) {
   switch (name) {
+    case 'dock_generate': {
+      const doc = BLOCKS.build({ title: args.title, blocks: args.blocks });
+      const bytes = await BLOCKS.toDocx(doc);
+      const file = workspacePath(args.file);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, Buffer.from(bytes));
+      const id = `doc${++seq}`;
+      open.set(id, { id, file, doc, dirty: false });
+      return {
+        id,
+        file: path.relative(WORKSPACE, file),
+        bytes: bytes.length,
+        blocks: doc.blocks.length,
+        tool: 'dock_generate',
+      };
+    }
     case 'dock_open': {
       const entry = await openDoc(args.file);
       return docSummary(entry);

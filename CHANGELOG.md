@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.0 — 2026-12-01
+
+### Added
+- **REST API** (`server/api.js`, `server/blocks.js`): `POST /api/v1/render` (docx · html · md · json),
+  `POST /api/v1/convert` (md · csv · html · txt → document), `POST /api/v1/batch` (100 docs → zip),
+  `GET /api/v1/templates`, `POST /api/v1/templates/<name>`, `GET /api/v1/schema`, `GET /api/v1/openapi.json`.
+- **Block model**: one JSON spec (title, subtitle, heading, paragraph, list, table, pagebreak, spacer)
+  renders to every format, and parses back from Markdown, CSV, HTML and text.
+- **8 templates** (`server/templates.js`): invoice, surat, laporan, cv, proposal, notulen, kontrak, sop.
+- **CLI**: `dock template`, `dock structure --json`, `dock preview`, `dock verify --json`, `dock kit`
+  (writes AGENTS.md + `.agent/skills/dock-anything/SKILL.md` + `.mcp.json`).
+- **MCP `dock_generate`** — agents can create a document from a block spec (15 tools total).
+- Landing page: API section, template/agent-kit blocks, renumbered sections.
+
+### Fixed
+- Ribbon popovers (font colour, highlighting, lists, tables, margins, orientation, size) were mounted
+  inside `.dock-ribbon` and clipped by its `overflow`, so they appeared hidden behind the canvas.
+  They now mount on the dock root, clamp to the dock width, and ignore zero-size anchors.
+- `toMarkdown`/`toHtml` now detect a parsed document (entries Map) instead of rebuilding it.
+
 ## 1.3.0 — 2026-12-01
 
 ### Added

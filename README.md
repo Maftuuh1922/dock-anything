@@ -153,7 +153,7 @@ Any MCP client (Claude Code, opencode, Cursor):
     "env": { "DOCK_WORKSPACE": "/path/to/docs" } } } }
 ```
 
-### Tools (14)
+### Tools (15)
 
 | Tool | Purpose |
 |---|---|
@@ -189,6 +189,46 @@ memory until `dock_save`.
 | save | `dock_save` | 2.5 KB DOCX, validated by Python |
 
 ![Resume in DockAnything](tests/resume-editor.png)
+
+## REST API — one JSON in, any format out
+
+```bash
+dock serve 8000
+```
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/render?format=docx\|html\|md\|json` | Render a block spec to a file |
+| `POST /api/v1/convert?from=md\|csv\|html\|txt&to=docx` | Convert a document into DockAnything |
+| `POST /api/v1/batch` | Up to 100 documents → one `.zip` |
+| `GET /api/v1/templates` | The eight built-in templates |
+| `POST /api/v1/templates/<name>` | Render one template |
+| `GET /api/v1/schema` · `GET /api/v1/openapi.json` | Machine-readable contract |
+
+```bash
+curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
+  -H 'content-type: application/json' \
+  -d '{"title":"Faktur","blocks":[{"type":"paragraph","text":"Halo"},
+       {"type":"table","header":["Item","Qty"],"rows":[["Kopi","3"]]}]}' \
+  -o faktur.docx
+```
+
+Block types: `title`, `subtitle`, `heading {level}`, `paragraph {align,bold}`,
+`list {ordered,items}`, `table {header,rows}`, `pagebreak`, `spacer`.
+
+## Templates and the agent kit
+
+```bash
+dock template                 # list the 8 built-in templates
+dock template invoice out.docx --title "PT Senja"
+dock structure out.docx --json   # block ids + styles, for agents
+dock preview out.docx            # standalone HTML preview
+dock verify out.docx --json      # empty cells, placeholders, page size → exit code
+dock kit .                       # AGENTS.md + .agent/skills/dock-anything/SKILL.md + .mcp.json
+```
+
+`dock kit` is the "make this repo agent-native" switch: one command writes the agent
+notes, a SKILL.md for Hermes/Claude/OpenCode, and the MCP server entry.
 
 ## Tests
 

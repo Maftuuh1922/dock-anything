@@ -130,6 +130,21 @@ try {
     /SURAT KETERANGAN/i.test(promptOut.text) && /Budi/i.test(promptOut.text), promptOut.status.slice(0, 70));
   await page.screenshot({ path: path.join(ROOT, 'tests', 'site-maker.png') });
 
+  // ribbon popovers must escape the ribbon's overflow clip (regression)
+  const pop = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('.dock-ribbon button')].find((b) => (b.getAttribute('title') || '') === 'Warna Font');
+    if (!btn) return { found: false };
+    btn.click();
+    const p = document.querySelector('.dock-pop.on');
+    const d = document.querySelector('.dock');
+    if (!p || !d) return { found: true, opened: false };
+    const pr = p.getBoundingClientRect(), dr = d.getBoundingClientRect();
+    const inside = pr.top >= dr.top - 1 && pr.bottom <= dr.bottom + 1 && pr.left >= dr.left - 1 && pr.right <= dr.right + 1;
+    btn.click();
+    return { found: true, opened: true, inside, size: [Math.round(pr.width), Math.round(pr.height)] };
+  });
+  check('ribbon popover is not clipped', pop.found && pop.opened && pop.inside, JSON.stringify(pop.size || {}));
+
   // responsive
   for (const vp of [{ w: 390, h: 844, name: 'mobile' }, { w: 768, h: 1024, name: 'tablet' }]) {
     const p2 = await browser.newPage({ viewport: { width: vp.w, height: vp.h } });
