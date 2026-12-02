@@ -3,6 +3,21 @@
 ## Unreleased
 
 ### Added
+- **One-click AI brain switching + Claude preset** (`lib/ai-providers.js`,
+  Settings → AI in the editor, `server/chat.js`, `dock ai`,
+  `GET`/`POST /api/v1/settings/ai`): every provider is a card — one
+  click makes it the brain, no separate Save step; each provider keeps
+  its own base URL, model and API key in
+  `~/.config/dock-anything/config.json` (mode `0600`), so switching
+  back needs no retyping (the flat fields still mirror the active
+  provider for backward compatibility). New **Claude (Anthropic)**
+  preset (`claude-sonnet-5-5`, model editable): Dock calls the native
+  Anthropic Messages API (`POST /v1/messages`, `x-api-key` +
+  `anthropic-version`, system prompt as a top-level field, text
+  content blocks) — not the OpenAI-compatible path — and **Test
+  connection** probes it the same way (`GET /v1/models` with
+  `x-api-key`). Claude has no JSON mode, so Dock asks for JSON in the
+  system prompt and parses leniently, like Hermes.
 - **AI provider settings** (`lib/ai-providers.js`, Settings → AI in the
   editor, `dock ai`, `GET`/`POST /api/v1/settings/ai`,
   `POST /api/v1/settings/ai/test`): provider presets — OpenAI, Hermes

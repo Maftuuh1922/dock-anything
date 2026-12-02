@@ -46,15 +46,16 @@ after(() => {
 
 // --- registry ---------------------------------------------------------------
 
-test('registry lists four presets with no key material', () => {
+test('registry lists five presets with no key material', () => {
   const list = AI.listProviders();
-  assert.deepEqual(list.map((p) => p.id), ['openai', 'hermes', 'opencode', 'custom']);
+  assert.deepEqual(list.map((p) => p.id), ['openai', 'hermes', 'opencode', 'custom', 'claude']);
   for (const p of list) {
     assert.equal(typeof p.name, 'string');
     assert.equal(typeof p.baseUrl, 'string');
     assert.equal(typeof p.model, 'string');
     assert.equal(typeof p.needsKey, 'boolean');
     assert.equal(typeof p.jsonMode, 'boolean');
+    assert.equal(typeof p.api, 'string');
     assert.equal(typeof p.hint, 'string');
     assert.ok(!('apiKey' in p) && !JSON.stringify(p).includes('sk-'), p.id);
   }
@@ -75,12 +76,22 @@ test('opencode preset points at the local OpenCode Bridge', () => {
   assert.equal(o.jsonMode, false);
 });
 
+test('claude preset points at the Anthropic Messages API', () => {
+  const c = AI.getPreset('claude');
+  assert.equal(c.baseUrl, 'https://api.anthropic.com/v1');
+  assert.equal(c.model, 'claude-sonnet-5-5');
+  assert.equal(c.needsKey, true);
+  assert.equal(c.jsonMode, false);
+  assert.equal(c.api, 'anthropic');
+});
+
 test('openai preset keeps the historical defaults', () => {
   const o = AI.getPreset('openai');
   assert.equal(o.baseUrl, 'https://api.openai.com/v1');
   assert.equal(o.model, 'gpt-4o-mini');
   assert.equal(o.needsKey, true);
   assert.equal(o.jsonMode, true);
+  assert.equal(o.api, 'openai');
 });
 
 test('unknown preset id returns null', () => {
@@ -163,6 +174,40 @@ test('resolve: legacy DOCK_AI_* keys in the file still work', () => {
   assert.equal(r.hasKey, true);
 });
 
+test('resolve: per-provider file settings are used for that provider', () => {
+  const r = AI.resolveProviderConfig({
+    env: {},
+    fileCfg: {
+      provider: 'hermes',
+      baseUrl: 'http://flat/v1', model: 'flat-model', apiKey: 'flat-key',
+      providers: { hermes: { baseUrl: 'http://h/v1', model: 'h-model', apiKey: 'h-key' } },
+    },
+  });
+  assert.equal(r.baseUrl, 'http://h/v1');
+  assert.equal(r.model, 'h-model');
+  assert.equal(r.hasKey, true);
+  assert.equal(r.api, 'openai');
+});
+
+test('resolve: env provider + file key for another provider does not leak the key', () => {
+  const r = AI.resolveProviderConfig({
+    env: { DOCK_AI_PROVIDER: 'hermes' },
+    fileCfg: { provider: 'openai', apiKey: 'sk-openai' },
+  });
+  assert.equal(r.provider, 'hermes');
+  assert.equal(r.hasKey, false);
+  assert.equal(r.mode, 'local');
+});
+
+test('resolve: resolved config carries the provider api kind', () => {
+  const r = AI.resolveProviderConfig({ env: {}, fileCfg: { provider: 'claude', apiKey: 'sk-ant' } });
+  assert.equal(r.provider, 'claude');
+  assert.equal(r.api, 'anthropic');
+  assert.equal(r.baseUrl, 'https://api.anthropic.com/v1');
+  assert.equal(r.model, 'claude-sonnet-5-5');
+  assert.equal(r.mode, 'provider');
+});
+
 // --- config file ------------------------------------------------------------
 
 test('config file: missing file reads as empty, corrupt file reads as empty', () => {
@@ -197,6 +242,71 @@ test('config file: unknown fields are not stored', () => {
   const back = JSON.parse(fs.readFileSync(p, 'utf8'));
   assert.ok(!('evil' in back));
   assert.equal(back.apiKey, 'k');
+});
+
+test('config file: switching provider keeps each provider key', () => {
+  const p = cfgPath('c4.json');
+  AI.writeAiConfig({ provider: 'openai', apiKey: 'sk-openai' }, p);
+  AI.writeAiConfig({ provider: 'hermes', apiKey: 'hermes-secret' }, p);
+  // Switch back with a provider-only patch: the OpenAI key must survive.
+  AI.writeAiConfig({ provider: 'openai' }, p);
+  let r = AI.resolveProviderConfig({ env: {}, configPath: p });
+  assert.equal(r.provider, 'openai');
+  assert.equal(r.hasKey, true);
+  assert.equal(AI.getApiKey({ configPath: p }), 'sk-openai');
+  AI.writeAiConfig({ provider: 'hermes' }, p);
+  r = AI.resolveProviderConfig({ env: {}, configPath: p });
+  assert.equal(r.provider, 'hermes');
+  assert.equal(AI.getApiKey({ configPath: p }), 'hermes-secret');
+  // The flat mirror always describes the active provider; the
+  // per-provider map remembers both keys.
+  const back = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.equal(back.apiKey, 'hermes-secret');
+  assert.equal(back.providers.openai.apiKey, 'sk-openai');
+  assert.equal(back.providers.hermes.apiKey, 'hermes-secret');
+});
+
+test('config file: switching provider restores that provider base URL + model', () => {
+  const p = cfgPath('c5.json');
+  AI.writeAiConfig({ provider: 'custom', baseUrl: 'http://custom.example/v1', model: 'custom-model' }, p);
+  AI.writeAiConfig({ provider: 'hermes' }, p);
+  let r = AI.resolveProviderConfig({ env: {}, configPath: p });
+  assert.equal(r.baseUrl, 'http://localhost:8642/v1');
+  assert.equal(r.model, 'hermes-agent');
+  AI.writeAiConfig({ provider: 'custom' }, p);
+  r = AI.resolveProviderConfig({ env: {}, configPath: p });
+  assert.equal(r.baseUrl, 'http://custom.example/v1');
+  assert.equal(r.model, 'custom-model');
+});
+
+test('config file: clearing one provider key keeps the other provider key', () => {
+  const p = cfgPath('c6.json');
+  AI.writeAiConfig({ provider: 'openai', apiKey: 'sk-openai' }, p);
+  AI.writeAiConfig({ provider: 'claude', apiKey: 'sk-ant' }, p);
+  AI.writeAiConfig({ provider: 'openai', apiKey: '' }, p);
+  assert.equal(AI.getApiKey({ configPath: p }), '');
+  AI.writeAiConfig({ provider: 'claude' }, p);
+  assert.equal(AI.getApiKey({ configPath: p }), 'sk-ant');
+});
+
+test('public view reports hasKey per provider, never the key', () => {
+  const view = AI.publicSettings({
+    env: {},
+    fileCfg: {
+      provider: 'openai',
+      apiKey: 'sk-openai-123',
+      providers: { hermes: { apiKey: 'hermes-secret-123' } },
+    },
+  });
+  assert.equal(view.hasKey, true);
+  assert.ok(!JSON.stringify(view).includes('sk-openai-123'));
+  assert.ok(!JSON.stringify(view).includes('hermes-secret-123'));
+  const byId = {};
+  for (const p of view.providers) byId[p.id] = p;
+  assert.equal(byId.openai.hasKey, true);
+  assert.equal(byId.hermes.hasKey, true);
+  assert.equal(byId.opencode.hasKey, false);
+  assert.equal(byId.claude.hasKey, false);
 });
 
 test('public view never contains the key', () => {
@@ -235,6 +345,30 @@ test('probe: /models ok lists the models', async () => {
   assert.deepEqual(res.models, ['hermes-agent', 'other']);
   assert.equal(seen[0][0], 'http://localhost:8642/v1/models');
   assert.equal(seen[0][1].headers.Authorization, 'Bearer k');
+});
+
+test('probe: anthropic preset uses x-api-key + anthropic-version, not Bearer', async () => {
+  const seen = [];
+  const res = await AI.testProvider({
+    baseUrl: 'https://api.anthropic.com/v1',
+    model: 'claude-sonnet-5-5',
+    apiKey: 'sk-ant-test',
+    api: 'anthropic',
+    fetchImpl: fakeFetch(async (url, opts) => {
+      seen.push([url, opts]);
+      return {
+        ok: true, status: 200,
+        json: async () => ({ data: [{ id: 'claude-sonnet-5-5' }, { id: 'claude-opus-5-5' }] }),
+        text: async () => '',
+      };
+    }),
+  });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.models, ['claude-sonnet-5-5', 'claude-opus-5-5']);
+  assert.equal(seen[0][0], 'https://api.anthropic.com/v1/models');
+  assert.equal(seen[0][1].headers['x-api-key'], 'sk-ant-test');
+  assert.equal(typeof seen[0][1].headers['anthropic-version'], 'string');
+  assert.ok(!('Authorization' in seen[0][1].headers));
 });
 
 test('probe: 401 reports failure with the status, not the key', async () => {
@@ -307,7 +441,7 @@ test('REST: GET /api/v1/settings/ai shows the public view, no key', async () => 
   assert.equal(j.provider, 'openai');
   assert.equal(j.hasKey, false);
   assert.equal(j.mode, 'local');
-  assert.ok(Array.isArray(j.providers) && j.providers.length === 4);
+  assert.ok(Array.isArray(j.providers) && j.providers.length === 5);
   assert.ok(!('apiKey' in j));
 });
 
@@ -402,7 +536,11 @@ function startFakeModels(modelId, seen) {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       if (req.method === 'GET' && req.url.endsWith('/models')) {
-        seen.push({ authorization: req.headers.authorization || null });
+        seen.push({
+          authorization: req.headers.authorization || null,
+          'x-api-key': req.headers['x-api-key'] || null,
+          'anthropic-version': req.headers['anthropic-version'] || null,
+        });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ data: [{ id: modelId }] }));
         return;
@@ -488,9 +626,103 @@ test('REST: POST /api/v1/settings/ai without apiKey keeps the stored key', async
   assert.equal(after.apiKey, 'key-dua');
 });
 
+// A Claude test candidate must probe with the stored Claude key as
+// x-api-key — never as Bearer, never a key from another provider.
+test('REST: settings test for a Claude candidate uses the stored Claude key (x-api-key)', async () => {
+  const seen = [];
+  const fake = await startFakeModels('claude-sonnet-5-5', seen);
+  try {
+    let r = await fetch(BASE + '/api/v1/settings/ai', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'claude', baseUrl: fake.url, model: 'claude-sonnet-5-5', apiKey: 'sk-ant-stored' }),
+    });
+    assert.equal(r.status, 200);
+    r = await fetch(BASE + '/api/v1/settings/ai/test', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'claude', baseUrl: fake.url, model: 'claude-sonnet-5-5' }),
+    });
+    const j = await r.json();
+    assert.equal(r.status, 200);
+    assert.equal(j.ok, true);
+    assert.deepEqual(j.models, ['claude-sonnet-5-5']);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0]['x-api-key'], 'sk-ant-stored');
+    assert.equal(seen[0]['anthropic-version'], '2023-06-01');
+    assert.equal(seen[0].authorization, null);
+    assert.ok(!JSON.stringify(j).includes('sk-ant-stored'));
+  } finally {
+    fake.close();
+  }
+});
+
 // Regression: a test candidate must probe the candidate, never the env
 // vars. (A server with DOCK_AI_* set used to probe the env URL instead
 // of the URL shown in the form.)
+// One click switches the brain: a provider-only POST must switch the
+// next chat AND restore the provider's stored key — no key retyping.
+test('REST: one-click switch back restores the stored key for that provider', async () => {
+  const seen1 = [];
+  const fake1 = await startFakeChat('marker-satu', seen1);
+  const seen2 = [];
+  const fake2 = await startFakeChat('marker-dua', seen2);
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'bin', 'dock.js'), 'new', 'ai-switch.docx'],
+      { encoding: 'utf8', cwd: srvCwd, env: srvEnv });
+    let r = await fetch(BASE + '/api/v1/settings/ai', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'custom', baseUrl: fake1.url, model: 'model-satu', apiKey: 'key-satu' }),
+    });
+    assert.equal(r.status, 200);
+    let chat = await (await fetch(BASE + '/api/v1/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file: 'ai-switch.docx', message: 'halo' }),
+    })).json();
+    assert.equal(chat.ok, true);
+    assert.match(chat.reply, /marker-satu/);
+    assert.equal(seen1.length, 1);
+    assert.equal(seen1[0].authorization, 'Bearer key-satu');
+
+    r = await fetch(BASE + '/api/v1/settings/ai', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'hermes', baseUrl: fake2.url, model: 'hermes-agent', apiKey: 'key-dua' }),
+    });
+    assert.equal(r.status, 200);
+    chat = await (await fetch(BASE + '/api/v1/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file: 'ai-switch.docx', message: 'halo lagi' }),
+    })).json();
+    assert.equal(chat.ok, true);
+    assert.match(chat.reply, /marker-dua/);
+    assert.equal(seen2.length, 1);
+
+    // One click: provider only, no key, no base URL, no model.
+    r = await fetch(BASE + '/api/v1/settings/ai', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'custom' }),
+    });
+    const j = await r.json();
+    assert.equal(r.status, 200);
+    assert.equal(j.provider, 'custom');
+    assert.equal(j.baseUrl, fake1.url);
+    assert.equal(j.model, 'model-satu');
+    assert.equal(j.hasKey, true);
+    assert.ok(!JSON.stringify(j).includes('key-satu'));
+    chat = await (await fetch(BASE + '/api/v1/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file: 'ai-switch.docx', message: 'halo ketiga' }),
+    })).json();
+    assert.equal(chat.ok, true);
+    assert.match(chat.reply, /marker-satu/);
+    assert.equal(seen1.length, 2, 'the first provider must be called again');
+    assert.equal(seen1[1].authorization, 'Bearer key-satu', 'the stored key must be reused');
+    assert.equal(seen2.length, 1, 'the second provider must not be called again');
+  } finally {
+    fake1.close();
+    fake2.close();
+  }
+});
+
+
 test('REST: settings test probes the candidate, not the env vars', async () => {
   const envSeen = [];
   const envFake = await startFakeModels('env-model', envSeen);
@@ -565,11 +797,11 @@ test('CLI: dock ai set + status round-trips the provider (key never printed)', (
   assert.equal(saved.apiKey, 'cli-secret-1');
 });
 
-test('CLI: dock ai providers lists the four presets', () => {
+test('CLI: dock ai providers lists the five presets', () => {
   const out = execFileSync(process.execPath, [path.join(ROOT, 'bin', 'dock.js'), 'ai', 'providers'], {
     encoding: 'utf8', env: { ...process.env, HOME: tmp }, cwd: tmp,
   });
-  for (const id of ['openai', 'hermes', 'opencode', 'custom']) assert.ok(out.includes(id), id);
+  for (const id of ['openai', 'hermes', 'opencode', 'custom', 'claude']) assert.ok(out.includes(id), id);
 });
 
 test('CLI: dock ai test probes the configured provider (ok + failure)', async () => {
@@ -598,6 +830,17 @@ test('CLI: dock ai test probes the configured provider (ok + failure)', async ()
     assert.equal(seen.length, 1);
     assert.equal(seen[0].authorization, 'Bearer cli-test-key');
     assert.ok(!r.stdout.includes('cli-test-key'));
+    // Claude: the probe must use x-api-key + anthropic-version, never Bearer.
+    r = await runCli(['ai', 'set', '--provider', 'claude', '--base-url', fake.url, '--model', 'claude-sonnet-5-5', '--api-key', 'sk-ant-cli'], cliEnv);
+    assert.equal(r.status, 0, r.stderr);
+    r = await runCli(['ai', 'test'], cliEnv);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /connection ok/);
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1]['x-api-key'], 'sk-ant-cli');
+    assert.equal(seen[1]['anthropic-version'], '2023-06-01');
+    assert.equal(seen[1].authorization, null);
+    assert.ok(!r.stdout.includes('sk-ant-cli'));
     // Failure: unreachable provider -> exit 1 + an honest failure message.
     r = await runCli(['ai', 'set', '--provider', 'custom', '--base-url', 'http://127.0.0.1:9/v1', '--model', 'x'], cliEnv);
     assert.equal(r.status, 0, r.stderr);

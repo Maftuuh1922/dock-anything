@@ -61,6 +61,9 @@
       testConnection: 'Test connection', testing: 'Testing…',
       settingsSaved: 'Settings saved.', settingsSaveFailed: 'Could not save settings',
       settingsLoadFailed: 'Could not load settings',
+      brainActive: 'Active brain', keyStored: 'Key saved', keyNeeded: 'Needs a key',
+      noKeyNeeded: 'No key needed', switching: 'Switching…',
+      brainNeedsKey: 'Add its API key below, then Save.',
       envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
       testOk: 'Connection OK', models: 'models',
     },
@@ -105,6 +108,9 @@
       testConnection: 'Tes koneksi', testing: 'Menguji…',
       settingsSaved: 'Pengaturan tersimpan.', settingsSaveFailed: 'Pengaturan gagal disimpan',
       settingsLoadFailed: 'Pengaturan gagal dimuat',
+      brainActive: 'Otak aktif', keyStored: 'Kunci tersimpan', keyNeeded: 'Butuh kunci',
+      noKeyNeeded: 'Tidak butuh kunci', switching: 'Mengganti…',
+      brainNeedsKey: 'Isi kunci API-nya di bawah, lalu Simpan.',
       envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
       testOk: 'Koneksi OK', models: 'model',
     },
@@ -307,6 +313,14 @@
 .dock-settings .result.ok{color:#137333}
 .dock-settings .result.err{color:#b3261e}
 .dock-settings .row .spacer{flex:1}
+.dock-provider-cards{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 2px}
+.dock-provider-card{text-align:left;border:1px solid var(--dk-line);border-radius:6px;background:#fff;padding:7px 9px;cursor:pointer;font:inherit}
+.dock-provider-card:hover{border-color:#8ab4f8}
+.dock-provider-card.active{border-color:#1a73e8;background:#f8fbff;box-shadow:inset 0 0 0 1px #1a73e8}
+.dock-provider-card .nm{display:block;font-size:12.5px;font-weight:600;color:#202124}
+.dock-provider-card .st{display:block;font-size:11px;color:var(--dk-muted);margin-top:1px}
+.dock-provider-card.active .st{color:#1a73e8}
+.dock-provider-card:disabled{opacity:.55;cursor:default}
 .dock-badge{position:absolute;right:12px;top:10px;background:#fce8e6;color:#b3261e;border-radius:10px;font-size:10.5px;padding:2px 8px;display:none;z-index:5}
 .dock-badge.on{display:block}
 @media (max-width:820px){
@@ -588,20 +602,24 @@
     });
 
     // --- Settings modal ---------------------------------------------------
-    // Settings → AI: provider preset, base URL, model, API key. The key is
-    // never stored in localStorage and never returned by the server — the
-    // key field is always empty on open, and it is sent only when the user
-    // typed a new one (save without a key keeps the stored one). Test
-    // connection really probes the provider: POST settingsUrl + '/test'
-    // makes the server GET {baseUrl}/models and reports ok + the model
-    // list, or the failure reason.
+    // Settings → AI: one click switches the brain. Each provider is a
+    // card; clicking it POSTs {provider} (nothing else) and the next
+    // chat uses that provider — its base URL, model and key come back
+    // from the server, per provider, so a provider set up once is
+    // really one click to switch to. The detail form below the cards
+    // edits the selected provider's base URL / model / key (Save), and
+    // Test connection really probes the provider: POST settingsUrl +
+    // '/test' makes the server GET {baseUrl}/models and reports ok +
+    // the model list, or the failure reason. The key is never stored
+    // in localStorage and never returned by the server — the key field
+    // is always empty on open, and it is sent only when the user typed
+    // a new one (save without a key keeps the stored one).
     var settingsModal = h('div', 'dock-modal dock-settings');
     var settingsCard = h('div', 'card');
     var settingsTitle = h('h3', null, t.settings);
     var settingsAiHead = h('h4', null, t.aiSection);
     var settingsProviderLabel = h('label', null, t.provider);
-    var settingsProvider = document.createElement('select');
-    settingsProvider.setAttribute('aria-label', t.provider);
+    var settingsCards = h('div', 'dock-provider-cards');
     var settingsBaseLabel = h('label', null, t.baseUrl);
     var settingsBase = document.createElement('input');
     settingsBase.type = 'text';
@@ -629,7 +647,7 @@
     var settingsRowSpacer = h('div', 'spacer');
     settingsRow.append(settingsTest, settingsRowSpacer, settingsSaveBtn, settingsClose);
     settingsCard.append(settingsTitle, settingsAiHead,
-      settingsProviderLabel, settingsProvider,
+      settingsProviderLabel, settingsCards,
       settingsBaseLabel, settingsBase,
       settingsModelLabel, settingsModel,
       settingsKeyLabel, settingsKey,
@@ -638,6 +656,8 @@
     el.appendChild(settingsModal);
 
     var settingsProviders = [];
+    var settingsCurrentProvider = 'openai';
+    var settingsSwitching = false;
 
     function settingsShowResult(text, ok) {
       settingsResult.textContent = text;
@@ -651,12 +671,40 @@
       return null;
     }
 
-    function settingsApplyPreset(id) {
-      var p = findSettingsProvider(id);
-      if (!p) return;
-      settingsBase.value = p.baseUrl || '';
-      settingsModel.value = p.model || '';
-      settingsHint.textContent = p.hint || '';
+    function settingsCardStatus(p) {
+      if (p.id === settingsCurrentProvider) return t.brainActive;
+      if (!p.needsKey) return t.noKeyNeeded;
+      return p.hasKey ? t.keyStored : t.keyNeeded;
+    }
+
+    function settingsRenderCards() {
+      while (settingsCards.childNodes.length) settingsCards.removeChild(settingsCards.childNodes[0]);
+      settingsProviders.forEach(function (p) {
+        var card = h('button', 'dock-provider-card' + (p.id === settingsCurrentProvider ? ' active' : ''), '');
+        card.type = 'button';
+        card.setAttribute('aria-label', p.name || p.id);
+        card.disabled = settingsSwitching;
+        card.appendChild(h('span', 'nm', p.name || p.id));
+        card.appendChild(h('span', 'st', settingsCardStatus(p)));
+        card.addEventListener('click', function () { settingsSwitchProvider(p.id); });
+        settingsCards.appendChild(card);
+      });
+    }
+
+    // Apply a public-settings response to the whole modal: the card
+    // grid, the detail form, the hint, the env note. The key field is
+    // always cleared here — the server never returns a key.
+    function settingsApplyView(j) {
+      settingsProviders = Array.isArray(j.providers) ? j.providers : [];
+      settingsCurrentProvider = j.provider || 'openai';
+      settingsBase.value = j.baseUrl || '';
+      settingsModel.value = j.model || '';
+      var cur = findSettingsProvider(settingsCurrentProvider);
+      settingsHint.textContent = cur ? (cur.hint || '') : '';
+      var env = j.overriddenByEnv || {};
+      settingsEnvNote.style.display = (env.provider || env.baseUrl || env.model || env.apiKey) ? '' : 'none';
+      settingsKey.value = '';
+      settingsRenderCards();
     }
 
     function settingsFetchJson(url, opts) {
@@ -679,23 +727,7 @@
       settingsKey.value = '';
       return settingsFetchJson(cfg.settingsUrl, { credentials: 'same-origin' })
         .then(function (j) {
-          settingsProviders = Array.isArray(j.providers) ? j.providers : [];
-          while (settingsProvider.childNodes.length) {
-            settingsProvider.removeChild(settingsProvider.childNodes[0]);
-          }
-          settingsProviders.forEach(function (p) {
-            var o = document.createElement('option');
-            o.value = p.id;
-            o.textContent = p.name || p.id;
-            settingsProvider.appendChild(o);
-          });
-          settingsProvider.value = j.provider || 'openai';
-          settingsBase.value = j.baseUrl || '';
-          settingsModel.value = j.model || '';
-          var cur = findSettingsProvider(settingsProvider.value);
-          settingsHint.textContent = cur ? (cur.hint || '') : '';
-          var env = j.overriddenByEnv || {};
-          settingsEnvNote.style.display = (env.provider || env.baseUrl || env.model || env.apiKey) ? '' : 'none';
+          settingsApplyView(j);
           settingsTest.disabled = false;
           settingsSaveBtn.disabled = false;
           return j;
@@ -712,9 +744,52 @@
 
     function settingsCloseModal() { settingsModal.classList.remove('on'); }
 
+    // One click switches the brain: POST {provider} only. The server
+    // answers with that provider's stored base URL / model / key state,
+    // so the form refills from the response — a provider set up once
+    // needs no retyping. If it still needs a key, the result says so.
+    function settingsSwitchProvider(id) {
+      if (settingsSwitching || id === settingsCurrentProvider) return Promise.resolve(null);
+      var p = findSettingsProvider(id);
+      if (!p) return Promise.resolve(null);
+      settingsSwitching = true;
+      settingsRenderCards();
+      settingsShowResult(t.switching, null);
+      var req;
+      try {
+        req = settingsFetchJson(cfg.settingsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ provider: id }),
+        });
+      } catch (err) {
+        settingsSwitching = false;
+        settingsRenderCards();
+        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        return Promise.resolve(null);
+      }
+      return req.then(function (j) {
+        settingsApplyView(j);
+        var cur = findSettingsProvider(settingsCurrentProvider);
+        var msg = t.brainActive + ': ' + (cur ? (cur.name || cur.id) : settingsCurrentProvider);
+        if (cur && cur.needsKey && !j.hasKey) msg += ' — ' + t.keyNeeded + '. ' + t.brainNeedsKey;
+        if (j.overriddenByEnv && j.overriddenByEnv.provider) msg += ' — ' + t.envOverrideNote;
+        settingsShowResult(msg, true);
+        return j;
+      }).catch(function (err) {
+        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        return null;
+      }).then(function (out) {
+        settingsSwitching = false;
+        settingsRenderCards();
+        return out;
+      });
+    }
+
     function settingsCandidate() {
       var body = {
-        provider: settingsProvider.value,
+        provider: settingsCurrentProvider,
         baseUrl: settingsBase.value,
         model: settingsModel.value,
       };
@@ -775,10 +850,7 @@
         return Promise.resolve(null);
       }
       return p.then(function (j) {
-        settingsKey.value = ''; // the key is never kept in the form after save
-        settingsProvider.value = j.provider || settingsProvider.value;
-        settingsBase.value = j.baseUrl || '';
-        settingsModel.value = j.model || '';
+        settingsApplyView(j);
         settingsShowResult(t.settingsSaved, true);
         return j;
       }).catch(function (err) {
@@ -790,7 +862,6 @@
       });
     }
 
-    settingsProvider.addEventListener('change', function () { settingsApplyPreset(settingsProvider.value); });
     settingsTest.addEventListener('click', function () { settingsTestConnection(); });
     settingsSaveBtn.addEventListener('click', function () { settingsSave(); });
     settingsClose.addEventListener('click', settingsCloseModal);

@@ -294,13 +294,18 @@ fails verification is never written.
 ## AI settings — connecting providers
 
 The provider is no longer env-vars-only. Open **Settings** (the gear in the
-title bar, or in the AI Chat panel header) → **AI**, pick a provider, fill
-in base URL / model / API key, press **Test connection**, then **Save**.
-The key is stored in `~/.config/dock-anything/config.json` (mode `0600`)
-and is never returned by the API, never logged, and never shown again —
-the key field is always empty when you reopen Settings; saving without a
-key keeps the stored one. The same settings live on the CLI
-(`dock ai status`, `dock ai providers`, `dock ai set --provider …`,
+title bar, or in the AI Chat panel header) → **AI**: every provider is a
+card — **click a card and it becomes the AI brain at once**, no separate
+Save step; the next chat uses it. Each card shows whether that provider
+is ready (key saved) or still needs a key. The form below the cards edits
+the selected provider's base URL / model / API key — press **Test
+connection**, then **Save**. Keys are stored per provider, so once a
+provider is set up, switching to it and back is truly one click with no
+retyping. The key is stored in `~/.config/dock-anything/config.json`
+(mode `0600`) and is never returned by the API, never logged, and never
+shown again — the key field is always empty when you reopen Settings;
+saving without a key keeps the stored one. The same settings live on the
+CLI (`dock ai status`, `dock ai providers`, `dock ai set --provider …`,
 `dock ai test`) and the REST API (`GET`/`POST /api/v1/settings/ai`,
 `POST /api/v1/settings/ai/test`). Environment variables still win when
 set: `DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
@@ -348,6 +353,27 @@ Pick **OpenAI**, paste a key from
 <https://platform.openai.com/api-keys>, keep the prefilled base URL
 `https://api.openai.com/v1` and model `gpt-4o-mini` (or change the model),
 **Test connection**, **Save**.
+
+### Claude (Anthropic)
+
+Claude speaks Anthropic's own Messages API — **not** OpenAI-compatible —
+so Dock calls `POST https://api.anthropic.com/v1/messages` with
+`x-api-key` + `anthropic-version` headers (never a Bearer token) and
+reads the reply's text content blocks:
+
+1. Get a key at <https://console.anthropic.com/settings/keys>.
+2. In Dock Settings → AI click the **Claude (Anthropic)** card. Base URL
+   `https://api.anthropic.com/v1` and model `claude-sonnet-5-5` are
+   prefilled (Anthropic's docs, 2026-12-02: Sonnet 4.5 retired
+   2026-11-30, replaced by Sonnet 5.5; change the model to any current
+   Claude model, e.g. `claude-opus-5-5` or `claude-haiku-5-5`).
+3. Paste the key, **Test connection** — it should list the Claude
+   models — then **Save**.
+
+After that, clicking the Claude card makes Claude the brain at once;
+clicking Hermes switches back to Hermes, with each key kept per
+provider. Like Hermes, Claude has no JSON mode, so Dock asks for JSON
+in the system prompt and parses replies leniently.
 
 ### Custom (OpenAI-compatible)
 

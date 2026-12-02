@@ -475,32 +475,54 @@ if (headingEl) {
 // --- Settings modal: gear opens it, test probes, save stores --------------
 // The editor never sees the key: the server returns hasKey, never apiKey.
 // fetch is stubbed to record every call and answer with canned settings.
+// The stub is stateful and mirrors the real server: each provider
+// remembers its own base URL / model / key, and a provider-only POST
+// switches the brain (one click) and returns that provider's stored
+// settings.
 const settingsCalls = [];
+const settingsState = {
+  provider: 'hermes',
+  stored: {
+    openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', hasKey: false },
+    hermes: { baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', hasKey: true },
+    opencode: { baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', hasKey: false },
+    custom: { baseUrl: '', model: '', hasKey: false },
+    claude: { baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', hasKey: false },
+  },
+};
+const settingsProviders = [
+  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needsKey: true, jsonMode: true, api: 'openai', hint: 'OpenAI hint' },
+  { id: 'hermes', name: 'Hermes (Nous)', baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', needsKey: true, jsonMode: false, api: 'openai', hint: 'Hermes hint' },
+  { id: 'opencode', name: 'OpenCode (via Bridge)', baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', needsKey: false, jsonMode: false, api: 'openai', hint: 'OpenCode hint' },
+  { id: 'custom', name: 'Custom (OpenAI-compatible)', baseUrl: '', model: '', needsKey: true, jsonMode: true, api: 'openai', hint: 'Custom hint' },
+  { id: 'claude', name: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', needsKey: true, jsonMode: false, api: 'anthropic', hint: 'Claude hint' },
+];
+function settingsView() {
+  const cur = settingsState.stored[settingsState.provider];
+  return {
+    ok: true, provider: settingsState.provider,
+    baseUrl: cur.baseUrl, model: cur.model, hasKey: cur.hasKey,
+    mode: cur.hasKey ? 'provider' : 'local',
+    overriddenByEnv: { provider: false, baseUrl: false, model: false, apiKey: false },
+    providers: settingsProviders.map((p) => Object.assign({}, p, { hasKey: settingsState.stored[p.id].hasKey })),
+  };
+}
 globalThis.fetch = async (url, opts) => {
   const method = (opts && opts.method) || 'GET';
   const body = opts && opts.body ? JSON.parse(opts.body) : null;
   settingsCalls.push({ url, method, body });
   const json = (obj) => ({ ok: true, status: 200, json: async () => obj });
-  const providers = [
-    { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needsKey: true, jsonMode: true, hint: 'OpenAI hint' },
-    { id: 'hermes', name: 'Hermes (Nous)', baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', needsKey: true, jsonMode: false, hint: 'Hermes hint' },
-    { id: 'opencode', name: 'OpenCode (via Bridge)', baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', needsKey: false, jsonMode: false, hint: 'OpenCode hint' },
-    { id: 'custom', name: 'Custom (OpenAI-compatible)', baseUrl: '', model: '', needsKey: true, jsonMode: true, hint: 'Custom hint' },
-  ];
-  if (url === '/api/v1/settings/ai' && method === 'GET') {
-    return json({
-      ok: true, provider: 'hermes', name: 'Hermes (Nous)',
-      baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent',
-      hasKey: true, mode: 'provider', jsonMode: false, needsKey: true,
-      overriddenByEnv: { provider: false, baseUrl: false, model: false, apiKey: false },
-      providers,
-    });
-  }
+  if (url === '/api/v1/settings/ai' && method === 'GET') return json(settingsView());
   if (url === '/api/v1/settings/ai/test' && method === 'POST') {
     return json({ ok: true, baseUrl: body.baseUrl, model: body.model, models: ['hermes-agent'], error: '', provider: body.provider, mode: 'provider' });
   }
   if (url === '/api/v1/settings/ai' && method === 'POST') {
-    return json({ ok: true, saved: true, provider: body.provider, baseUrl: body.baseUrl, model: body.model, hasKey: true, mode: 'provider' });
+    if (body.provider && settingsState.stored[body.provider]) settingsState.provider = body.provider;
+    const cur = settingsState.stored[settingsState.provider];
+    if (body.baseUrl !== undefined) cur.baseUrl = body.baseUrl;
+    if (body.model !== undefined) cur.model = body.model;
+    if (body.apiKey) cur.hasKey = true;
+    return json(Object.assign({ saved: true }, settingsView()));
   }
   throw new Error('unexpected fetch: ' + method + ' ' + url);
 };
@@ -516,22 +538,39 @@ check('settings: modal exists and starts closed', !!settingsModal && !settingsMo
 gearBtns[0].dispatchEvent({ type: 'click' });
 await waitFor(() => settingsModal.classList.contains('on'));
 check('settings: gear opens the modal', settingsModal.classList.contains('on'));
-const providerSel = container2.querySelector('.dock-settings select');
 const settingsInputs = container2.querySelectorAll('.dock-settings input');
-await waitFor(() => providerSel && providerSel.value === 'hermes');
+await waitFor(() => container2.querySelectorAll('.dock-provider-card').length === 5);
 check('settings: opening the modal loads settings from the server',
   settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET'));
-check('settings: provider select shows the saved provider', providerSel && providerSel.value === 'hermes');
+const providerCards = container2.querySelectorAll('.dock-provider-card');
+check('settings: provider cards render for all five providers, Claude included',
+  providerCards.length === 5 && providerCards.some((c) => c.textContent.includes('Claude')));
+const activeCard = providerCards.find((c) => c.classList.contains('active'));
+check('settings: the saved provider (Hermes) is the active card',
+  !!activeCard && activeCard.textContent.includes('Hermes'));
+check('settings: cards show state (Hermes: active brain, OpenAI: needs a key, OpenCode: no key needed)',
+  activeCard.textContent.includes('Active brain') &&
+  providerCards.find((c) => c.textContent.includes('OpenAI')).textContent.includes('Needs a key') &&
+  providerCards.find((c) => c.textContent.includes('OpenCode')).textContent.includes('No key needed'));
 check('settings: base URL + model filled from the server',
   settingsInputs[0] && settingsInputs[0].value === 'http://localhost:8642/v1' &&
   settingsInputs[1] && settingsInputs[1].value === 'hermes-agent');
 check('settings: key field starts empty (the key is never sent to the editor)',
   settingsInputs[2] && settingsInputs[2].value === '');
-// Switch provider -> the preset fills base URL + model + hint.
-providerSel.value = 'opencode';
-providerSel.dispatchEvent({ type: 'change' });
-check('settings: switching provider fills the preset base URL + model',
+// One click on a card switches the brain: provider-only POST, form refills.
+const opencodeCard = providerCards.find((c) => c.textContent.includes('OpenCode'));
+opencodeCard.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.provider === 'opencode'));
+check('settings: clicking a card switches with a provider-only POST (one click, no key retyped)',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' &&
+    c.body && Object.keys(c.body).length === 1 && c.body.provider === 'opencode'));
+await waitFor(() => settingsInputs[0].value === 'http://127.0.0.1:8080/v1');
+check('settings: switching provider fills the stored base URL + model',
   settingsInputs[0].value === 'http://127.0.0.1:8080/v1' && settingsInputs[1].value === 'opencode/hy4-flash-free');
+check('settings: switch result names the active brain',
+  container2.querySelector('.dock-settings .result').textContent.includes('Active brain: OpenCode'));
+check('settings: the previous brain card now shows its key is saved',
+  container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes')).textContent.includes('Key saved'));
 // Test connection with an empty key field: the probe must not carry a key.
 const settingsBtns = container2.querySelectorAll('.dock-settings button');
 const testBtn = settingsBtns.find((b) => b.textContent === 'Test connection');
@@ -545,17 +584,29 @@ await waitFor(() => container2.querySelector('.dock-settings .result').textConte
 check('settings: test result shows Connection OK + the model list',
   container2.querySelector('.dock-settings .result').textContent.includes('hermes-agent'));
 // Save with a typed key: the key goes out once, then the field is cleared.
+// (There are two POSTs by now — the card-click switch and this save —
+// so the save is the one carrying the typed key.)
 settingsInputs[2].value = 'typed-secret-1';
 const saveBtn = settingsBtns.find((b) => b.textContent === 'Save');
 saveBtn.dispatchEvent({ type: 'click' });
-await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST'));
-const saveCall = settingsCalls.find((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST');
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.apiKey === 'typed-secret-1'));
+const saveCall = settingsCalls.find((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.apiKey === 'typed-secret-1');
 check('settings: save posts the provider + the typed key',
   saveCall && saveCall.body.provider === 'opencode' && saveCall.body.apiKey === 'typed-secret-1');
 await waitFor(() => settingsInputs[2].value === '');
 check('settings: key field is cleared after save (never kept in the form)', settingsInputs[2].value === '');
 check('settings: save result says Settings saved.',
   container2.querySelector('.dock-settings .result').textContent.includes('Settings saved.'));
+// Clicking a provider without a stored key switches the brain but says
+// the key is still needed (one setup step; later switches are one click).
+const claudeCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Claude'));
+claudeCard.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.provider === 'claude'));
+await waitFor(() => settingsInputs[0].value === 'https://api.anthropic.com/v1');
+check('settings: Claude card switches to the Anthropic base URL + model',
+  settingsInputs[0].value === 'https://api.anthropic.com/v1' && settingsInputs[1].value === 'claude-sonnet-5-5');
+check('settings: switching to a provider without a key says the key is needed',
+  container2.querySelector('.dock-settings .result').textContent.includes('Needs a key'));
 // The chat-header gear opens Settings too (second .dock-settings-btn).
 const getsBefore = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length;
 gearBtns[1].dispatchEvent({ type: 'click' });

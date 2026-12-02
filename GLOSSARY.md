@@ -249,21 +249,36 @@ outcome)
 ### AI
 
 **Provider**:
-A **Provider** is one AI backend Dock talks to over OpenAI chat
-completions — a preset (`openai`, `hermes`, `opencode`, `custom`) with a
-base URL, a model, whether it needs a key, and whether it speaks JSON
-mode. Resolution order per field: environment variable
+A **Provider** is one AI backend Dock talks to — a preset (`openai`,
+`hermes`, `opencode`, `custom`, `claude`) with a base URL, a model,
+whether it needs a key, whether it speaks JSON mode, and its wire
+shape (`api`: `openai` for chat completions, `anthropic` for Claude's
+Messages API). Resolution order per field: environment variable
 (`DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
-`DOCK_AI_API_KEY`) > config file > preset default.
+`DOCK_AI_API_KEY`) > this provider's stored settings (config file)
+> preset default. Each provider keeps its own base URL, model and
+key, so switching provider never loses another provider's setup.
 Not: the MCP server, nor the local offline mode (which is not a provider).
 _Avoid_: model (one setting of a provider, not the provider itself), LLM
+
+**AI brain**:
+The **AI brain** is the provider currently doing the thinking — the
+active provider in AI settings. Switching brains is one click: a
+provider card in Settings → AI, or `POST /api/v1/settings/ai` with
+`{provider}` only. A brain set up once switches with no retyping —
+its key is stored per provider — except the first time a provider
+still needs its key.
+Not: the model (one setting of a brain), nor local mode (no brain at all).
+_Avoid_: engine (that is Dock's own OOXML engine, not the AI)
 
 **AI settings**:
 **AI settings** are the saved provider choice — provider, base URL,
 model, API key — kept in `~/.config/dock-anything/config.json` (mode
 `0600`), edited in Settings → AI in the editor, with `dock ai`, or over
-`POST /api/v1/settings/ai`. The key is never returned, logged, or stored
-in the browser; the public view reports only `hasKey`.
+`POST /api/v1/settings/ai`. Settings are stored per provider, and the
+editor shows one card per provider: clicking a card switches the brain
+with one click. The key is never returned, logged, or stored
+in the browser; the public view reports only `hasKey` (per provider).
 Not: the environment variables (they override the saved settings, they
 are not the settings themselves).
 _Avoid_: config (too broad — say AI settings for the provider choice)
@@ -271,7 +286,9 @@ _Avoid_: config (too broad — say AI settings for the provider choice)
 **Test connection**:
 A **Test connection** is a real probe of the configured provider —
 `GET {baseUrl}/models` — reporting ok + the model list, or the failure
-reason. It never claims success without asking the provider.
+reason. It never claims success without asking the provider. For
+Claude the probe authenticates with `x-api-key` + `anthropic-version`,
+never a Bearer token.
 Not: the chat capability probe (`GET /api/v1/chat`), which only reports
 the current mode and model without contacting the provider.
 _Avoid_: health check (that is the server's own `/health`)

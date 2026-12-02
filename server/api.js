@@ -387,13 +387,14 @@ async function handle(req, res, url) {
         fileCfg: Object.assign({}, fileCfg, body),
       });
       // The candidate key wins for this probe; an empty/absent candidate
-      // key falls back to the stored key, so the Settings form can test
-      // without retyping a key it never sees.
+      // key falls back to the stored key FOR THE CANDIDATE PROVIDER, so
+      // the Settings form can test without retyping a key it never sees
+      // — and never borrows another provider's key.
       key = (typeof body.apiKey === 'string' && body.apiKey !== '')
         ? body.apiKey
-        : (fileCfg.apiKey || fileCfg.DOCK_AI_API_KEY || '');
+        : AI.getApiKeyFor(candidate.provider, { fileCfg });
     }
-    const probe = await AI.testProvider({ baseUrl: candidate.baseUrl, model: candidate.model, apiKey: key });
+    const probe = await AI.testProvider({ baseUrl: candidate.baseUrl, model: candidate.model, apiKey: key, api: candidate.api });
     json(res, 200, Object.assign({ ok: true }, probe, { provider: candidate.provider, mode: candidate.mode }));
     return true;
   }

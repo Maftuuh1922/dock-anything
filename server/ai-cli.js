@@ -10,7 +10,7 @@
  *
  *   dock ai                  show the current AI settings (same as status)
  *   dock ai status           provider, base URL, model, mode, key set/not set
- *   dock ai providers        list the presets: openai, hermes, opencode, custom
+ *   dock ai providers        list the presets: openai, hermes, opencode, custom, claude
  *   dock ai set --provider <id> [--base-url <url>] [--model <m>] [--api-key <key>]
  *                            save settings (only the flags given are changed;
  *                            --api-key '' clears the stored key)
@@ -38,7 +38,7 @@ function usage() {
     'and is never printed, logged or echoed back.',
     '',
     '  status     show provider, base URL, model, mode, key set/not set',
-    '  providers  list the presets: openai, hermes, opencode, custom',
+    '  providers  list the presets: openai, hermes, opencode, custom, claude',
     '  set        save settings (only the flags given are changed)',
     '  test       probe the configured provider and print the result',
   ].join('\n'));
@@ -122,7 +122,7 @@ async function runAi(argv) {
 
   if (sub === 'test') {
     const s = AI.resolveProviderConfig();
-    const probe = await AI.testProvider({ baseUrl: s.baseUrl, model: s.model, apiKey: AI.getApiKey() });
+    const probe = await AI.testProvider({ baseUrl: s.baseUrl, model: s.model, apiKey: AI.getApiKey(), api: s.api });
     if (probe.ok) {
       console.log(`connection ok: ${probe.baseUrl} (provider ${s.provider}, model ${probe.model || s.model})`);
       console.log(`models: ${probe.models.length ? probe.models.join(', ') : '(none listed)'}`);

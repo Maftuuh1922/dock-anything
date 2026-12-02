@@ -7,15 +7,22 @@
  *           saved, file, bytes }
  *
  * Modes:
- *   - provider: an OpenAI-compatible chat-completions endpoint. Which
- *     provider, base URL, model and key come from lib/ai-providers.js
- *     (presets: openai, hermes, opencode, custom; resolution env >
- *     config file > preset default). The key is NEVER logged, printed
- *     or committed — it only ever travels in the Authorization header
- *     of the provider request itself. Providers whose jsonMode is false
- *     (Hermes, OpenCode Bridge) get no response_format and a lenient
- *     envelope parse: a JSON object found inside prose is used, and
- *     plain text becomes the reply with no actions.
+ *   - provider: a chat endpoint. Which provider, base URL, model and key
+ *     come from lib/ai-providers.js (presets: openai, hermes, opencode,
+ *     custom, claude; resolution env > config file > preset default).
+ *     The key is NEVER logged, printed or committed — it only ever
+ *     travels in the Authorization (or x-api-key) header of the provider
+ *     request itself. Two wire shapes, chosen by the preset's `api`:
+ *       - 'openai': OpenAI-compatible chat completions
+ *         (POST {baseUrl}/chat/completions). Providers whose jsonMode is
+ *         false (Hermes, OpenCode Bridge) get no response_format and a
+ *         lenient envelope parse: a JSON object found inside prose is
+ *         used, and plain text becomes the reply with no actions.
+ *       - 'anthropic': Anthropic's Messages API (POST {baseUrl}/messages,
+ *         x-api-key + anthropic-version headers, the system prompt as a
+ *         top-level field, content blocks in the reply). Claude has no
+ *         response_format, so — like Hermes — the system prompt asks for
+ *         JSON and the reply is parsed leniently.
  *   - local: deterministic Indonesian + English intents, no network, no key:
  *     summary, wordcount, structure, find, replace (tracked), insert
  *     paragraph (tracked). Works fully offline.
@@ -342,7 +349,8 @@ async function callProvider({ message, history, doc, fetchImpl }) {
   // come from the same snapshot.
   const fileCfg = AI.readAiConfig();
   const cfg = AI.resolveProviderConfig({ fileCfg });
-  // The key is read here and used ONLY as the Authorization header value.
+  // The key is read here and used ONLY as the Authorization / x-api-key
+  // header value.
   const apiKey = AI.getApiKey({ fileCfg });
   if (cfg.needsKey && !apiKey) {
     throw new Error('provider mode needs an API key — set it in Settings → AI, or DOCK_AI_API_KEY (or apiKey in ~/.config/dock-anything/config.json)');
@@ -361,14 +369,22 @@ async function callProvider({ message, history, doc, fetchImpl }) {
     'User request: ' + message,
   ].join('\n');
 
-  const messages = [{ role: 'system', content: CHAT_SYSTEM_PROMPT }];
+  const historyMessages = [];
   for (const m of Array.isArray(history) ? history : []) {
     if (m && typeof m.role === 'string' && typeof m.content === 'string') {
-      messages.push({ role: m.role, content: m.content });
+      historyMessages.push({ role: m.role, content: m.content });
     }
   }
-  messages.push({ role: 'user', content: userContent });
+  const userMessage = { role: 'user', content: userContent };
 
+  if (cfg.api === 'anthropic') {
+    return callAnthropic({ cfg, apiKey, fetchFn, historyMessages, userMessage });
+  }
+  return callOpenAi({ cfg, apiKey, fetchFn, historyMessages, userMessage });
+}
+
+async function callOpenAi({ cfg, apiKey, fetchFn, historyMessages, userMessage }) {
+  const messages = [{ role: 'system', content: CHAT_SYSTEM_PROMPT }, ...historyMessages, userMessage];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
   let res;
@@ -411,6 +427,61 @@ async function callProvider({ message, history, doc, fetchImpl }) {
     throw new Error('provider returned an empty chat completion');
   }
   return parseEnvelope(content, { jsonMode: cfg.jsonMode });
+}
+
+/**
+ * Anthropic Messages API (Claude). Not OpenAI-compatible: the system
+ * prompt is a top-level field (messages only carry user/assistant
+ * roles), auth is x-api-key + anthropic-version, max_tokens is
+ * required, and the reply is content blocks — text blocks are
+ * concatenated, then parsed leniently (Claude has no response_format,
+ * so the system prompt asks for JSON, exactly like Hermes).
+ */
+async function callAnthropic({ cfg, apiKey, fetchFn, historyMessages, userMessage }) {
+  const messages = historyMessages
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .concat([userMessage]);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  let res;
+  try {
+    res = await fetchFn(cfg.baseUrl + '/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': AI.ANTHROPIC_VERSION,
+      },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 4096,
+        system: CHAT_SYSTEM_PROMPT,
+        messages,
+      }),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`provider error: HTTP ${res.status}${body ? ' — ' + body.slice(0, 200) : ''}`);
+  }
+  let data;
+  try {
+    data = await res.json();
+  } catch (e) {
+    throw new Error('provider returned invalid JSON: ' + e.message);
+  }
+  const blocks = data && Array.isArray(data.content) ? data.content : [];
+  const content = blocks
+    .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('');
+  if (!content.trim()) {
+    throw new Error('provider returned an empty message');
+  }
+  return parseEnvelope(content, { jsonMode: false });
 }
 
 /* ------------------------------------------------------------------ */
