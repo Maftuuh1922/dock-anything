@@ -4,6 +4,7 @@
 
 ### Added
 - **npm packaging** (`package.json`, `.npmignore`, `tests/npm-package.test.mjs`): the published tarball now contains every file `dock` reads at runtime — `demo/` (the page `dock serve` serves at `/` and `/doc`), `dist/dock-anything.embed.js` (served at `/dock-anything.embed.js`), and `site/` (`dock build` reads it via `scripts/build-site.cjs`); previously all three were missing from the tarball, so a global npm install served a broken editor. `dist/*.tgz` stays out, and the stale committed `dist/dock-anything-1.5.0.tgz` is removed. `prepublishOnly` runs the packaging test, which fails if any runtime file is dropped from `files`. Publish guide in README ("Publishing to npm (owner only)"); publishing itself is owner-only and has not been done.
+- **`dock update` / `dock update --check`** (`lib/update.js`, `tests/update.test.mjs`): one-command self-update to the latest GitHub release — a git checkout updates with `git pull --ff-only` (master/main only), a global install updates from the release `.tgz` asset or a shallow clone of the tag (`npm pack` + `npm i -g --prefix` into the prefix the install came from); the new binary is verified (`--version`) before success is reported, and a failed verification rolls the old install back; `--check` only reports; an unknown install kind or a failed step refuses with the manual equivalent. User data is never touched. The package is not on the npm registry, so `npm install -g dock-anything@latest` is never attempted. Real sample outputs: `examples/update-sample.md`.
 
 ## 1.6.0 — 2026-12-02
 
