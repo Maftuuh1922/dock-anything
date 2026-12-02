@@ -27,6 +27,9 @@
  *                                  source (JSON/CSV file, URL, command output)
  *   dock refresh <file.docx>       re-resolve bindings, rewrite the document,
  *                                  re-run verification (never writes on FAIL)
+ *   dock refresh --all             refresh every .docx in the workspace
+ *                                  (spec story 17 — one failure never aborts
+ *                                  the rest; exit 1 if any file failed)
  *   dock kit [dir]                 write AGENTS.md + SKILL.md + .mcp.json
  *   dock text <file.docx>          print plain text
  *   dock check <file.docx>         validate package + report structure
@@ -563,8 +566,35 @@ async function main() {
   }
 
   if (cmd === 'refresh') {
+    if (process.argv[3] === '--all') {
+      const asJson = flag('--json');
+      const res = await BINDINGS.refreshAll({ dir: process.cwd() });
+      if (asJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        for (const f of res.files) {
+          if (!f.ok) {
+            const why = (f.errors || []).map((e) => e.error).join('; ') ||
+              (f.verify ? REPORT.verifySummary(f.verify) : 'gagal');
+            console.log(`refresh ${f.file}: GAGAL — ${why} (dokumen TIDAK ditulis)`);
+          } else if (f.bindings === 0) {
+            console.log(`refresh ${f.file}: tidak ada binding`);
+          } else {
+            const changed = (f.updated || []).filter((u) => u.changed);
+            console.log(`refresh ${f.file}: ${f.updated.length} binding(s)` +
+              (changed.length ? `, ${changed.length} berubah` : ', tidak ada perubahan'));
+            for (const u of changed) console.log(`  • ${u.binding}: ${u.oldValue} → ${u.newValue}`);
+          }
+        }
+        console.log(res.ok
+          ? `refresh --all: ${res.files.length} dokumen, semua OK`
+          : 'refresh --all: ada dokumen yang gagal — perbaiki sumber/binding lalu refresh ulang');
+      }
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
     const fileArg = process.argv[3];
-    if (!fileArg) throw new Error('usage: dock refresh <file.docx> [--out f] [--project P] [--json]');
+    if (!fileArg) throw new Error('usage: dock refresh <file.docx> [--out f] [--project P] [--json] | dock refresh --all [--json]');
     const target = resolveTarget(fileArg);
     const out = path.resolve(arg('--out', target.file));
     const asJson = flag('--json');

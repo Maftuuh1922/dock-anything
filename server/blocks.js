@@ -189,6 +189,11 @@ function build(spec) {
         lists.push({ id: p.id, kind });
       }
     } else if (type === 'table') {
+      // The spec field is "header", not "headers" — fail loudly with a
+      // hint instead of silently rendering an empty header row (#21).
+      if (b.headers !== undefined) {
+        throw new Error('table block uses "headers" — did you mean "header"? (table blocks take "header": [...])');
+      }
       const t = table(b.header || b.columns || [], b.rows || [], doc.proof);
       doc.blocks.push(t);
       if (b.source) PROOF.addRef(doc.proof, t.id, b.source);

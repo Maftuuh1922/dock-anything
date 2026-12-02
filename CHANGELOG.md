@@ -51,6 +51,14 @@ On branch `feat/v1.6.0-roadmap`, pending owner review (no merge, tag, or release
 - **Upload fidelity (gate before this release)**: documents now round-trip losslessly —
   pass-through for untouched ZIP entries and XML (fidelity suite 121/121); the editor
   preview shows the uploaded document as it is.
+- **Final code review (#21)**: verify no longer treats ordinary words ("Nota",
+  "Kontrak") as reference numbers (a duplicate "TA"/"KERJA" false FAIL is gone, a
+  real duplicate "No. 123" is still caught); the editorial board resolves
+  table-cell sources by block id, not table position (a source on a later table
+  no longer hides an unsourced number in an earlier one); `dock refresh --all`
+  refreshes every document in the workspace (spec story 17); a table spec with
+  "headers" fails loudly with a hint instead of silently dropping the header row;
+  `npm test` now runs every suite (708 checks).
 - Footnote marker inside `word/footnotes.xml` is `<w:footnoteRef/>` (was
   `<w:footnoteReference>`), so LibreOffice 24.2 loads footnote documents again.
 - `dock generate` with a `header` table field, `insert_table` empty cells, and the
@@ -58,8 +66,8 @@ On branch `feat/v1.6.0-roadmap`, pending owner review (no merge, tag, or release
   CLI, chat, MCP and REST.
 
 ### Tests
-- 701 checks passing, 0 failing (322 via `npm test` + 379 in separately-run suites),
-  e2e SKIP (no Playwright/Chromium in this environment). See README "Tests".
+- 708 checks passing, 0 failing (all via `npm test`), e2e SKIP (no
+  Playwright/Chromium in this environment). See README "Tests".
 
 
 ## 1.5.0 — 2026-12-01

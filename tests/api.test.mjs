@@ -111,6 +111,21 @@ test('render rejects a bad spec', async () => {
   assert.equal(r.status, 400);
 });
 
+// Regression (ticket #21): a table spec with "headers" (plural) fails
+// loudly with a hint, never silently renders an empty header row.
+// (422: the render handler's status for an unprocessable spec.)
+test('render rejects a table spec that uses "headers" instead of "header"', async () => {
+  const r = await fetch(BASE + '/api/v1/render', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      title: 'T',
+      blocks: [{ type: 'table', headers: ['A'], rows: [['1']] }],
+    }),
+  });
+  assert.equal(r.status, 422);
+  assert.match((await r.json()).error, /did you mean "header"/);
+});
+
 test('convert markdown to docx', async () => {
   const md = '# Laporan\n\n## Bagian\n\nIsi paragraf.\n\n- satu\n- dua\n';
   const r = await fetch(BASE + '/api/v1/convert?from=md&to=docx', {

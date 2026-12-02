@@ -99,7 +99,7 @@ Node 18+ is the only requirement — there are **no dependencies to install**.
 | **Goal loop** | `dock goal "buatkan faktur untuk PT Senja, jatuh tempo 14 hari"` — generate → verify → fix → verify until PASS, with a final report naming what is still a placeholder |
 | **AI chat** | `dock chat out.docx -m "ringkas dokumen ini"` — chat with a document while editing; edits land as tracked changes and are verified before saving (works offline in local mode) |
 | **Proof chain** | Numbers cite their source, clauses cite their reference; `dock verify` cross-checks totals, dates, party names and reference numbers, and every check cites its evidence |
-| **Live documents** | `dock bind out.docx dk3/r1c1 --csv-file data.csv --row 1 --column Harga` + `dock refresh out.docx` — change the source, the document updates and re-verifies |
+| **Live documents** | `dock bind out.docx dk3/r1c1 --csv-file data.csv --row 1 --column Harga` + `dock refresh out.docx` (or `dock refresh --all` for the whole workspace) — change the source, the document updates and re-verifies |
 | **Negotiation** | `dock negotiate a.docx b.docx --bounds bounds.json` — two agents redline toward the middle inside human-set bounds; you approve the final diff with `dock review` |
 | **Editorial board** | `dock board out.docx` — drafter, fact, legal and style review one document; safe fixes are tracked changes |
 | **Organisational memory** | `dock index` + `dock precedent` — "a contract like this had trouble in clause 7 last year" |
@@ -358,13 +358,13 @@ copied from an older README.
 |---|---|---|
 | engine | 31/31 | round-trip, fonts, spacing, lists, tables, page setup |
 | MCP | 70/70 | real JSON-RPC, 26 tools, persisted Word edits |
-| API (REST) | 27/27 | render/convert/batch/chat/goal/bind/refresh + tenant auth |
+| API (REST) | 28/28 | render/convert/batch/chat/goal/bind/refresh + tenant auth |
 | CLI | 15/15 | generate/verify/goal/board/keys/embed and friends |
 | goal | 14/14 | goal loop: generate → verify → fix → verify |
 | negotiation | 16/16 | two agents redline inside human bounds |
-| board | 13/13 | editorial board (drafter, fact, legal, style) |
-| proof | 36/36 | provenance + round-trip-stable block identity |
-| bindings | 10/10 | bind/refresh against JSON/CSV/URL/command |
+| board | 14/14 | editorial board (drafter, fact, legal, style) |
+| proof | 39/39 | provenance + round-trip-stable block identity |
+| bindings | 12/12 | bind/refresh against JSON/CSV/URL/command, incl. `refresh --all` |
 | evidence-report | 17/17 | every verify check cites block + source |
 | index | 8/8 | organisational memory index |
 | embed | 7/7 | bundle + web component + iframe + `dock embed` |
@@ -374,18 +374,15 @@ copied from an older README.
 | precedent | 22/22 | precedent warnings + cross-document audit |
 | site-assets | 12/12 | landing-page art + assets |
 | e2e | SKIP | no Playwright/Chromium in this environment |
-| fidelity * | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
-| chat * | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
-| editor * | 36/36 | editor widget in a DOM shim (ribbon, TOC, footnotes) |
-| images * | 62/62 | OOXML images as first-class model content |
-| ooxml-parts * | 138/138 | headers/footers, footnotes, TOC, comments |
+| fidelity | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
+| chat | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
+| editor | 36/36 | editor widget in a DOM shim (ribbon, TOC, footnotes) |
+| images | 62/62 | OOXML images as first-class model content |
+| ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
 
-\* Run separately (`node tests/<suite>.test.mjs`) — not wired into `npm test`.
-
-**Total: 701 checks passing, 0 failing** (322 via `npm test` + 379 in the
-separately-run suites), e2e SKIP. Every save path is cross-checked: ZIP
-integrity, XML well-formedness, and the presence of `w:rFonts`, `w:jc`,
-`w:numPr`, `w:tbl`, `numbering.xml`.
+**Total: 708 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
+save path is cross-checked: ZIP integrity, XML well-formedness, and the
+presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
 
 ## Design notes
 

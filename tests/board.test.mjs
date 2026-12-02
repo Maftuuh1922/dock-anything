@@ -314,6 +314,41 @@ test('fact checker flags a table number with no recorded source (proof)', async 
   assert.equal(r.verify.output.ok, true, 'an informational finding must not fail verify');
 });
 
+// Regression (ticket #21): cell sources resolve by the table's own block
+// id (stable since #23), never by table position. The first table has an
+// unsourced amount and the second table has a sourced amount at the same
+// row/column — the first table's number must still be flagged, not
+// mis-attributed to the second table's source.
+test('fact: an unsourced number is flagged even when a later table has a sourced cell at the same position', async () => {
+  const spec = {
+    title: 'DUA TABEL',
+    blocks: [
+      {
+        type: 'table',
+        header: ['Item', 'Jumlah'],
+        rows: [
+          ['Jasa', '100000'],
+          ['Total', '100000'],
+        ],
+      },
+      {
+        type: 'table',
+        header: ['Item', 'Jumlah'],
+        rows: [
+          ['Barang', { value: '200000', source: { kind: 'data-row', ref: 'po.csv:row 3' } }],
+          ['Total', '200000'],
+        ],
+      },
+    ],
+  };
+  const file = await writeDoc('duatabel.docx', spec);
+  const r = await BOARD.runBoard({ file, out: path.join(tmp, 'duatabel.board.docx'), onLog: () => {} });
+  const fact = r.findings.filter((f) => f.role === 'fact' && f.check === 'number without source');
+  assert.equal(fact.length, 1, JSON.stringify(r.findings));
+  assert.match(fact[0].reason, /100000/);
+  assert.equal(r.verify.output.ok, true);
+});
+
 /* ------------------------------------------------------------------ */
 /* the verify gate: a fix that would break verify is reverted          */
 /* ------------------------------------------------------------------ */

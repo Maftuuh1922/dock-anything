@@ -388,6 +388,49 @@ test('verify passes unique reference numbers and clause numbers', () => {
   assert.equal(result.ok, true);
 });
 
+// Regression (ticket #21): ordinary words must not be read as reference
+// numbers. "Nota" contains "No" and "Kontrak" is itself a label word —
+// neither makes the following word a reference number, so two identical
+// "Nota Kontrak …" lines must not fail verify as a duplicate reference.
+test('verify does not treat "Nota" or "Kontrak" as reference-number labels', () => {
+  const doc = BLOCKS.build({
+    title: 'NOTA',
+    blocks: [
+      { type: 'paragraph', text: 'Nota Kontrak Kerja Sama' },
+      { type: 'paragraph', text: 'Nota Kontrak Kerja Sama' },
+    ],
+  });
+  const c = check(VERIFY.verifyDoc(doc), 'reference numbers not duplicated');
+  assert.equal(c.ok, true);
+  assert.doesNotMatch(c.detail, /"TA"|"KERJA"/);
+});
+
+test('verify still catches a real duplicate written as "No. 123"', () => {
+  const doc = BLOCKS.build({
+    title: 'SURAT',
+    blocks: [
+      { type: 'paragraph', text: 'No. 123' },
+      { type: 'paragraph', text: 'No. 123' },
+    ],
+  });
+  const c = check(VERIFY.verifyDoc(doc), 'reference numbers not duplicated');
+  assert.equal(c.ok, false);
+  assert.match(c.detail, /"123"/);
+});
+
+// Regression (ticket #21): the table spec field is "header", not
+// "headers" — a plural must fail loudly with a hint, never silently
+// produce an empty header row.
+test('build throws a helpful error when a table spec uses "headers"', () => {
+  assert.throws(
+    () => BLOCKS.build({
+      title: 'T',
+      blocks: [{ type: 'table', headers: ['A'], rows: [['1']] }],
+    }),
+    /did you mean "header"/,
+  );
+});
+
 // --- existing checks + evidence -------------------------------------------------
 
 test('existing checks still catch empty cells and placeholders, with evidence', () => {

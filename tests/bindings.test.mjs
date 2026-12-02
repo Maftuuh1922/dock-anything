@@ -219,3 +219,74 @@ test('re-binding the same target replaces the old binding', async () => {
   assert.equal(store.bindings[0].source.ref, 'data2.json');
   assert.match(textOf(file), /555000/);
 });
+
+/* ------------------------------------------------------------------ */
+/* refresh --all (ticket #21, story 17): every document derived from   */
+/* a changed source, not one file at a time                            */
+/* ------------------------------------------------------------------ */
+
+const runIn = (dir) => (...args) => spawnSync(process.execPath, [DOCK, ...args],
+  { cwd: dir, encoding: 'utf8' });
+
+test('refresh --all updates every bound document in the workspace', () => {
+  const dir = path.join(tmp, 'all');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(SPEC, null, 2));
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ harga: 100000, total: 100000 }, null, 2));
+  const runAll = runIn(dir);
+  const okAll = (res, msg) => {
+    assert.equal(res.status, 0, `${msg} — exit ${res.status}\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+    return res.stdout;
+  };
+  for (const name of ['a.docx', 'b.docx', 'c.docx']) okAll(runAll('generate', 'spec.json', name), `generate ${name}`);
+  for (const name of ['a.docx', 'b.docx']) {
+    const para = JSON.parse(okAll(runAll('structure', name, '--json'), `structure ${name}`))
+      .blocks.find((b) => b.text === 'Belum terisi');
+    okAll(runAll('bind', name, para.id, '--json-file', 'data.json', '--path', 'harga'), `bind ${name}`);
+  }
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ harga: 250000, total: 250000 }, null, 2));
+  const out = okAll(runAll('refresh', '--all', '--json'), 'refresh --all');
+  const res = JSON.parse(out);
+  assert.equal(res.ok, true, out);
+  assert.equal(res.files.length, 3, out);
+  const byFile = Object.fromEntries(res.files.map((f) => [f.file, f]));
+  assert.equal(byFile['a.docx'].ok, true);
+  assert.equal(byFile['b.docx'].ok, true);
+  assert.equal(byFile['c.docx'].ok, true, 'a document without bindings is reported, not an error');
+  assert.equal(byFile['c.docx'].bindings, 0);
+  assert.match(okAll(runAll('text', 'a.docx'), 'text a'), /250000/);
+  assert.match(okAll(runAll('text', 'b.docx'), 'text b'), /250000/);
+  assert.match(okAll(runAll('text', 'c.docx'), 'text c'), /Belum terisi/);
+});
+
+test('refresh --all reports a verify-breaking document without writing it', () => {
+  const dir = path.join(tmp, 'all-broken');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ harga: 100000, total: 100000 }, null, 2));
+  const runAll = runIn(dir);
+  const okAll = (res, msg) => {
+    assert.equal(res.status, 0, `${msg} — exit ${res.status}\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+    return res.stdout;
+  };
+  const spec = {
+    title: 'Faktur',
+    blocks: [
+      { type: 'table', header: ['Item', 'Jumlah'], rows: [['Jasa', '100000'], ['Total', '100000']] },
+    ],
+  };
+  fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(spec, null, 2));
+  okAll(runAll('generate', 'spec.json', 'd.docx'), 'generate d');
+  const table = JSON.parse(okAll(runAll('structure', 'd.docx', '--json'), 'structure d'))
+    .blocks.find((b) => b.type === 'table');
+  okAll(runAll('bind', 'd.docx', `${table.id}/r1c1`, '--json-file', 'data.json', '--path', 'harga'), 'bind d');
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ harga: 250000, total: 100000 }, null, 2));
+  const before = sha(path.join('all-broken', 'd.docx'));
+  const res = runAll('refresh', '--all', '--json');
+  assert.equal(res.status, 1, `refresh --all must exit 1\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  const parsed = JSON.parse(res.stdout);
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.files.length, 1);
+  assert.equal(parsed.files[0].ok, false);
+  assert.match(JSON.stringify(parsed.files[0].verify), /table totals match row sums/);
+  assert.equal(sha(path.join('all-broken', 'd.docx')), before, 'the broken document must not be written');
+});
