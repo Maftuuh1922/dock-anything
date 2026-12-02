@@ -2,7 +2,7 @@
 
 ## 1.6.0 — 2026-12-02
 
-On branch `feat/v1.6.0-roadmap`, pending owner review (no merge, tag, or release yet).
+Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).
 
 ### Added
 - **Goal loop** (`lib/goal.js`, `dock goal`, MCP `dock_generate` with `goal`, `POST /api/v1/goal`):
