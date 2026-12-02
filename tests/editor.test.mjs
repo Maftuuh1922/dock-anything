@@ -245,6 +245,19 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 globalThis.window = globalThis;
 globalThis.document = documentShim;
+// Minimal window event registry: the editor listens for window resize, and
+// the test drives it (Node's globalThis has no addEventListener).
+const windowListeners = {};
+globalThis.addEventListener = (type, fn) => { (windowListeners[type] = windowListeners[type] || []).push(fn); };
+globalThis.removeEventListener = (type, fn) => {
+  const arr = windowListeners[type] || [];
+  const i = arr.indexOf(fn);
+  if (i >= 0) arr.splice(i, 1);
+};
+globalThis.dispatchEvent = (ev) => {
+  (windowListeners[ev.type] || []).slice().forEach((fn) => fn(ev));
+  return true;
+};
 globalThis.CustomEvent = CustomEventShim;
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
 globalThis.getSelection = () => ({
@@ -471,6 +484,103 @@ if (headingEl) {
     tocAfter.length === 2 && tocAfter[0].textContent.includes('Pembukaan'),
     tocAfter[0] ? tocAfter[0].textContent : 'no TOC');
 }
+
+// --- fit-to-width: a narrow canvas scales the page down on load ------------
+const container2 = new El('div');
+container2.dataset = {};
+const api2 = Editor.mount(container2, { locale: 'en', fileName: 'fit.docx' });
+const canvas2 = container2.querySelector('.dock-canvas');
+canvas2.clientWidth = 350; // a phone-width editor: Letter page (816px) cannot fit at 100%
+canvas2.scrollWidth = 855; // layout width of the scaled pages wrapper: (100/0.41)% of 350
+api2.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Halaman sempit.' }] }));
+const pages2 = container2.querySelector('.dock-pages');
+const zoomPct2 = container2.querySelector('.dock-zoom .item');
+check('fit-to-width: narrow canvas scales the page down on load',
+  /^scale\(0\.4\d*\)$/.test(pages2.style.transform || ''),
+  pages2.style.transform || 'no transform');
+check('fit-to-width: canvas is centred on the fitted page (not shifted right)',
+  canvas2.scrollLeft === (canvas2.scrollWidth - canvas2.clientWidth) / 2,
+  `scrollLeft=${canvas2.scrollLeft}`);
+check('fit-to-width: zoom label shows the fitted percentage',
+  zoomPct2 && zoomPct2.textContent === '41%',
+  zoomPct2 ? zoomPct2.textContent : 'no zoom label');
+check('fit-to-width: manual zoom is not overridden by a refit',
+  (() => { api2.setZoom(1); api2.fitZoom(); return (pages2.style.transform || '') === ''; })(),
+  pages2.style.transform || 'no transform');
+
+// --- fit-to-width: wide canvas stays 100%, refit follows a resize -----------
+const container3 = new El('div');
+container3.dataset = {};
+const api3 = Editor.mount(container3, { locale: 'en', fileName: 'fit3.docx' });
+const canvas3 = container3.querySelector('.dock-canvas');
+canvas3.clientWidth = 1200;
+api3.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Lebar dulu.' }] }));
+const pages3 = container3.querySelector('.dock-pages');
+check('fit-to-width: wide canvas keeps zoom 100%',
+  (pages3.style.transform || '') === '', pages3.style.transform || 'no transform');
+canvas3.clientWidth = 350;
+canvas3.scrollWidth = 855;
+api3.fitZoom();
+check('fit-to-width: refit after narrowing re-applies the fit',
+  /^scale\(0\.4\d*\)$/.test(pages3.style.transform || ''),
+  pages3.style.transform || 'no transform');
+check('fit-to-width: refit centres the canvas on the fitted page',
+  canvas3.scrollLeft === (canvas3.scrollWidth - canvas3.clientWidth) / 2,
+  `scrollLeft=${canvas3.scrollLeft}`);
+
+// --- fit-to-width: unmeasurable canvas (no layout) keeps zoom 100% ----------
+const container4 = new El('div');
+container4.dataset = {};
+const api4 = Editor.mount(container4, { locale: 'en', fileName: 'fit4.docx' });
+api4.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Tanpa ukuran.' }] }));
+const pages4 = container4.querySelector('.dock-pages');
+check('fit-to-width: unmeasurable canvas keeps zoom 100%',
+  (pages4.style.transform || '') === '', pages4.style.transform || 'no transform');
+
+// --- ribbon scroll fade: clipped ribbon groups advertise the scroll --------
+const editorSrcText = fs.readFileSync(path.join(ROOT, 'editor', 'dock-anything.js'), 'utf8');
+check('ribbon fade: CSS masks the ribbon right edge when more groups hide off-screen',
+  editorSrcText.includes('.dock-ribbon.more') && editorSrcText.includes('mask-image'),
+  'mask rule ' + (editorSrcText.includes('.dock-ribbon.more') ? 'present' : 'missing'));
+check('ribbon fade: scroll/resize updates the fade class',
+  typeof api.updateRibbonFade === 'function', 'typeof updateRibbonFade: ' + typeof api.updateRibbonFade);
+if (typeof api.updateRibbonFade === 'function') {
+  const container5 = new El('div');
+  container5.dataset = {};
+  const api5 = Editor.mount(container5, { locale: 'en', fileName: 'fade.docx' });
+  const ribbon5 = container5.querySelector('.dock-ribbon');
+  ribbon5.scrollWidth = 800; ribbon5.clientWidth = 350; ribbon5.scrollLeft = 0;
+  api5.updateRibbonFade();
+  check('ribbon fade: fade shows while more groups hide off-screen',
+    ribbon5.classList.contains('more'), 'more=' + ribbon5.classList.contains('more'));
+  ribbon5.scrollLeft = 450; // scrolled to the end: nothing more to the right
+  api5.updateRibbonFade();
+  check('ribbon fade: fade clears at the end of the scroll',
+    !ribbon5.classList.contains('more'), 'more=' + ribbon5.classList.contains('more'));
+}
+
+// --- resize: narrowing the window refits; destroy removes the listener -----
+const container6 = new El('div');
+container6.dataset = {};
+const api6 = Editor.mount(container6, { locale: 'en', fileName: 'resize.docx' });
+const canvas6 = container6.querySelector('.dock-canvas');
+canvas6.clientWidth = 1200;
+api6.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Resize.' }] }));
+const pages6 = container6.querySelector('.dock-pages');
+check('resize: wide canvas keeps zoom 100%',
+  (pages6.style.transform || '') === '', pages6.style.transform || 'no transform');
+canvas6.clientWidth = 350;
+canvas6.scrollWidth = 855;
+globalThis.dispatchEvent(new Event('resize'));
+check('resize: narrowing the window refits the page without an explicit call',
+  /^scale\(0\.4\d*\)$/.test(pages6.style.transform || ''),
+  pages6.style.transform || 'no transform');
+api6.destroy();
+canvas6.clientWidth = 1200;
+globalThis.dispatchEvent(new Event('resize'));
+check('resize: destroyed editor no longer refits (listener removed)',
+  /^scale\(0\.4\d*\)$/.test(pages6.style.transform || ''),
+  pages6.style.transform || 'no transform');
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);

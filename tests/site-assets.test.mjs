@@ -121,6 +121,62 @@ test('hero layout CSS: two columns on desktop, art below the headline on mobile'
   assert.match(css, /\.art\s*\{[^}]*order:\s*2/);
 });
 
+test('hero grid keeps the page gutter: no flush-to-edge hero at any width', () => {
+  const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
+  const grid = css.match(/\.hero \.grid\s*\{([^}]*)\}/);
+  assert.ok(grid, '.hero .grid rule exists');
+  const pad = grid[1].match(/padding:\s*([^;]+);/);
+  assert.ok(pad, '.hero .grid sets padding');
+  // split on spaces outside parens: clamp(52px, 7vw, 96px) is one value
+  const parts = [];
+  let cur = '', depth = 0;
+  for (const ch of pad[1].trim()) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ' ' && depth === 0) { if (cur) { parts.push(cur); cur = ''; } }
+    else cur += ch;
+  }
+  if (cur) parts.push(cur);
+  assert.ok(parts.length >= 2, `.hero .grid padding has a horizontal component (${pad[1]})`);
+  const horiz = parts[1];
+  assert.notEqual(horiz, '0', '.hero .grid horizontal padding is 0 — hero touches the viewport edge');
+  assert.match(horiz, /var\(--pad\)/, '.hero .grid horizontal padding is the page gutter');
+});
+
+test('touch targets: buttons reach 44px on small screens', () => {
+  const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
+  const mq620 = css.match(/@media \(max-width: 620px\) \{\n([\s\S]*?)\n  \}/);
+  assert.ok(mq620, '620px media block exists');
+  // min-height, not just padding: .btn sets line-height 14px, so 13px padding
+  // alone is only 40px, and .btn.small (8px padding) would beat a padding rule
+  // on specificity. min-height covers regular and small buttons alike.
+  assert.match(mq620[1], /\.btn\s*\{[^}]*min-height:\s*44px/,
+    '.btn gets min-height 44px at 620px (44px touch target, covers .btn.small too)');
+});
+
+test('mobile nav: hamburger button toggles the section nav', () => {
+  const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  assert.match(html, /<button[^>]*class="nav-toggle"[^>]*>/);
+  assert.match(html, /aria-controls="site-nav"/);
+  assert.match(html, /<nav[^>]*id="site-nav"/);
+  assert.match(html, /navToggle\.addEventListener\('click'/);
+  assert.match(html, /classList\.toggle\('open'\)/);
+});
+
+test('mobile nav CSS: hamburger replaces the link row at 1120px, dropdown panel when open', () => {
+  const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
+  assert.match(css, /\.nav-toggle\s*\{[^}]*display:\s*none/);
+  const mq1120 = css.match(/@media \(max-width: 1120px\) \{\n([\s\S]*?)\n  \}/);
+  assert.ok(mq1120, '1120px media block exists');
+  assert.match(mq1120[1], /\.nav-toggle\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(mq1120[1], /\.nav nav\s*\{[^}]*display:\s*none/);
+  assert.match(css, /\.nav\.open nav\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.nav\.open nav\s*\{[^}]*position:\s*absolute/);
+});
+
 test('docs/ is rebuilt from site/: assets copied through with identical bytes', () => {
   const built = fs.readFileSync(path.join(DOCS, 'index.html'), 'utf8');
   assert.match(built, /src="assets\/hero-art\.jpg"/);

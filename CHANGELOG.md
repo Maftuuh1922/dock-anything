@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Website responsiveness** (`site/index.html`, `editor/dock-anything.js`):
+  - Hero no longer touches the viewport edges: the hero grid kept the page
+    gutter (`var(--pad)`) instead of overriding it with `0`.
+  - Header navigation no longer wraps at ~1024px and no longer vanishes on
+    mobile: a hamburger button (≤1120px) opens the section links as a
+    dropdown panel; tapping a link closes it.
+  - Live demo editor fits the document to the canvas on narrow screens
+    (auto fit-to-width zoom; manual zoom still wins; zoom range now
+    25–200%) and centres the fitted page; the ribbon fades its right edge
+    while more groups hide off-screen.
+  - Buttons reach a 44px touch target on small screens (≤620px).
+
 ## 1.6.0 — 2026-12-02
 
 Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).

@@ -19,6 +19,7 @@
   if (!DK) throw new Error('DockAnything engine not loaded (engine/*.js first)');
 
   var TWIP_PX = 96 / 72 / 20; // twips → CSS px at 96dpi
+  var ZOOM_MIN = 0.25, ZOOM_MAX = 2; // zoom range, shared by slider, setZoom and fitZoom
 
   var I18N = {
     en: {
@@ -194,6 +195,7 @@
 .dock-tab.file{color:#fff;background:var(--dk-blue);margin-right:6px}
 .dock-tab.file:hover{background:#12458f}
 .dock-ribbon{background:#fff;border-bottom:1px solid var(--dk-line);padding:5px 6px 0;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;position:relative}
+.dock-ribbon.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%)}
 .dock-panel{display:none;align-items:stretch;min-height:80px}
 .dock-panel.on{display:flex}
 .dock-group{display:flex;flex-direction:column;justify-content:space-between;padding:0 7px;border-right:1px solid #e6e8eb;flex:0 0 auto}
@@ -420,7 +422,7 @@
     var zoomOut = h('button', 'dock-btn sq', '−');
     var zoomRange = document.createElement('input');
     zoomRange.type = 'range';
-    zoomRange.min = '50'; zoomRange.max = '200'; zoomRange.step = '10'; zoomRange.value = '100';
+    zoomRange.min = String(ZOOM_MIN * 100); zoomRange.max = String(ZOOM_MAX * 100); zoomRange.step = '10'; zoomRange.value = '100';
     var zoomIn = h('button', 'dock-btn sq', '+');
     var zoomPct = h('span', 'item', '100%');
     zoomWrap.append(zoomOut, zoomRange, zoomIn, zoomPct);
@@ -559,6 +561,7 @@
       doc: null,
       dirty: false,
       zoom: 1,
+      zoomManual: false,
       track: !!cfg.trackChanges,
       history: [],
       future: [],
@@ -845,8 +848,52 @@
         current.body.appendChild(cz);
       }
       state.pageCount = pages.childNodes.length;
-      applyZoom();
+      fitZoom(); // fits the page and applies the zoom; no-op once zoomed manually
+      updateRibbonFade();
       updateStatus();
+    }
+
+    // Fit the widest page into the canvas when it does not fit at 100%
+    // (a Letter page is 816px; a phone-width canvas is ~350px). The user
+    // can still zoom in with the slider; any manual zoom disables the
+    // auto fit for this editor instance. No-op when the canvas cannot be
+    // measured yet (hidden container, no layout).
+    function fitZoom() {
+      if (state.zoomManual || !state.doc) return state.zoom;
+      var pageW = pageSizePx().w;
+      var avail = (canvas.clientWidth || 0) - canvasGutter();
+      if (!pageW || avail <= 0) return state.zoom;
+      state.zoom = Math.max(ZOOM_MIN, Math.min(1, avail / pageW));
+      applyZoom();
+      // The scaled pages wrapper is (100/zoom)% wide, so centre the canvas
+      // on it — otherwise the fitted page sits off to the right.
+      if (state.zoom < 1 && canvas.scrollWidth > canvas.clientWidth) {
+        canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+      }
+      return state.zoom;
+    }
+
+    // Horizontal canvas padding the fitted page must clear: 24px/side on
+    // desktop, 8px/side at <=820px. Read from layout when available; the
+    // test shim has no getComputedStyle, so fall back to the narrow value.
+    function canvasGutter() {
+      if (typeof getComputedStyle === 'function') {
+        try {
+          var cs = getComputedStyle(canvas);
+          var g = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+          if (g > 0) return g;
+        } catch (e) { /* fall through to the narrow default */ }
+      }
+      return 16;
+    }
+
+    // The ribbon scrolls horizontally on narrow screens; fade its right
+    // edge while more groups hide off-screen so the scroll is discoverable.
+    function updateRibbonFade() {
+      if (!ribbon || typeof ribbon.scrollWidth !== 'number' || typeof ribbon.clientWidth !== 'number') return;
+      var more = ribbon.scrollWidth > ribbon.clientWidth + 1 &&
+        ribbon.scrollLeft < ribbon.scrollWidth - ribbon.clientWidth - 1;
+      ribbon.classList.toggle('more', more);
     }
 
     function applyZoom() {
@@ -1933,7 +1980,8 @@
     // --- zoom & status ----------------------------------------------------
 
     function setZoom(z) {
-      state.zoom = Math.max(0.5, Math.min(2, z));
+      state.zoomManual = true;
+      state.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
       applyZoom();
     }
     zoomRange.addEventListener('input', function () {
@@ -1953,6 +2001,15 @@
       }
       updateStatus();
     });
+
+    // Named so destroy() can remove it: an anonymous handler would leak one
+    // listener (and its whole editor closure) per mount.
+    function onResize() { fitZoom(); updateRibbonFade(); }
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', onResize);
+    }
+    ribbon.addEventListener('scroll', updateRibbonFade);
+    updateRibbonFade(); // fade the default panel if it already overflows
 
     // --- modal ------------------------------------------------------------
 
@@ -1992,6 +2049,7 @@
         Object.keys(panels).forEach(function (k) {
           panels[k].classList.toggle('on', k === key);
         });
+        updateRibbonFade(); // each panel has a different width
       });
     });
 
@@ -2134,6 +2192,8 @@
         return res;
       },
       setZoom: setZoom,
+      fitZoom: fitZoom,
+      updateRibbonFade: updateRibbonFade,
       find: openFind,
       replace: openFindReplace,
       reload: load,
@@ -2154,6 +2214,9 @@
         return api;
       },
       destroy: function () {
+        if (typeof window !== 'undefined' && window.removeEventListener) {
+          window.removeEventListener('resize', onResize);
+        }
         delete el.__dock;
         el.innerHTML = '';
         el.removeAttribute('data-dock-state');
