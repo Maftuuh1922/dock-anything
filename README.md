@@ -1,6 +1,6 @@
 # DockAnything
 
-**Own DOCX engine + Word-style web editor + MCP server for AI agents. Zero dependencies.**
+**A document editor in the browser, the Dock way — one package: CLI + MCP + REST + agent kit + AI chat + embeddable SDK + prompt pack. Zero dependencies.**
 
 ![DockAnything editor](docs/screenshot.png)
 
@@ -9,8 +9,11 @@ Review · Help), Clipboard/Font/Paragraph/Styles/Editing groups, paginated A4/Le
 pages with margins and shadows, and a Word status bar (page x of y, words, zoom).*
 
 DockAnything reads, edits and writes Word (DOCX) files with its own ZIP parser, XML
-parser, OOXML model, serializer and renderer — no Office, no SuperDoc, no ProseMirror,
-no runtime dependencies.
+parser, OOXML model, serializer and renderer — no Office, no ProseMirror,
+no runtime dependencies. The concept is a Word editor in the browser; this is the
+Dock version of it: not just an editor, but one package — a CLI, an MCP server,
+a REST API, an agent kit, AI chat while you edit, an embeddable SDK for your
+own SaaS, and a prompt pack for AI agents.
 
 ```
 engine/zip.js             ZIP reader/writer (store + deflate, browser & Node)
@@ -18,8 +21,21 @@ engine/xml.js             XML parser/serializer for OOXML
 engine/docx.js            document.xml ⇄ model, numbering part, page setup
 engine/ops.js             text + Word-level operations
 editor/dock-anything.js   Word-style editor widget (ribbon, pages, status bar)
-server/mcp.js             MCP server (JSON-RPC over stdio, 14 tools)
+editor/embed.js           one-line embed: <dock-anything-editor> web component
+server/mcp.js             MCP server (JSON-RPC over stdio, 26 tools)
 server/http.js            reference HTTP server + demo
+lib/goal.js               goal loop: generate → verify → fix → verify
+lib/proof.js              proof chain: provenance for numbers and clauses
+lib/verify.js             verify is the gate: cross-consistency checks + evidence
+lib/bindings.js           live documents: bindings to JSON/CSV/URL/command
+lib/negotiate.js          multi-agent contract negotiation inside human bounds
+lib/board.js              editorial board: drafter, fact, legal, style
+lib/index.js              organisational memory: index of every document
+lib/precedent.js          precedent warnings + cross-document audit
+lib/tenant.js             per-tenant API keys + workspace isolation
+lib/pdf.js                optional PDF export via an external renderer
+server/chat.js            AI chat while editing (provider or local mode)
+examples/clients/         minimal API clients: JS, Python, PHP, Go, cURL
 demo/index.html           self-contained demo page
 ```
 
@@ -75,6 +91,22 @@ dock replace notes.docx --find Draft --replace Final --all
 ```
 
 Node 18+ is the only requirement — there are **no dependencies to install**.
+
+## What's in v1.6.0
+
+| Capability | One-liner |
+|---|---|
+| **Goal loop** | `dock goal "buatkan faktur untuk PT Senja, jatuh tempo 14 hari"` — generate → verify → fix → verify until PASS, with a final report naming what is still a placeholder |
+| **AI chat** | `dock chat out.docx -m "ringkas dokumen ini"` — chat with a document while editing; edits land as tracked changes and are verified before saving (works offline in local mode) |
+| **Proof chain** | Numbers cite their source, clauses cite their reference; `dock verify` cross-checks totals, dates, party names and reference numbers, and every check cites its evidence |
+| **Live documents** | `dock bind out.docx dk3/r1c1 --csv-file data.csv --row 1 --column Harga` + `dock refresh out.docx` — change the source, the document updates and re-verifies |
+| **Negotiation** | `dock negotiate a.docx b.docx --bounds bounds.json` — two agents redline toward the middle inside human-set bounds; you approve the final diff with `dock review` |
+| **Editorial board** | `dock board out.docx` — drafter, fact, legal and style review one document; safe fixes are tracked changes |
+| **Organisational memory** | `dock index` + `dock precedent` — "a contract like this had trouble in clause 7 last year" |
+| **Full OOXML** | Images, headers/footers, footnotes, table of contents and comments as first-class model content; `dock export pdf` via LibreOffice (optional) |
+| **Embeddable SDK** | `dock embed --api https://docs.contoh.com --file kontrak.docx` — one line puts the editor in your SaaS (see [docs/embed.md](docs/embed.md)) |
+| **Per-tenant keys** | `dock keys create acme --workspace /srv/docs/acme` — one key per tenant, separately revocable; a tenant key never reads another tenant's workspace |
+| **OpenAPI + clients** | `GET /api/v1/openapi.json` + minimal clients in [examples/clients/](examples/clients/) (JS, Python, PHP, Go, cURL) |
 
 ## Landing page
 
@@ -153,10 +185,11 @@ Any MCP client (Claude Code, opencode, Cursor):
     "env": { "DOCK_WORKSPACE": "/path/to/docs" } } } }
 ```
 
-### Tools (15)
+### Tools (26)
 
 | Tool | Purpose |
 |---|---|
+| `dock_generate` | create a document from a block spec — or from a `goal` (goal loop) |
 | `dock_list` | list `.docx` files in the workspace |
 | `dock_open` | open a file, return structure summary + document id |
 | `dock_read` | full text, or one paragraph by id |
@@ -168,8 +201,16 @@ Any MCP client (Claude Code, opencode, Cursor):
 | `dock_set_paragraph` | alignment, style, indent, line spacing, shading |
 | `dock_set_list` | bullet / numbered list / remove list |
 | `dock_insert_table` | insert a rows×cols table |
+| `dock_image_insert` | insert a picture as a real OOXML image |
+| `dock_header_set` / `dock_footer_set` | set header/footer text (footer: real PAGE field) |
+| `dock_footnote_add` / `dock_comment_add` | footnote / comment anchored to a paragraph |
+| `dock_toc_update` | rebuild the table of contents from headings |
 | `dock_set_page` | margins, orientation, Letter/A4 |
 | `dock_review` | accept or reject tracked changes |
+| `dock_chat` | AI chat with an open document |
+| `dock_negotiate` | two agents redline two drafts inside human bounds |
+| `dock_board` | editorial board review (drafter, fact, legal, style) |
+| `dock_bind` / `dock_refresh` | bind a block to a data source / refresh + re-verify |
 | `dock_save` | write the document back to disk |
 
 Paths are confined to `DOCK_WORKSPACE` (`../../etc/passwd` is rejected); edits stay in
@@ -201,9 +242,19 @@ dock serve 8000
 | `POST /api/v1/render?format=docx\|html\|md\|json` | Render a block spec to a file |
 | `POST /api/v1/convert?from=md\|csv\|html\|txt&to=docx` | Convert a document into DockAnything |
 | `POST /api/v1/batch` | Up to 100 documents → one `.zip` |
+| `GET /api/v1/chat` · `POST /api/v1/chat` | AI chat with a document (probe · chat + edit) |
+| `POST /api/v1/goal` | Goal loop: generate → verify → fix → verify + report |
+| `POST /api/v1/bind` · `POST /api/v1/refresh` | Bind a block to a data source · refresh + re-verify |
 | `GET /api/v1/templates` | The eight built-in templates |
 | `POST /api/v1/templates/<name>` | Render one template |
+| `GET /api/v1/prompts` · `GET /api/v1/prompts/<name>` | Ready-to-use agent prompts |
 | `GET /api/v1/schema` · `GET /api/v1/openapi.json` | Machine-readable contract |
+
+When tenant keys exist, send one per request as `Authorization: Bearer <key>`
+or `X-API-Key: <key>` (`dock keys create <tenant>`). `GET /api/v1/health` and
+`GET /api/v1/openapi.json` stay public. Minimal clients in every language live
+in [examples/clients/](examples/clients/) — JS, Python, PHP, Go, cURL — each
+one rendering a document with a single request.
 
 ```bash
 curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
@@ -215,6 +266,50 @@ curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
 
 Block types: `title`, `subtitle`, `heading {level}`, `paragraph {align,bold}`,
 `list {ordered,items}`, `table {header,rows}`, `pagebreak`, `spacer`.
+
+## AI chat while editing
+
+The editor has an **AI Chat** sidebar, and the same chat is available from the
+CLI and the API:
+
+```bash
+dock chat out.docx -m "ringkas dokumen ini"   # one shot
+dock chat out.docx                              # interactive
+```
+
+```bash
+curl -X POST http://localhost:8000/api/v1/chat \
+  -H 'content-type: application/json' \
+  -d '{"file":"out.docx","message":"ganti \"apel\" dengan \"mangga\""}'
+```
+
+Chat uses an OpenAI-compatible provider (`DOCK_AI_API_KEY`,
+`DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`) — the key is never logged or committed.
+Without a provider it runs in **local mode**: deterministic document
+operations (summary, word count, structure, find, tracked replace/insert)
+via the engine. Suggestions from the AI are applied as tracked changes
+(`w:ins`/`w:del`) and verified before anything is saved; a document that
+fails verification is never written.
+
+## Embed in your SaaS
+
+One line puts the editor in your own product — see
+[docs/embed.md](docs/embed.md) ("Pasang di SaaS kamu"):
+
+```bash
+dock embed --api https://docs.contoh.com --file kontrak.docx
+# <script src="https://docs.contoh.com/dock-anything.embed.js"></script><dock-anything-editor api="https://docs.contoh.com" file="kontrak.docx"></dock-anything-editor>
+```
+
+Or the iframe form, isolated from your page's CSS/JS:
+
+```html
+<iframe src="https://docs.contoh.com/?file=kontrak.docx" width="100%" height="600" frameborder="0"></iframe>
+```
+
+Per-tenant keys keep customers apart: `dock keys create acme --workspace
+/srv/docs/acme`, then `dock embed … --key dk_acme_…`. A revoked key is
+rejected on every surface (embed, REST, MCP).
 
 ## Templates and the agent kit
 
@@ -254,19 +349,43 @@ If LibreOffice lives outside PATH, point at it with
 
 ## Tests
 
-```bash
-node tests/engine.test.mjs   # 31 checks — round-trip, fonts, spacing, lists, tables, page setup
-node tests/mcp.test.mjs      # 24 checks — real JSON-RPC, 14 tools, persisted Word edits
-node tests/e2e.test.mjs      # 22 checks — Chromium: ribbon, typing, bold, fonts, lists,
-                             #             table insert, find/replace, undo/redo, zoom, save
-node tests/resume-agent.test.mjs  # 8 checks — agent opens/edits/saves a CV through MCP
-node tests/site.test.mjs     # 10 checks — landing page: meta keywords, sections, demo editor, tabs
-node tests/live.test.mjs     # 5 checks — the published GitHub Pages site loads and runs
-node tests/visual.test.mjs   # screenshots of every ribbon tab
-```
+Run the suite with `npm test` (exit 0), or one suite with
+`node tests/<suite>.test.mjs`. Counts below are from the test runs for this
+release (2 December 2026, branch `feat/v1.6.0-roadmap`) — real numbers, not
+copied from an older README.
 
-Every save path is cross-checked with Python: `zipfile.testzip()`, XML well-formedness
-and the presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
+| Suite | Checks | What it covers |
+|---|---|---|
+| engine | 31/31 | round-trip, fonts, spacing, lists, tables, page setup |
+| MCP | 70/70 | real JSON-RPC, 26 tools, persisted Word edits |
+| API (REST) | 27/27 | render/convert/batch/chat/goal/bind/refresh + tenant auth |
+| CLI | 15/15 | generate/verify/goal/board/keys/embed and friends |
+| goal | 14/14 | goal loop: generate → verify → fix → verify |
+| negotiation | 16/16 | two agents redline inside human bounds |
+| board | 13/13 | editorial board (drafter, fact, legal, style) |
+| proof | 36/36 | provenance + round-trip-stable block identity |
+| bindings | 10/10 | bind/refresh against JSON/CSV/URL/command |
+| evidence-report | 17/17 | every verify check cites block + source |
+| index | 8/8 | organisational memory index |
+| embed | 7/7 | bundle + web component + iframe + `dock embed` |
+| tenant | 9/9 | per-tenant keys, cross-tenant rejection, revoked keys |
+| openapi | 6/6 | OpenAPI validity + all five client examples render |
+| pdf | 9/9 | optional PDF export via LibreOffice (2 skip without a renderer) |
+| precedent | 22/22 | precedent warnings + cross-document audit |
+| site-assets | 12/12 | landing-page art + assets |
+| e2e | SKIP | no Playwright/Chromium in this environment |
+| fidelity * | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
+| chat * | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
+| editor * | 36/36 | editor widget in a DOM shim (ribbon, TOC, footnotes) |
+| images * | 62/62 | OOXML images as first-class model content |
+| ooxml-parts * | 138/138 | headers/footers, footnotes, TOC, comments |
+
+\* Run separately (`node tests/<suite>.test.mjs`) — not wired into `npm test`.
+
+**Total: 701 checks passing, 0 failing** (322 via `npm test` + 379 in the
+separately-run suites), e2e SKIP. Every save path is cross-checked: ZIP
+integrity, XML well-formedness, and the presence of `w:rFonts`, `w:jc`,
+`w:numPr`, `w:tbl`, `numbering.xml`.
 
 ## Design notes
 

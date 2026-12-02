@@ -1,4 +1,4 @@
-/*! DockAnything embed v1.5.0 — one-line editor for your SaaS.
+/*! DockAnything embed v1.6.0 — one-line editor for your SaaS.
  *  <script src="<your-server>/dock-anything.embed.js"></script>
  *  <dock-anything-editor api="<your-server>" file="kontrak.docx"></dock-anything-editor>
  *  Docs: docs/embed.md — built by scripts/build-embed.cjs from editor/embed.js.
@@ -40,7 +40,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
   var DEFAULT_API = 'http://127.0.0.1:8000';
   var TAG = 'dock-anything-editor';
 
