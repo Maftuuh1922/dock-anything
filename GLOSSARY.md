@@ -263,11 +263,14 @@ _Avoid_: model (one setting of a provider, not the provider itself), LLM
 
 **AI brain**:
 The **AI brain** is the provider currently doing the thinking — the
-active provider in AI settings. Switching brains is one click: a
-provider card in Settings → AI, or `POST /api/v1/settings/ai` with
-`{provider}` only. A brain set up once switches with no retyping —
-its key is stored per provider — except the first time a provider
-still needs its key.
+active provider in AI settings. Switching brains is one click on a
+provider card in Settings → AI: Dock probes the provider first and
+switches only when the probe passes — a failed probe leaves the old
+brain active. (`POST /api/v1/settings/ai` with `{provider}` only
+still switches without probing, for the CLI and API.) A brain set up
+once connects with no retyping — its key is stored per provider —
+except the first time a provider still needs its key, when the card
+asks for it once and pressing Enter connects automatically.
 Not: the model (one setting of a brain), nor local mode (no brain at all).
 _Avoid_: engine (that is Dock's own OOXML engine, not the AI)
 
@@ -276,8 +279,9 @@ _Avoid_: engine (that is Dock's own OOXML engine, not the AI)
 model, API key — kept in `~/.config/dock-anything/config.json` (mode
 `0600`), edited in Settings → AI in the editor, with `dock ai`, or over
 `POST /api/v1/settings/ai`. Settings are stored per provider, and the
-editor shows one card per provider: clicking a card switches the brain
-with one click. The key is never returned, logged, or stored
+editor shows one card per provider: clicking a card connects that
+provider by itself — probe first, switch only when the probe passes.
+The key is never returned, logged, or stored
 in the browser; the public view reports only `hasKey` (per provider).
 Not: the environment variables (they override the saved settings, they
 are not the settings themselves).
@@ -288,7 +292,10 @@ A **Test connection** is a real probe of the configured provider —
 `GET {baseUrl}/models` — reporting ok + the model list, or the failure
 reason. It never claims success without asking the provider. For
 Claude the probe authenticates with `x-api-key` + `anthropic-version`,
-never a Bearer token.
+never a Bearer token. A probe that cannot reach the server at all
+reports `unreachable` with a plain-language reason ("cannot reach …
+— is the server running?"), so the editor can show the provider's run
+command next to the error.
 Not: the chat capability probe (`GET /api/v1/chat`), which only reports
 the current mode and model without contacting the provider.
 _Avoid_: health check (that is the server's own `/health`)

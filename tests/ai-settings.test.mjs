@@ -455,6 +455,44 @@ test('probe: network failure reports failure with the reason', async () => {
   assert.match(res.error, /ECONNREFUSED/);
 });
 
+test('probe: connection refused is unreachable, in plain language', async () => {
+  const res = await AI.testProvider({
+    baseUrl: 'http://127.0.0.1:8080/v1',
+    model: 'x',
+    fetchImpl: fakeFetch(async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:8080'); }),
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.unreachable, true);
+  assert.match(res.error, /cannot reach http:\/\/127\.0\.0\.1:8080\/v1/);
+  assert.match(res.error, /is the server running/);
+  // The raw reason stays in the message for diagnosis.
+  assert.match(res.error, /ECONNREFUSED/);
+});
+
+test('probe: undici-style fetch failure with an ECONNREFUSED cause is unreachable', async () => {
+  const err = new TypeError('fetch failed');
+  err.cause = { code: 'ECONNREFUSED' };
+  const res = await AI.testProvider({
+    baseUrl: 'http://localhost:8642/v1',
+    model: 'hermes-agent',
+    fetchImpl: fakeFetch(async () => { throw err; }),
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.unreachable, true);
+  assert.match(res.error, /is the server running/);
+});
+
+test('probe: a non-connection failure is not unreachable', async () => {
+  const res = await AI.testProvider({
+    baseUrl: 'http://127.0.0.1:8080/v1',
+    model: 'x',
+    fetchImpl: fakeFetch(async () => { throw new Error('socket hang up'); }),
+  });
+  assert.equal(res.ok, false);
+  assert.ok(!res.unreachable);
+  assert.match(res.error, /socket hang up/);
+});
+
 test('probe: no base URL is a failure, not a request', async () => {
   let called = 0;
   const res = await AI.testProvider({
@@ -546,8 +584,9 @@ test('REST: POST /api/v1/settings/ai/test reports unreachable Hermes as failure'
   const j = await r.json();
   assert.equal(r.status, 200);
   assert.equal(j.ok, false);
+  assert.equal(j.unreachable, true);
   assert.equal(typeof j.error, 'string');
-  assert.ok(j.error.length > 0);
+  assert.match(j.error, /cannot reach|is the server running/);
 });
 
 test('REST: openapi lists the settings endpoints', async () => {

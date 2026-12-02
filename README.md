@@ -295,11 +295,16 @@ fails verification is never written.
 
 The provider is no longer env-vars-only. Open **Settings** (the gear in the
 title bar, or in the AI Chat panel header) → **AI**: every provider is a
-card — **click a card and it becomes the AI brain at once**, no separate
-Save step; the next chat uses it. Each card shows whether that provider
-is ready (key saved) or still needs a key. The form below the cards edits
-the selected provider's base URL / model / API key — press **Test
-connection**, then **Save**. Keys are stored per provider, so once a
+card — **click a card and it connects by itself**: Dock tests the provider
+first and switches the brain only when the test passes; a failed test
+leaves the old brain active and says why. If a provider still needs a key,
+the card asks for it once — paste it, press Enter, and it connects
+automatically, no extra click. If a local server isn't running (Hermes
+gateway, OpenCode Bridge), the card says the server is unreachable and
+shows the command to start it. The form below the cards edits the
+selected provider's base URL / model / API key — **Test connection** checks
+whatever the form shows without switching, and **Save** stores the form
+as-is; both stay as secondary options. Keys are stored per provider, so once a
 provider is set up, switching to it and back is truly one click with no
 retyping. The key is stored in `~/.config/dock-anything/config.json`
 (mode `0600`) and is never returned by the API, never logged, and never
@@ -321,10 +326,12 @@ wrong provider's key after a one-click switch.
 1. Enable the Hermes API server: in `~/.hermes/.env` set
    `API_SERVER_ENABLED=true` and `API_SERVER_KEY=<a key you choose>`,
    then run `hermes gateway` — it listens on `127.0.0.1:8642`.
-2. In Dock Settings → AI pick **Hermes (Nous)**. Base URL
+2. In Dock Settings → AI click the **Hermes (Nous)** card. Base URL
    `http://localhost:8642/v1` and model `hermes-agent` are prefilled.
-3. Paste the same key as the API key (it must match `API_SERVER_KEY`).
-4. **Test connection** — it should list `hermes-agent` — then **Save**.
+3. Paste the same key as the API key (it must match `API_SERVER_KEY`),
+   then press Enter — Dock tests the connection and makes Hermes the
+   brain by itself (it should list `hermes-agent`). If the gateway
+   isn't running, the card says the server is unreachable.
 
 Hermes answers in plain text (its API docs do not document JSON mode), so
 Dock does not send `response_format` for this preset and reads the reply
@@ -343,11 +350,10 @@ chat completions:
    (needs Node.js 18+ and OpenCode v2). Run `opencode service start`,
    then start the Bridge (`node src/server.js` — it listens on
    `127.0.0.1:8080`).
-2. In Dock Settings → AI pick **OpenCode (via Bridge)**. Base URL
-   `http://127.0.0.1:8080/v1` is prefilled; no key is needed.
-3. Set the model to one the Bridge lists at `GET /v1/models`
+2. Set the model to one the Bridge lists at `GET /v1/models`
    (e.g. `opencode/hy4-flash-free`).
-4. **Test connection**, then **Save**.
+3. In Dock Settings → AI click the **OpenCode (via Bridge)** card —
+   no key is needed; Dock tests the Bridge and switches by itself.
 
 Like Hermes, the Bridge answers in plain text, so Dock parses its replies
 leniently and sends no `response_format`.
@@ -357,7 +363,7 @@ leniently and sends no `response_format`.
 Pick **OpenAI**, paste a key from
 <https://platform.openai.com/api-keys>, keep the prefilled base URL
 `https://api.openai.com/v1` and model `gpt-4o-mini` (or change the model),
-**Test connection**, **Save**.
+then press Enter — Dock tests the key and connects by itself.
 
 ### Claude (Anthropic)
 
@@ -372,19 +378,20 @@ reads the reply's text content blocks:
    prefilled (Anthropic's docs, 2026-12-02: Sonnet 4.5 retired
    2026-11-30, replaced by Sonnet 5.5; change the model to any current
    Claude model, e.g. `claude-opus-5-5` or `claude-haiku-5-5`).
-3. Paste the key, **Test connection** — it should list the Claude
-   models — then **Save**.
+3. Paste the key, then press Enter — Dock tests it (it should list the
+   Claude models) and connects by itself.
 
-After that, clicking the Claude card makes Claude the brain at once;
-clicking Hermes switches back to Hermes, with each key kept per
-provider. Like Hermes, Claude has no JSON mode, so Dock asks for JSON
+After that, clicking a card tests that provider and switches only when
+the test passes; clicking Hermes switches back to Hermes, with each key
+kept per provider. Like Hermes, Claude has no JSON mode, so Dock asks for JSON
 in the system prompt and parses replies leniently.
 
 ### Custom (OpenAI-compatible)
 
 Pick **Custom** for any server that speaks OpenAI chat completions —
 Ollama, vLLM, LiteLLM, LM Studio, … — paste its base URL (with `/v1`),
-model, and key if it needs one, **Test connection**, **Save**.
+model, and key if it needs one, then click the **Custom** card (or press
+Enter in the key field) — Dock tests it and connects by itself.
 
 ## Embed in your SaaS
 

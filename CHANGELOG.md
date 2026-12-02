@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- **One-click auto-connect for AI providers** (`editor/dock-anything.js`,
+  `lib/ai-providers.js`, `POST /api/v1/settings/ai/test`): clicking a
+  provider card now connects by itself — Dock probes the provider
+  first (`GET {baseUrl}/models`) and switches the brain only when the
+  probe passes; a failed probe leaves the old brain active and reports
+  the reason. A provider without a stored key asks for it once inline
+  — paste it, press Enter, and it connects automatically, no extra
+  click. An unreachable local server (Hermes gateway / OpenCode Bridge
+  not running) is reported as `unreachable` with a plain-language
+  reason ("cannot reach … — is the server running?") and the
+  provider's run command is shown next to the error. **Test
+  connection** / **Save** stay as secondary options: Test checks
+  whatever the form shows without switching, Save stores the form
+  as-is.
 - **One-click AI brain switching + Claude preset** (`lib/ai-providers.js`,
   Settings → AI in the editor, `server/chat.js`, `dock ai`,
   `GET`/`POST /api/v1/settings/ai`): every provider is a card — one

@@ -62,8 +62,9 @@
       settingsSaved: 'Settings saved.', settingsSaveFailed: 'Could not save settings',
       settingsLoadFailed: 'Could not load settings',
       brainActive: 'Active brain', keyStored: 'Key saved', keyNeeded: 'Needs a key',
-      noKeyNeeded: 'No key needed', switching: 'Switching…',
-      brainNeedsKey: 'Add its API key below, then Save.',
+      noKeyNeeded: 'No key needed', connecting: 'Connecting…',
+      connected: 'Connected', connectFailed: 'Could not connect',
+      keyNeededToConnect: 'Paste the API key below, then press Enter — Dock will connect automatically.',
       switchSavedButEnv: 'Saved, but the active brain stays',
       envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
       testOk: 'Connection OK', models: 'models',
@@ -110,8 +111,9 @@
       settingsSaved: 'Pengaturan tersimpan.', settingsSaveFailed: 'Pengaturan gagal disimpan',
       settingsLoadFailed: 'Pengaturan gagal dimuat',
       brainActive: 'Otak aktif', keyStored: 'Kunci tersimpan', keyNeeded: 'Butuh kunci',
-      noKeyNeeded: 'Tidak butuh kunci', switching: 'Mengganti…',
-      brainNeedsKey: 'Isi kunci API-nya di bawah, lalu Simpan.',
+      noKeyNeeded: 'Tidak butuh kunci', connecting: 'Menghubungkan…',
+      connected: 'Terhubung', connectFailed: 'Tidak bisa terhubung',
+      keyNeededToConnect: 'Tempel kunci API di bawah, lalu tekan Enter — Dock akan terhubung otomatis.',
       switchSavedButEnv: 'Tersimpan, tapi otak aktif tetap',
       envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
       testOk: 'Koneksi OK', models: 'model',
@@ -604,17 +606,20 @@
     });
 
     // --- Settings modal ---------------------------------------------------
-    // Settings → AI: one click switches the brain. Each provider is a
-    // card; clicking it POSTs {provider} (nothing else) and the next
-    // chat uses that provider — its base URL, model and key come back
-    // from the server, per provider, so a provider set up once is
-    // really one click to switch to. The detail form below the cards
-    // edits the selected provider's base URL / model / key (Save), and
-    // Test connection really probes the provider: POST settingsUrl +
-    // '/test' makes the server GET {baseUrl}/models and reports ok +
-    // the model list, or the failure reason. The key is never stored
-    // in localStorage and never returned by the server — the key field
-    // is always empty on open, and it is sent only when the user typed
+    // Settings → AI: one click connects by itself. Each provider is a
+    // card; clicking it probes the provider first (POST settingsUrl +
+    // '/test' with {provider} only — the server resolves that
+    // provider's stored base URL / model / key) and only switches the
+    // brain when the probe passes. A failed probe leaves the old brain
+    // active and says why; an unreachable local server also shows that
+    // provider's run command. A provider that needs a key it does not
+    // have asks for the key once, inline below; pressing Enter in the
+    // key field then connects automatically, no extra click. The detail
+    // form below the cards edits the selected provider's base URL /
+    // model / key (Save), and Test connection probes what the form
+    // shows. Test / Save stay as secondary options. The key is never
+    // stored in localStorage and never returned by the server — the key
+    // field is always empty on open, and it is sent only when the user typed
     // a new one (save without a key keeps the stored one).
     var settingsModal = h('div', 'dock-modal dock-settings');
     var settingsCard = h('div', 'card');
@@ -660,6 +665,9 @@
     var settingsProviders = [];
     var settingsCurrentProvider = 'openai';
     var settingsSwitching = false;
+    // A card clicked while its provider still needs a key: the key was
+    // asked for once, and Enter in the key field finishes the connect.
+    var settingsPendingKeyFor = null;
 
     function settingsShowResult(text, ok) {
       settingsResult.textContent = text;
@@ -699,6 +707,7 @@
     function settingsApplyView(j) {
       settingsProviders = Array.isArray(j.providers) ? j.providers : [];
       settingsCurrentProvider = j.provider || 'openai';
+      settingsPendingKeyFor = null;
       settingsBase.value = j.baseUrl || '';
       settingsModel.value = j.model || '';
       var cur = findSettingsProvider(settingsCurrentProvider);
@@ -746,52 +755,81 @@
 
     function settingsCloseModal() { settingsModal.classList.remove('on'); }
 
-    // One click switches the brain: POST {provider} only. The server
-    // answers with that provider's stored base URL / model / key state,
-    // so the form refills from the response — a provider set up once
-    // needs no retyping. If it still needs a key, the result says so.
-    function settingsSwitchProvider(id) {
+    // One click connects by itself: probe the provider first, and only
+    // switch the brain when the probe passes. A failed probe leaves the
+    // old brain active and says why — an unreachable local server also
+    // shows that provider's run command. A provider that needs a key
+    // it does not have asks for the key once, inline below; pressing
+    // Enter in the key field then connects automatically (keyOverride
+    // is the key just typed — the field is read on a card click).
+    function settingsSwitchProvider(id, keyOverride) {
       if (settingsSwitching || id === settingsCurrentProvider) return Promise.resolve(null);
       var p = findSettingsProvider(id);
       if (!p) return Promise.resolve(null);
+      var typedKey = (keyOverride !== undefined ? keyOverride : settingsKey.value) || '';
+      if (p.needsKey && !p.hasKey && !typedKey) {
+        settingsPendingKeyFor = id;
+        settingsShowResult(t.keyNeededToConnect, false);
+        settingsKey.focus();
+        return Promise.resolve(null);
+      }
+      settingsPendingKeyFor = null;
       settingsSwitching = true;
       settingsRenderCards();
-      settingsShowResult(t.switching, null);
+      settingsShowResult(t.connecting, null);
+      var probeBody = { provider: id };
+      if (typedKey) probeBody.apiKey = typedKey;
       var req;
       try {
-        req = settingsFetchJson(cfg.settingsUrl, {
+        req = settingsFetchJson(cfg.settingsUrl + '/test', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
-          body: JSON.stringify({ provider: id }),
+          body: JSON.stringify(probeBody),
         });
       } catch (err) {
         settingsSwitching = false;
         settingsRenderCards();
-        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        settingsShowResult(t.connectFailed + ': ' + (p.name || id) + ' — ' + err.message, false);
         return Promise.resolve(null);
       }
       return req.then(function (j) {
-        settingsApplyView(j);
-        var cur = findSettingsProvider(settingsCurrentProvider);
-        var curName = cur ? (cur.name || cur.id) : settingsCurrentProvider;
-        var msg;
-        var switched = j.provider === id;
-        if (!switched) {
-          // The file saved the choice, but the environment still
-          // selects the provider (DOCK_AI_PROVIDER) — the click did
-          // not change the active brain. Say so plainly instead of
-          // reporting the clicked provider as active.
-          msg = t.switchSavedButEnv + ': ' + curName;
-        } else {
-          msg = t.brainActive + ': ' + curName;
-          if (cur && cur.needsKey && !j.hasKey) msg += ' — ' + t.keyNeeded + '. ' + t.brainNeedsKey;
-          if (j.overriddenByEnv && j.overriddenByEnv.provider) msg += ' — ' + t.envOverrideNote;
+        if (!j.ok) {
+          // Probe failed: the brain does NOT switch.
+          var failMsg = t.connectFailed + ': ' + (p.name || id) + ' — ' + (j.error || 'failed');
+          if (j.unreachable && p.hint) failMsg += '\n' + p.hint;
+          settingsShowResult(failMsg, false);
+          return null;
         }
-        settingsShowResult(msg, switched);
-        return j;
+        // Probe passed: save the switch (and the typed key, if any).
+        var saveBody = { provider: id };
+        if (typedKey) saveBody.apiKey = typedKey;
+        return settingsFetchJson(cfg.settingsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(saveBody),
+        }).then(function (sj) {
+          settingsApplyView(sj);
+          var cur = findSettingsProvider(settingsCurrentProvider);
+          var curName = cur ? (cur.name || cur.id) : settingsCurrentProvider;
+          var switched = sj.provider === id;
+          if (!switched) {
+            // The file saved the choice, but the environment still
+            // selects the provider (DOCK_AI_PROVIDER) — the click did
+            // not change the active brain. Say so plainly instead of
+            // reporting the clicked provider as active.
+            settingsShowResult(t.switchSavedButEnv + ': ' + curName, false);
+          } else {
+            var okMsg = t.connected + ': ' + curName;
+            if (j.models && j.models.length) okMsg += '\n' + t.models + ': ' + j.models.join(', ');
+            if (sj.overriddenByEnv && sj.overriddenByEnv.provider) okMsg += ' — ' + t.envOverrideNote;
+            settingsShowResult(okMsg, true);
+          }
+          return sj;
+        });
       }).catch(function (err) {
-        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        settingsShowResult(t.connectFailed + ': ' + (p.name || id) + ' — ' + err.message, false);
         return null;
       }).then(function (out) {
         settingsSwitching = false;
@@ -877,6 +915,14 @@
 
     settingsTest.addEventListener('click', function () { settingsTestConnection(); });
     settingsSaveBtn.addEventListener('click', function () { settingsSave(); });
+    // Enter in the key field finishes a pending one-click connect: the
+    // key was asked for once, so Enter connects automatically — no
+    // extra click. Without a pending card, Enter does nothing here.
+    settingsKey.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && settingsPendingKeyFor) {
+        settingsSwitchProvider(settingsPendingKeyFor, settingsKey.value);
+      }
+    });
     settingsClose.addEventListener('click', settingsCloseModal);
     settingsModal.addEventListener('click', function (e) { if (e.target === settingsModal) settingsCloseModal(); });
 
