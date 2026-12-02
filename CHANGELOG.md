@@ -33,12 +33,36 @@
 - **Ctrl+A (select all) did nothing** when the caret was not inside a
   paragraph (e.g. focus on the canvas/shell): it now selects the whole
   document from anywhere inside the editor, and never hijacks Ctrl+A typed
-  inside a form field (Find/Replace inputs, chat input).
+  inside a form field (Find/Replace inputs, chat input, textareas).
 - **Typing in the Find dialog marked the document dirty**: the canvas input
   handler now ignores input events that do not come from a paragraph.
 - **Find dialog inputs were built with innerHTML** (untestable, and the
   `instanceof HTMLElement` target check broke on icon clicks): the dialog is
   now built from real nodes with a duck-typed target check.
+- **Replace dropped footnote/comment markers** (`engine/ops.js`): the run
+  filter in `replaceRange`/`replaceInParagraph` discarded marker runs
+  anywhere in the paragraph. Atomic runs (markers, images, field runs) are
+  now preserved, and a replacement run never inherits marker fields.
+- **Find and Replace All searched different text**: Find counted tracked
+  insertions, Replace All skipped them (and a replacement containing the
+  query looped until the guard). All three paths now share one visible-text
+  definition (`visibleFlat`); Replace All never re-finds its own replacement.
+- **Find highlights landed on the wrong characters** in list paragraphs
+  (the "1." label counted), paragraphs with tracked deletions, and
+  paragraphs with footnote/comment markers: the highlighter now skips those
+  subtrees.
+- **Backdrop click on the dirty-check modal left `newDocument()`'s promise
+  pending forever**: dismissing the modal now resolves the promise with
+  `false`, like Cancel.
+- **New left stale Find state behind** (open dialog, query, `n / N` count,
+  matches pointing at old block ids): `applyNewDoc` now closes Find and
+  clears the query.
+- **Link on an empty paragraph dropped footnote markers** it held: marker
+  runs are now kept alongside the linked URL run.
+- Template list is cached after the first successful load (a failed load is
+  never cached, so the next open retries); the template filename honours
+  RFC 5987 `filename*` for non-ASCII names; the title-bar Search pill is
+  keyboard-accessible (Enter/Space).
 
 ### Known limitations (not in this branch)
 

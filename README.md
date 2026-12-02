@@ -395,7 +395,7 @@ not copied from an older README.
 
 | Suite | Checks | What it covers |
 |---|---|---|
-| engine | 46/46 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace) |
+| engine | 60/60 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace, marker preservation, Find/Replace-All agreement) |
 | MCP | 70/70 | real JSON-RPC, 26 tools, persisted Word edits |
 | API (REST) | 28/28 | render/convert/batch/chat/goal/bind/refresh + tenant auth |
 | CLI | 15/15 | generate/verify/goal/board/keys/embed and friends |
@@ -415,11 +415,11 @@ not copied from an older README.
 | e2e | SKIP | no Playwright/Chromium in this environment |
 | fidelity | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
 | chat | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
-| editor | 149/149 | editor widget in a DOM shim (ribbon, TOC, footnotes, New file, Search, comments, footnote/link/TOC, tracked replace, all-buttons-wired audit) |
+| editor | 169/169 | editor widget in a DOM shim (ribbon, TOC, footnotes, New file, Search, comments, footnote/link/TOC, tracked replace, highlight offsets, backdrop dismiss, template cache, all-buttons-wired audit) |
 | images | 62/62 | OOXML images as first-class model content |
 | ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
 
-**Total: 836 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
+**Total: 870 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
 save path is cross-checked: ZIP integrity, XML well-formedness, and the
 presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
 

@@ -204,9 +204,10 @@ check('replaceRange replaces the chosen occurrence', replaced === true);
 check('replaceRange replaces only one occurrence',
   after11.split('DEAL').length - 1 === 1, `${after11.split('DEAL').length - 1} DEAL(s)`);
 check('replaceRange keeps the other occurrences',
-  after11.split('Agreement').length - 1 === 3, `${after11.split('Agreement').length - 1} Agreement(s) left`);
+  DK.ops.findInDoc(d11, 'Agreement').length === 5,
+  `${DK.ops.findInDoc(d11, 'Agreement').length} Agreement(s) left (case-insensitive)`);
 check('replaceRange: doc text otherwise unchanged',
-  after11.replace('DEAL', 'Agreement') === before11);
+  after11.split('DEAL').join('Agreement') === before11);
 check('replaceRange returns false for an unknown block',
   DK.ops.replaceRange(d11, 'no-such-block', 0, 1, 'X') === false);
 check('replaceRange returns false for an out-of-range span',
@@ -235,6 +236,98 @@ check('replaceRange with tracking hides the deletion from Find',
   DK.ops.findInDoc(d11t, 'Agreement').length === 5 &&
   DK.ops.findInDoc(d11t, 'DEAL').length === dealBefore + 1,
   `${DK.ops.findInDoc(d11t, 'Agreement').length} Agreement, ${DK.ops.findInDoc(d11t, 'DEAL').length} DEAL (was ${dealBefore})`);
+
+// --- 12. replace robustness (Standards review) --------------------------------
+// Marker runs (footnote/comment) must survive a replace anywhere in the
+// paragraph, and Find / Replace All must agree on the same visible text.
+function mkPara(id, runs) { return { type: 'paragraph', id: id, runs: runs }; }
+function mkDoc(paras) { return { blocks: paras }; }
+
+// 12a. replaceRange keeps footnote + comment markers.
+const d12a = mkDoc([mkPara('p1', [
+  { text: 'Apel ' }, { text: '', footnoteId: 7 }, { text: 'merah.' },
+  { text: '', commentId: 3 },
+])]);
+check('replaceRange keeps footnote markers',
+  DK.ops.replaceRange(d12a, 'p1', 0, 4, 'Jeruk') === true &&
+  d12a.blocks[0].runs.some((r) => r.footnoteId === 7),
+  JSON.stringify(d12a.blocks[0].runs));
+check('replaceRange keeps comment markers',
+  d12a.blocks[0].runs.some((r) => r.commentId === 3));
+
+// 12b. Replace All keeps markers too.
+const d12b = mkDoc([mkPara('p1', [
+  { text: 'Apel ' }, { text: '', footnoteId: 7 }, { text: 'apel.' },
+])]);
+check('replaceInDoc keeps footnote markers',
+  DK.ops.replaceInDoc(d12b, 'apel', 'jeruk', { all: true }) === 2 &&
+  d12b.blocks[0].runs.some((r) => r.footnoteId === 7),
+  JSON.stringify(d12b.blocks[0].runs));
+
+// 12c. Find and Replace All agree on tracked documents: insertions are
+// visible text, deletions are not.
+const d12c = mkDoc([mkPara('p1', [
+  { text: 'Apel ', insAuthor: 'Raja' }, { text: 'apel.' },
+])]);
+check('findInDoc counts tracked insertions',
+  DK.ops.findInDoc(d12c, 'apel').length === 2);
+check('replaceInDoc replaces tracked insertions too',
+  DK.ops.replaceInDoc(d12c, 'apel', 'jeruk', { all: true }) === 2,
+  DK.ops.docText(d12c));
+const d12d = mkDoc([mkPara('p1', [
+  { text: 'Apel ', delAuthor: 'Raja' }, { text: 'apel.' },
+])]);
+check('findInDoc skips tracked deletions',
+  DK.ops.findInDoc(d12d, 'apel').length === 1);
+check('replaceInDoc skips tracked deletions too',
+  DK.ops.replaceInDoc(d12d, 'apel', 'jeruk', { all: true }) === 1);
+
+// 12d. Replace All with a replacement containing the query terminates.
+const d12e = mkDoc([mkPara('p1', [{ text: 'Apel apel.' }])]);
+check('replaceInDoc with a self-containing replacement terminates',
+  DK.ops.replaceInDoc(d12e, 'apel', 'apel-apel', { all: true }) === 2 &&
+  DK.ops.docText(d12e) === 'apel-apel apel-apel.',
+  DK.ops.docText(d12e));
+
+// 12e. Empty replacement deletes.
+const d12f = mkDoc([mkPara('p1', [{ text: 'Apel apel.' }])]);
+check('replaceInDoc with an empty replacement deletes the matches',
+  DK.ops.replaceInDoc(d12f, 'apel', '', { all: true }) === 2 &&
+  DK.ops.docText(d12f) === ' .',
+  JSON.stringify(DK.ops.docText(d12f)));
+
+// 12f. Match across a run boundary.
+const d12g = mkDoc([mkPara('p1', [{ text: 'Ap' }, { text: 'el merah.' }])]);
+check('replaceInDoc matches across runs',
+  DK.ops.replaceInDoc(d12g, 'Apel', 'Jeruk', { all: true }) === 1 &&
+  DK.ops.docText(d12g) === 'Jeruk merah.',
+  DK.ops.docText(d12g));
+
+// 12g. Image run spanning a match survives.
+const d12h = mkDoc([mkPara('p1', [
+  { text: 'Ap' }, { image: { name: 'x.png', bytes: new Uint8Array([1]) } }, { text: 'el.' },
+])]);
+check('replaceInDoc preserves an image run inside the match',
+  DK.ops.replaceInDoc(d12h, 'Apel', 'Jeruk', { all: true }) === 1 &&
+  d12h.blocks[0].runs.some((r) => r.image),
+  JSON.stringify(d12h.blocks[0].runs.map((r) => r.text || (r.image ? '[img]' : ''))));
+
+// 12h. Case-sensitive search + replace.
+const d12cs = await DK.docx.parseDocx(bytes);
+check('findInDoc caseSensitive counts only the exact case',
+  DK.ops.findInDoc(d12cs, 'agreement', { caseSensitive: true }).length === 2 &&
+  DK.ops.findInDoc(d12cs, 'Agreement', { caseSensitive: true }).length === 4);
+
+// 12i. An inserted run never inherits marker fields from its prototype.
+const d12i = mkDoc([mkPara('p1', [{ text: 'Apel merah.', footnoteId: 5 }])]);
+DK.ops.replaceRange(d12i, 'p1', 0, 4, 'Jeruk');
+const d12iRuns = d12i.blocks[0].runs;
+check('replaceRange strips marker fields from the inserted run',
+  d12iRuns.some((r) => r.text === 'Jeruk' && r.footnoteId === undefined),
+  JSON.stringify(d12iRuns));
+check('replaceRange keeps the marker on the surviving text',
+  d12iRuns.some((r) => r.footnoteId === 5),
+  JSON.stringify(d12iRuns));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== ENGINE: ${results.length - failed.length}/${results.length} passed ===`);

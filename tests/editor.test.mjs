@@ -563,6 +563,15 @@ check('ctrl+a inside a text input is left to the browser (no hijack)',
   !prevented3 && selCalls.added.length === 0 && createdRanges.length === 0,
   `prevented=${prevented3} added=${selCalls.added.length}`);
 
+// Same for a textarea (e.g. a comment draft).
+setFakeSelection(firstTextNode(selParas[0]));
+selCalls.added.length = 0; createdRanges.length = 0;
+const fakeTextarea = documentShim.createElement('textarea');
+const prevented4 = dispatchKey('a', true, fakeTextarea);
+check('ctrl+a inside a textarea is left to the browser (no hijack)',
+  !prevented4 && selCalls.added.length === 0 && createdRanges.length === 0,
+  `prevented=${prevented4} added=${selCalls.added.length}`);
+
 
 // --- New file ---------------------------------------------------------------
 function btnByTitle(title) {
@@ -693,6 +702,20 @@ check('dirty: failed Save reports an error',
   events.filter((e) => e.startsWith('error:')).length === saveErrBefore + 1);
 check('dirty: failed Save resolves false', saveResolved === false, `saved=${saveResolved}`);
 
+// Backdrop dismiss: clicking outside the modal resolves the New promise
+// (a pending promise that never settles would hang the caller).
+makeDirtyDoc();
+const backdropPromise = api.newDocument();
+modalEl().dispatchEvent({ type: 'click', target: modalEl() });
+const backdropResolved = await Promise.race([
+  backdropPromise,
+  new Promise((r) => setTimeout(() => r('TIMEOUT'), 2000)),
+]);
+check('dirty: backdrop dismiss closes the modal', !modalEl().classList.contains('on'));
+check('dirty: backdrop dismiss keeps the old doc', bodyParaTexts().length === 2);
+check('dirty: backdrop dismiss resolves false', backdropResolved === false,
+  `resolved=${backdropResolved}`);
+
 // File panel: the New button wires through the same dirty check.
 check('file panel: New button exists', !!btnByTitle('New'));
 makeDirtyDoc();
@@ -708,7 +731,7 @@ const templateDoc = BLOCKS.build({ blocks: [
   { type: 'paragraph', text: 'Tagihan untuk layanan.' },
 ] });
 const templateBytes = await DK.docx.serializeDocx(templateDoc);
-globalThis.fetch = (url, opts) => {
+const templateFetch = (url, opts) => {
   if (String(url).endsWith('/api/v1/templates')) {
     return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, templates: [
       { id: 'invoice', label: 'Faktur / invoice' }, { id: 'surat', label: 'Surat resmi' },
@@ -727,6 +750,21 @@ globalThis.fetch = (url, opts) => {
   }
   return Promise.reject(new Error('unexpected fetch: ' + url));
 };
+globalThis.fetch = templateFetch;
+
+// The picker with a cold cache: a failed list fetch shows an error. This
+// must run before any successful picker open, which caches the list.
+globalThis.fetch = () => Promise.reject(new Error('server down'));
+clickEl(btnByTitle('New from Template'));
+await waitFor(() => {
+  const menu = container.querySelector('.dock-menu');
+  return menu && menu.textContent.includes('Could not load templates');
+});
+check('template picker: failed list fetch shows an error',
+  container.querySelector('.dock-menu').textContent.includes('Could not load templates'));
+clickEl(btnByTitle('New from Template')); // toggle the popover closed again
+globalThis.fetch = templateFetch;
+
 await api.newDocument({ template: 'invoice' });
 check('new from template: loads the template doc', bodyParaTexts().includes('Invoice'),
   JSON.stringify(bodyParaTexts()));
@@ -734,6 +772,22 @@ check('new from template: title from the server filename', docNameEl().textConte
   docNameEl().textContent);
 check('new from template: dispatches dock:new with the template id',
   events.includes('new:invoice'));
+
+// RFC 5987 filename* (non-ASCII names) is honoured over plain filename=.
+globalThis.fetch = (url, opts) => {
+  if (String(url).endsWith('/api/v1/templates/invoice')) {
+    return Promise.resolve({
+      ok: true,
+      headers: { get: () => 'attachment; filename="faktur.docx"; filename*=UTF-8\'\'faktur%20baru.docx' },
+      arrayBuffer: () => Promise.resolve(templateBytes.buffer.slice(0)),
+    });
+  }
+  return templateFetch(url, opts);
+};
+await api.newDocument({ template: 'invoice' });
+check('new from template: RFC 5987 filename* is honoured', docNameEl().textContent === 'faktur baru',
+  docNameEl().textContent);
+globalThis.fetch = templateFetch;
 
 // Template picker: the File panel lists all eight templates.
 clickEl(btnByTitle('New from Template'));
@@ -750,7 +804,17 @@ check('template picker: invoice item present', !!invoiceItem);
 const pickerNewBefore = events.filter((e) => e === 'new:invoice').length;
 clickEl(invoiceItem);
 await waitFor(() => events.filter((e) => e === 'new:invoice').length === pickerNewBefore + 1);
-check('template picker: clicking a template loads it', bodyParaTexts().includes('Invoice')); 
+check('template picker: clicking a template loads it', bodyParaTexts().includes('Invoice'));
+
+// The template list is cached after the first successful load: opening
+// the picker again shows the list even when the server is down.
+globalThis.fetch = () => Promise.reject(new Error('server down'));
+clickEl(btnByTitle('New from Template'));
+await waitFor(() => container.querySelectorAll('.dock-template-item').length === 8);
+check('template picker: list is cached after a successful load',
+  container.querySelectorAll('.dock-template-item').length === 8);
+clickEl(btnByTitle('New from Template')); // toggle the popover closed again
+globalThis.fetch = templateFetch;
 
 // Dirty check also guards the template path.
 makeDirtyDoc();
@@ -764,16 +828,6 @@ check('dirty: Discard loads the template', bodyParaTexts().includes('Invoice'));
 check('dirty: Discard dispatches dock:new with the template id',
   events.filter((e) => e === 'new:invoice').length === invBefore + 1,
   `${events.filter((e) => e === 'new:invoice').length} vs ${invBefore + 1}`);
-
-// The picker re-fetches on every open: a failed list fetch shows an error.
-globalThis.fetch = () => Promise.reject(new Error('server down'));
-clickEl(btnByTitle('New from Template'));
-await waitFor(() => {
-  const menu = container.querySelector('.dock-menu');
-  return menu && menu.textContent.includes('Could not load templates');
-});
-check('template picker: failed list fetch shows an error',
-  container.querySelector('.dock-menu').textContent.includes('Could not load templates'));
 
 // A failed template load keeps the current doc and reports an error.
 globalThis.fetch = () => Promise.reject(new Error('server down'));
@@ -808,6 +862,19 @@ api.loadDoc(BLOCKS.build({ blocks: [
 check('search: title-bar Search opens the Find dialog',
   (() => {
     container.querySelector('.dock-search').dispatchEvent({ type: 'click' });
+    return findDlg().classList.contains('on');
+  })());
+// The Search pill is keyboard-accessible (role=button + tabIndex).
+clickDlg('close');
+check('search: Enter on the title-bar Search opens the Find dialog',
+  (() => {
+    container.querySelector('.dock-search').dispatchEvent({ type: 'keydown', key: 'Enter' });
+    return findDlg().classList.contains('on');
+  })());
+check('search: Space on the title-bar Search opens the Find dialog',
+  (() => {
+    clickDlg('close');
+    container.querySelector('.dock-search').dispatchEvent({ type: 'keydown', key: ' ' });
     return findDlg().classList.contains('on');
   })());
 check('search: ctrl+f opens the Find dialog',
@@ -931,6 +998,75 @@ check('search: replace all with an empty string removes every occurrence',
   `${bodyParaTexts()[0]} — ${findCount()}`);
 clickDlg('close');
 
+// --- Find highlight offsets -------------------------------------------------
+// Match offsets are in searchable-text coordinates, but the paragraph DOM
+// also holds text that is NOT searchable: list labels, tracked deletions,
+// footnote/comment markers. The highlight must skip those subtrees or it
+// lands on the wrong characters.
+function markedTexts() {
+  return container.querySelectorAll('.dock-findmark').map((m) => m.textContent);
+}
+
+// List paragraphs: the "1." label must not shift the highlight.
+api.loadDoc(BLOCKS.build({ blocks: [
+  { type: 'list', ordered: true, items: ['Apel merah.', 'Apel hijau.'] },
+] }));
+check('setup: list labels render', container.querySelectorAll('.dock-listmark').length === 2,
+  `${container.querySelectorAll('.dock-listmark').length} listmarks`);
+api.find();
+findInput().value = 'apel';
+clickDlg('next');
+check('search: highlight skips the list label',
+  JSON.stringify(markedTexts().sort()) === JSON.stringify(['Apel', 'Apel']),
+  JSON.stringify(markedTexts()));
+clickDlg('close');
+
+// Footnote marker before the match: the marker number must not shift it.
+{
+  const fnDoc = BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Awal Apel merah.' }] });
+  const fnPara = DK.ops.allParagraphs(fnDoc)[0].block;
+  fnPara.runs = [{ text: 'Awal ', footnoteId: 7 }, { text: 'Apel merah.' }];
+  api.loadDoc(fnDoc);
+}
+check('setup: footnote marker renders', container.querySelectorAll('.dock-fnmark').length === 1,
+  `${container.querySelectorAll('.dock-fnmark').length} fnmarks`);
+api.find();
+findInput().value = 'apel';
+clickDlg('next');
+check('search: highlight skips the footnote marker',
+  JSON.stringify(markedTexts()) === JSON.stringify(['Apel']),
+  JSON.stringify(markedTexts()));
+clickDlg('close');
+
+// Tracked deletion before the match: deleted text is not searchable.
+{
+  const trDoc = BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Apel jeruk merah.' }] });
+  const trPara = DK.ops.allParagraphs(trDoc)[0].block;
+  trPara.runs = [{ text: 'Apel ', delAuthor: 'Raja' }, { text: 'jeruk merah.' }];
+  api.loadDoc(trDoc);
+}
+api.find();
+findInput().value = 'merah';
+clickDlg('next');
+check('search: highlight skips tracked-deleted text',
+  findCount() === '1 / 1' && JSON.stringify(markedTexts()) === JSON.stringify(['merah']),
+  `${findCount()} — ${JSON.stringify(markedTexts())}`);
+clickDlg('close');
+
+// --- New resets Find state --------------------------------------------------
+// After New, no stale count, query, marks or open dialog may survive.
+api.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Apel merah.' }] }));
+api.find();
+findInput().value = 'apel';
+clickDlg('next');
+check('setup: find shows a count before New', findCount() === '1 / 1', findCount());
+await api.newDocument({ force: true });
+check('new blank: Find dialog is closed', !findDlg().classList.contains('on'));
+check('new blank: Find count is cleared', findCount() === '');
+check('new blank: Find query is cleared', findInput().value === '');
+check('new blank: Find marks are cleared',
+  container.querySelectorAll('.dock-findmark').length === 0);
+
 // --- Word parity: dead buttons + daily basics -------------------------------
 // Every visible control must work. Each feature is guarded so a missing
 // button records a FAIL instead of aborting the suite.
@@ -951,8 +1087,8 @@ if (shortcutsBtn) {
   const body = container.querySelector('.dock-modal p').textContent;
   check('parity: Shortcuts lists real shortcuts',
     body.includes('Ctrl+A') && body.includes('Ctrl+F') && body.includes('Ctrl+S'), body.slice(0, 80));
-  check('parity: Shortcuts body differs from About',
-    !body.includes('no Office, no wrapper'));
+  check('parity: Shortcuts body names the undo shortcut',
+    body.includes('Ctrl+Z undo'), body.slice(0, 80));
   clickEl(modalBtn('OK'));
 }
 
@@ -1042,6 +1178,7 @@ check('parity: tracking is off again after the tracked replace',
 clickDlg('close');
 
 // Share: copies the link, or shows it when the clipboard is unavailable.
+const realLocation = globalThis.location;
 globalThis.location = { href: 'https://example.test/dokumen.docx' };
 const shareBtn = tbtn('Share');
 check('parity: Share button exists', !!shareBtn);
@@ -1052,6 +1189,7 @@ if (shareBtn) {
     container.querySelector('.dock-modal p').textContent.includes('https://example.test/dokumen.docx'));
   clickEl(modalBtn('OK'));
 }
+globalThis.location = realLocation;
 
 // Insert footnote (prompt for the text, marker lands in the paragraph).
 const footnoteBtn = btnByTitle('Footnote');
@@ -1099,6 +1237,24 @@ if (linkBtn) {
     linkRuns.length === 1 && linkRuns[0].text === 'https://example.test' &&
     linkRuns[0].link === 'https://example.test',
     JSON.stringify(linkRuns));
+
+  // Link on an empty paragraph that holds a footnote marker keeps the marker.
+  api.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: '' }] }));
+  setFakeSelection(container.querySelectorAll('.dock-p')[0]);
+  clickEl(footnoteBtn);
+  promptInputEl().value = 'Catatan untuk tautan.';
+  clickEl(modalBtn('OK'));
+  check('setup: footnote marker is on the empty paragraph',
+    DK.ops.allParagraphs(api.document)[0].block.runs
+      .some((r) => r.footnoteId !== undefined && r.footnoteId !== null));
+  clickEl(linkBtn);
+  promptInputEl().value = 'https://example.test';
+  clickEl(modalBtn('OK'));
+  const linkRuns2 = DK.ops.allParagraphs(api.document)[0].block.runs;
+  check('parity: link on a marked empty paragraph keeps the marker',
+    linkRuns2.some((r) => r.text === 'https://example.test' && r.link === 'https://example.test') &&
+    linkRuns2.some((r) => r.footnoteId !== undefined && r.footnoteId !== null),
+    JSON.stringify(linkRuns2));
 }
 
 // Table of Contents: insert, then update after a heading changes.

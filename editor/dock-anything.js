@@ -421,6 +421,12 @@
     search.setAttribute('role', 'button');
     search.tabIndex = 0;
     search.addEventListener('click', function () { openFind(); });
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.preventDefault) e.preventDefault();
+        openFind();
+      }
+    });
     var commentsBtn = h('button', 'dock-tbtn', t.comments);
     var editingBtn = h('button', 'dock-tbtn', t.editingMode);
     var shareBtn = h('button', 'dock-tbtn', t.share);
@@ -1758,29 +1764,37 @@
     var gFile = group(t.file, 200);
     var templateBtn = textBtn(IC.template, t.newFromTemplate, t.newFromTemplate,
       function () { templatePop.toggle(templateBtn); });
+    // The template list is cached after the first successful load; a
+    // failed load is never cached, so the next open retries the server.
+    var templateCache = null;
     var templatePop = popover(function (pop) {
       var list = h('div', 'dock-menu');
+      pop.appendChild(list);
+      function renderTemplateList(templates) {
+        list.innerHTML = '';
+        (templates || []).forEach(function (tpl) {
+          var b = h('button', 'dock-template-item', tpl.label || tpl.id);
+          b.type = 'button';
+          b.addEventListener('click', function () {
+            templatePop.close();
+            newDocument({ template: tpl.id });
+          });
+          list.appendChild(b);
+        });
+        if (!list.childNodes.length) list.textContent = t.templatesFailed;
+      }
+      if (templateCache) { renderTemplateList(templateCache); return; }
       var loading = h('div', null, t.loading);
       loading.style.cssText = 'padding:7px 9px;font-size:12.5px;color:var(--dk-muted)';
       list.appendChild(loading);
-      pop.appendChild(list);
       fetch(cfg.templatesUrl || '/api/v1/templates', { credentials: 'same-origin' })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();
         })
         .then(function (data) {
-          list.innerHTML = '';
-          (data.templates || []).forEach(function (tpl) {
-            var b = h('button', 'dock-template-item', tpl.label || tpl.id);
-            b.type = 'button';
-            b.addEventListener('click', function () {
-              templatePop.close();
-              newDocument({ template: tpl.id });
-            });
-            list.appendChild(b);
-          });
-          if (!list.childNodes.length) list.textContent = t.templatesFailed;
+          templateCache = data.templates || [];
+          renderTemplateList(templateCache);
         })
         .catch(function () {
           list.innerHTML = '';
@@ -1927,10 +1941,18 @@
         if (!visible) {
           // Empty paragraph: the rendered <br> left a placeholder newline
           // run; replace it with the linked URL instead of linking the
-          // newline.
+          // newline. Marker runs (footnote/comment/image/field) are kept:
+          // the paragraph may hold references although it has no text.
           if (block) {
             snap();
-            block.runs = [{ text: url, link: url }];
+            var kept = (block.runs || []).filter(function (r) {
+              return !!(r.image ||
+                (r.footnoteId !== null && r.footnoteId !== undefined) ||
+                (r.commentId !== null && r.commentId !== undefined) ||
+                r.fldChar ||
+                (r.instrText !== null && r.instrText !== undefined));
+            });
+            block.runs = [{ text: url, link: url }].concat(kept);
             rerender();
             restoreSelection(block.id, url.length, url.length);
             setDirty(true);
@@ -2138,7 +2160,7 @@
     dialog.append(findTitle, findLbl, findIn, replLbl, replIn, findCount, findRow);
     canvas.appendChild(dialog);
 
-    var findState = { query: '', matches: [], current: -1, anchorPos: -1 };
+    var findState = { matches: [], current: -1, anchorPos: -1 };
 
     function openFind() { dialog.classList.add('on'); findIn.focus(); findIn.select(); }
     function openFindReplace() { dialog.classList.add('on'); findIn.focus(); }
@@ -2154,7 +2176,6 @@
 
     function refreshMatches() {
       var q = findIn.value;
-      findState.query = q;
       findState.matches = q ? DK.ops.findInDoc(state.doc, q) : [];
     }
 
@@ -2188,13 +2209,25 @@
       parent.removeChild(tn);
     }
 
+    // Text inside these spans is not searchable text, so it must not count
+    // toward match offsets — otherwise the highlight lands on the wrong
+    // characters (list labels, tracked deletions, footnote/comment markers).
+    var FIND_SKIP_CLASSES = ['dock-findmark', 'dock-listmark', 'dock-del', 'dock-fnmark', 'dock-cmark'];
+    function findSkipNode(el) {
+      if (!el.classList) return false;
+      for (var i = 0; i < FIND_SKIP_CLASSES.length; i++) {
+        if (el.classList.contains(FIND_SKIP_CLASSES[i])) return true;
+      }
+      return false;
+    }
+
     function wrapMatchesInParagraph(pEl, matches) {
       var nodes = [];
       (function collect(n) {
         for (var i = 0; i < n.childNodes.length; i++) {
           var c = n.childNodes[i];
           if (c.nodeType === 3) nodes.push(c);
-          else if (c.nodeType === 1 && !(c.classList && c.classList.contains('dock-findmark'))) collect(c);
+          else if (c.nodeType === 1 && !findSkipNode(c)) collect(c);
         }
       })(pEl);
       var offset = 0;
@@ -2395,7 +2428,15 @@
     modal.appendChild(modalCard);
     el.appendChild(modal);
     modalOk.addEventListener('click', function () { modal.classList.remove('on'); });
-    modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('on'); });
+    // Confirm dialogs resolve a promise (New with unsaved changes): a
+    // backdrop click must resolve it too, or the promise never settles.
+    var modalOnDismiss = null;
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) {
+        modal.classList.remove('on');
+        if (modalOnDismiss) { var d = modalOnDismiss; modalOnDismiss = null; d(); }
+      }
+    });
 
     function detachPromptInput() {
       if (promptInput.parentNode) promptInput.parentNode.removeChild(promptInput);
@@ -2403,6 +2444,7 @@
 
     function showModal(title, body) {
       detachPromptInput();
+      modalOnDismiss = null;
       modalTitle.textContent = title;
       modalBody.textContent = body;
       modalRow.innerHTML = '';
@@ -2415,6 +2457,7 @@
     // silently — callers decide what an empty value means.
     function showPrompt(title, label, initial, onOk) {
       detachPromptInput();
+      modalOnDismiss = null;
       modalTitle.textContent = title;
       modalBody.textContent = label;
       modalRow.innerHTML = '';
@@ -2436,9 +2479,11 @@
     }
 
     // Confirm dialog with several actions (New with unsaved changes):
-    // each button closes the modal, then runs its action.
-    function showConfirm(title, body, buttons) {
+    // each button closes the modal, then runs its action. onDismiss runs
+    // when the modal is closed without any button (backdrop click).
+    function showConfirm(title, body, buttons, onDismiss) {
       detachPromptInput();
+      modalOnDismiss = (typeof onDismiss === 'function') ? onDismiss : null;
       modalTitle.textContent = title;
       modalBody.textContent = body;
       modalRow.innerHTML = '';
@@ -2447,6 +2492,7 @@
         btn.type = 'button';
         btn.addEventListener('click', function () {
           modal.classList.remove('on');
+          modalOnDismiss = null;
           b.onClick();
         });
         modalRow.appendChild(btn);
@@ -2612,6 +2658,11 @@
       chatMsgs.innerHTML = '';
       chatAddMsg(t.chatEmpty, 'sys');
       setDirty(false);
+      // Find state belongs to the old document: close the dialog, clear
+      // the query, the count and the highlight (the old matches reference
+      // block ids that no longer exist).
+      closeFind();
+      findIn.value = '';
       // The old selection points at DOM nodes that rerender() is about to
       // remove; clear it so it cannot leak into the new document.
       try {
@@ -2626,7 +2677,15 @@
     function fileNameFromTemplateRes(res, fallbackId) {
       var disp = '';
       try { disp = (res.headers && res.headers.get) ? (res.headers.get('content-disposition') || '') : ''; } catch (e) { /* ignore */ }
-      var m = /filename="?([^";]+)"?/.exec(disp);
+      // RFC 5987 filename* (non-ASCII names) wins over plain filename=.
+      var mStar = /filename\*\s*=\s*([^;]+)/i.exec(disp);
+      if (mStar) {
+        var raw = mStar[1].trim().replace(/^"|"$/g, '');
+        var parts = raw.split("''");
+        var enc = parts.length === 2 ? parts[1] : raw;
+        try { return decodeURIComponent(enc); } catch (e) { return enc; }
+      }
+      var m = /filename\s*=\s*"?([^";]+)"?/.exec(disp);
       if (m) return m[1];
       var id = String(fallbackId || 'document');
       return id.charAt(0).toUpperCase() + id.slice(1) + '.docx';
@@ -2677,7 +2736,7 @@
             } },
             { label: t.discard, onClick: function () { finishNew(opts).then(resolve); } },
             { label: t.cancel, onClick: function () { resolve(false); } },
-          ]);
+          ], function () { resolve(false); });
         });
       }
       return finishNew(opts);
