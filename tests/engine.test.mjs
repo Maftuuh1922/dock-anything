@@ -183,6 +183,59 @@ DK.ops.acceptChanges(d10);
 const x10b = await xmlOf(d10);
 check('accept removes w:del', !x10b.entries['word/document.xml'].includes('<w:del '));
 
+// --- 11. find + replaceRange (Search: next/prev, replace current) -----------
+const d11 = await DK.docx.parseDocx(bytes);
+const hits = DK.ops.findInDoc(d11, 'Agreement');
+check('findInDoc finds every occurrence', hits.length === 6, `${hits.length} hits`);
+check('findInDoc reports block + offsets + global position',
+  hits.every((h) => h.blockId && h.start >= 0 && h.end > h.start && h.pos >= 0),
+  JSON.stringify(hits[0]));
+check('findInDoc is case-insensitive',
+  DK.ops.findInDoc(d11, 'agreement').length === hits.length);
+check('findInDoc: no match returns an empty list',
+  DK.ops.findInDoc(d11, 'zzzz-not-there').length === 0);
+check('findInDoc: positions increase in document order',
+  hits.every((h, i) => i === 0 || h.pos > hits[i - 1].pos));
+const second = hits[1];
+const before11 = DK.ops.docText(d11);
+const replaced = DK.ops.replaceRange(d11, second.blockId, second.start, second.end, 'DEAL');
+const after11 = DK.ops.docText(d11);
+check('replaceRange replaces the chosen occurrence', replaced === true);
+check('replaceRange replaces only one occurrence',
+  after11.split('DEAL').length - 1 === 1, `${after11.split('DEAL').length - 1} DEAL(s)`);
+check('replaceRange keeps the other occurrences',
+  after11.split('Agreement').length - 1 === 3, `${after11.split('Agreement').length - 1} Agreement(s) left`);
+check('replaceRange: doc text otherwise unchanged',
+  after11.replace('DEAL', 'Agreement') === before11);
+check('replaceRange returns false for an unknown block',
+  DK.ops.replaceRange(d11, 'no-such-block', 0, 1, 'X') === false);
+check('replaceRange returns false for an out-of-range span',
+  DK.ops.replaceRange(d11, second.blockId, 0, 99999, 'X') === false);
+
+// Tracked replace: the replacement is marked inserted, the replaced text
+// is kept as a tracked deletion, and Find sees only the new text.
+const d11t = await DK.docx.parseDocx(bytes);
+// The sample already contains one (lowercase) 'deal' substring; count it
+// first so the assertion is about the replacement, not the fixture.
+const dealBefore = DK.ops.findInDoc(d11t, 'DEAL').length;
+const hit0 = DK.ops.findInDoc(d11t, 'Agreement')[0];
+const trackedOk = DK.ops.replaceRange(d11t, hit0.blockId, hit0.start, hit0.end, 'DEAL', {
+  trackInsert: true, trackDelete: true, author: 'Raja',
+});
+const trackedBlock = DK.ops.allParagraphs(d11t)
+  .find((e) => e.block.id === hit0.blockId).block;
+check('replaceRange with tracking returns true', trackedOk === true);
+check('replaceRange with tracking marks the insertion',
+  trackedBlock.runs.some((r) => r.text === 'DEAL' && r.insAuthor === 'Raja'),
+  JSON.stringify(trackedBlock.runs.map((r) => [r.text, r.insAuthor, r.delAuthor])));
+check('replaceRange with tracking keeps the deletion',
+  trackedBlock.runs.some((r) => r.text === 'Agreement' && r.delAuthor === 'Raja'),
+  JSON.stringify(trackedBlock.runs.map((r) => [r.text, r.insAuthor, r.delAuthor])));
+check('replaceRange with tracking hides the deletion from Find',
+  DK.ops.findInDoc(d11t, 'Agreement').length === 5 &&
+  DK.ops.findInDoc(d11t, 'DEAL').length === dealBefore + 1,
+  `${DK.ops.findInDoc(d11t, 'Agreement').length} Agreement, ${DK.ops.findInDoc(d11t, 'DEAL').length} DEAL (was ${dealBefore})`);
+
 const failed = results.filter((r) => !r.ok);
 console.log(`=== ENGINE: ${results.length - failed.length}/${results.length} passed ===`);
 process.exit(failed.length ? 1 : 0);

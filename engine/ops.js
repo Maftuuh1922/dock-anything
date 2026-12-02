@@ -161,6 +161,114 @@
     return total;
   }
 
+  /**
+   * Visible text of a paragraph for Find: tracked deletions are not visible
+   * text, so they are skipped; tracked insertions are visible and kept.
+   * findInDoc + replaceRange share this definition, so a found range always
+   * maps to the same run offsets the replace uses.
+   */
+  function searchableText(p) {
+    return (p.runs || []).filter(function (r) { return !r.delAuthor; })
+      .map(function (r) { return r.text || ''; }).join('');
+  }
+
+  /**
+   * Find every occurrence of query in the document (body paragraphs, in
+   * document order). Case-insensitive unless opts.caseSensitive. Returns
+   * [{blockId, start, end, pos}] — start/end are offsets in the paragraph's
+   * searchable text, pos is the global offset (paragraph lengths + 1
+   * separator each) so next/prev can anchor across edits.
+   */
+  function findInDoc(doc, query, opts) {
+    opts = opts || {};
+    if (!query) return [];
+    var q = opts.caseSensitive ? query : query.toLowerCase();
+    var out = [];
+    var pos = 0;
+    allParagraphs(doc).forEach(function (entry) {
+      var text = searchableText(entry.block);
+      var low = opts.caseSensitive ? text : text.toLowerCase();
+      var from = 0;
+      while (from <= low.length - q.length) {
+        var idx = low.indexOf(q, from);
+        if (idx === -1) break;
+        out.push({ blockId: entry.block.id, start: idx, end: idx + query.length, pos: pos + idx });
+        from = idx + query.length;
+      }
+      pos += text.length + 1;
+    });
+    return out;
+  }
+
+  /**
+   * Replace one position-based range inside a single paragraph (the "replace
+   * current match" behind Find). Mirrors replaceInParagraph's run-splitting
+   * and tracking (trackInsert/trackDelete + author), but takes explicit
+   * start/end offsets instead of searching. Returns true on success.
+   */
+  function replaceRange(doc, blockId, start, end, replacement, opts) {
+    opts = opts || {};
+    var b = findBlockDeep(doc, blockId);
+    if (!b || b.type !== 'paragraph') return false;
+    var runs = b.runs;
+    var flat = '';
+    var map = [];
+    runs.forEach(function (r, ri) {
+      if (r.delAuthor) return;
+      var t = r.text || '';
+      for (var i = 0; i < t.length; i++) { flat += t[i]; map.push({ ri: ri, i: i }); }
+    });
+    if (start < 0 || end > flat.length || start >= end) return false;
+    var find = flat.slice(start, end);
+    var startRun = map[start].ri, startIdx = map[start].i;
+    var endRef = map[end - 1], endRun = endRef.ri, endIdx = endRef.i;
+    var tail = null;
+    var endRunObj = runs[endRun];
+    if (endIdx + 1 < (endRunObj.text || '').length) {
+      tail = Object.assign({}, endRunObj, { text: endRunObj.text.slice(endIdx + 1) });
+    }
+    var headText = runs[startRun].text.slice(0, startIdx);
+    runs[startRun].text = headText;
+    var inserted;
+    if (replacement === '') {
+      inserted = [];
+    } else {
+      var proto = runs[startRun];
+      inserted = [Object.assign({}, proto, { text: replacement })];
+      delete inserted[0].insAuthor; delete inserted[0].delAuthor;
+      if (opts.trackInsert) {
+        inserted[0].insAuthor = opts.author || 'DockAnything';
+        inserted[0].insDate = opts.date || new Date().toISOString();
+      }
+    }
+    var newRuns = [];
+    for (var k = 0; k < runs.length; k++) {
+      if (k === startRun) {
+        newRuns.push(runs[k]);
+        inserted.forEach(function (r) { newRuns.push(r); });
+        if (opts.trackDelete && find !== '') {
+          var delRun = Object.assign({}, runs[startRun], { text: find });
+          delRun.insAuthor = null;
+          delRun.delAuthor = opts.author || 'DockAnything';
+          delRun.delDate = opts.date || new Date().toISOString();
+          newRuns.splice(newRuns.length - inserted.length, 0, delRun);
+        }
+        if (k === endRun && tail) newRuns.push(tail);
+        continue;
+      }
+      if (k === endRun) { if (tail) newRuns.push(tail); continue; }
+      if (k > startRun && k < endRun) {
+        // An image run holds no matched text, so a match spanning it must
+        // not consume it (it sits between the two text runs in the model).
+        if (runs[k].image) newRuns.push(runs[k]);
+        continue; // consumed
+      }
+      newRuns.push(runs[k]);
+    }
+    b.runs = newRuns.filter(function (r) { return r.text !== '' || r.image || r.insAuthor || r.delAuthor; });
+    return true;
+  }
+
   /** Accept tracked insertions, drop tracked deletions (review flow). */
   function acceptChanges(doc) {
     allParagraphs(doc).forEach(function (entry) {
@@ -1018,6 +1126,8 @@
     allParagraphs: allParagraphs,
     replaceInDoc: replaceInDoc,
     replaceInParagraph: replaceInParagraph,
+    findInDoc: findInDoc,
+    replaceRange: replaceRange,
     acceptChanges: acceptChanges,
     rejectChanges: rejectChanges,
     insertParagraph: insertParagraph,

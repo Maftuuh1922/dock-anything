@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased — `feat/new-file-canvas` (branch, not merged)
+
+### Added
+- **New file in the editor** (`editor/dock-anything.js`, `api.newDocument()`): File →
+  New (blank) and File → New from Template (the eight built-in templates via
+  `GET /api/v1/templates` + `POST /api/v1/templates/<name>`); dirty check with
+  Save / Discard / Cancel; undo/redo, chat, selection, dirty flag and title
+  reset; `dock:new` event. **Save waits for the save to actually land** — a
+  failed save keeps the old document (still dirty) instead of discarding it.
+  The template title comes from the server filename, which is the slug of
+  the template title (e.g. invoice → `faktur.docx`). CLI `dock new` verified
+  end-to-end (blank `.docx`, `dock verify` PASS).
+- **Find / Search that works end-to-end** (Ctrl+F, Ctrl+H, title-bar Search):
+  Find Next / Previous with wrap-around, highlight of all matches (current
+  one distinct), match count (`n / N`), live highlight while typing, Replace
+  (current match only) and Replace All (reports `Replaced N`); the highlight
+  never changes the model. Engine ops `DK.ops.findInDoc` + `DK.ops.replaceRange`.
+  In Reviewing mode, Replace records the change as tracked: the insertion is
+  marked and the replaced text is kept as a tracked deletion.
+- **Dead buttons wired**: title-bar Search (opens Find), Comments (panel:
+  list + add a comment at the caret), Editing mode (Editing / Reviewing
+  switch for track changes), Share (copies the page link, or shows it when
+  the clipboard is unavailable); Help → Shortcuts now shows the real
+  shortcut list.
+- **Insert → References**: Footnote (prompt for the text), Link (applies to
+  the selection, or inserts the URL as a linked run in an empty paragraph),
+  Table of Contents (inserts when missing, rebuilds when present).
+- **Subtitle style chip** in the Home → Styles gallery.
+
+### Fixed
+- **Ctrl+A (select all) did nothing** when the caret was not inside a
+  paragraph (e.g. focus on the canvas/shell): it now selects the whole
+  document from anywhere inside the editor, and never hijacks Ctrl+A typed
+  inside a form field (Find/Replace inputs, chat input).
+- **Typing in the Find dialog marked the document dirty**: the canvas input
+  handler now ignores input events that do not come from a paragraph.
+- **Find dialog inputs were built with innerHTML** (untestable, and the
+  `instanceof HTMLElement` target check broke on icon clicks): the dialog is
+  now built from real nodes with a duck-typed target check.
+
+### Known limitations (not in this branch)
+
+- Find covers body paragraphs (tables included) only — not headers, footers
+  or footnotes. No regex / case-sensitive / whole-word options yet.
+- **Deferred — feasible, real work, not in this branch:** mail merge,
+  bibliography/citations, captions/cross-references/index, content controls
+  (`w:sdt`) as a model, threaded comments, themes/font-table management,
+  styles management beyond the presets, multi-section headers/footers,
+  multi-column layout, shapes/text boxes/WordArt, equations (OMML render and
+  edit), spelling/grammar check, Find in headers/footers/footnotes,
+  regex/case-sensitive/whole-word search, print preview, compare/combine
+  documents.
+- **Not feasible in Dock's scope:** macros/VBA (would need a scripting
+  engine plus a security sandbox — a different product), SmartArt/charts (no
+  drawingML chart model or chart renderer; images are supported, charts are
+  not). Unmodeled OOXML is preserved byte-for-byte on round-trip (fidelity
+  gate still 121/121).
+
 ## 1.6.0 — 2026-12-02
 
 Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).
