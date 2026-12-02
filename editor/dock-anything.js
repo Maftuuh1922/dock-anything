@@ -65,7 +65,7 @@
       noKeyNeeded: 'No key needed', connecting: 'Connecting…',
       connected: 'Connected', connectFailed: 'Could not connect',
       serverUnreachable: 'Server unreachable',
-      keyNeededToConnect: 'Paste the API key below, then press Enter — Dock will connect automatically.',
+      keyNeededToConnect: 'Paste the API key below — Dock connects automatically once you stop typing, or press Enter.',
       switchSavedButEnv: 'Saved, but the active brain stays',
       envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
       testOk: 'Connection OK', models: 'models',
@@ -115,7 +115,7 @@
       noKeyNeeded: 'Tidak butuh kunci', connecting: 'Menghubungkan…',
       connected: 'Terhubung', connectFailed: 'Tidak bisa terhubung',
       serverUnreachable: 'Server tidak terjangkau',
-      keyNeededToConnect: 'Tempel kunci API di bawah, lalu tekan Enter — Dock akan terhubung otomatis.',
+      keyNeededToConnect: 'Tempel kunci API di bawah — Dock terhubung otomatis begitu selesai mengetik, atau tekan Enter.',
       switchSavedButEnv: 'Tersimpan, tapi otak aktif tetap',
       envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
       testOk: 'Koneksi OK', models: 'model',
@@ -691,6 +691,17 @@
       return null;
     }
 
+    // One place owns the unreachable marks: a mark means the NEWEST
+    // probe for that provider found no server. Any newer probe result
+    // — pass, unreachable, or any other failure — replaces it, so a
+    // stale mark never outlives the probe that set it. Called with no
+    // id, it clears every mark (modal reopen).
+    function settingsMarkUnreachable(id, unreachable) {
+      if (id === undefined) { settingsUnreachable = {}; return; }
+      if (unreachable) settingsUnreachable[id] = true;
+      else delete settingsUnreachable[id];
+    }
+
     function settingsCardStatus(p) {
       if (p.id === settingsCurrentProvider) return t.brainActive;
       if (settingsUnreachable[p.id]) return t.serverUnreachable;
@@ -721,7 +732,7 @@
       settingsPendingKeyFor = null;
       // The active provider just proved reachable (its settings came
       // back from the server) — its unreachable mark, if any, is stale.
-      delete settingsUnreachable[settingsCurrentProvider];
+      settingsMarkUnreachable(settingsCurrentProvider, false);
       settingsBase.value = j.baseUrl || '';
       settingsModel.value = j.model || '';
       var cur = findSettingsProvider(settingsCurrentProvider);
@@ -752,7 +763,7 @@
       settingsKey.value = '';
       // Fresh state each open: last session's unreachable marks are
       // stale — the server may have started since.
-      settingsUnreachable = {};
+      settingsMarkUnreachable();
       return settingsFetchJson(cfg.settingsUrl, { credentials: 'same-origin' })
         .then(function (j) {
           settingsApplyView(j);
@@ -770,7 +781,14 @@
         });
     }
 
-    function settingsCloseModal() { settingsModal.classList.remove('on'); }
+    function settingsCloseModal() {
+      settingsModal.classList.remove('on');
+      // A pending auto-connect must not fire behind the closed modal:
+      // typing a key and closing within the typing pause would
+      // otherwise still probe and switch the brain unseen.
+      if (settingsKeyTimer) { clearTimeout(settingsKeyTimer); settingsKeyTimer = null; }
+      settingsPendingKeyFor = null;
+    }
 
     // One POST to a settings endpoint: same shape for the probe, the
     // switch and the form's Test / Save, so the shape is written once.
@@ -835,20 +853,18 @@
       try {
         req = settingsPostJson(cfg.settingsUrl + '/test', settingsProviderBody(id, typedKey));
       } catch (err) {
-        settingsConnecting = false;
-        settingsRenderCards();
-        if (fromPending) settingsPendingKeyFor = id;
-        settingsConnectFail(p, err.message);
-        return Promise.resolve(null);
+        // settingsPostJson throwing synchronously (fetch itself threw)
+        // flows through the same failure path as a rejected probe.
+        req = Promise.reject(err);
       }
       return req.then(function (j) {
         if (!j.ok) {
-          // Probe failed: the brain does NOT switch. An unreachable
-          // server is marked on the card, and the provider's run
-          // command is shown next to the error.
-          if (j.unreachable) settingsUnreachable[id] = true;
-          if (fromPending) settingsPendingKeyFor = id;
-          settingsConnectFail(p, j.error, j.unreachable && p.hint ? p.hint : '');
+          // Probe failed: the brain does NOT switch. The mark tracks
+          // the newest probe — unreachable sets it, any other failure
+          // clears a stale one — and the provider's run command is
+          // shown next to the error when the server is unreachable.
+          settingsMarkUnreachable(id, !!j.unreachable);
+          settingsConnectFail(p, j.error, j.unreachable ? p.hint : undefined);
           return null;
         }
         // Probe passed: save the switch (and the typed key, if any).
@@ -872,10 +888,13 @@
           return sj;
         });
       }).catch(function (err) {
-        if (fromPending) settingsPendingKeyFor = id;
         settingsConnectFail(p, err.message);
         return null;
       }).then(function (out) {
+        // One restore site for every failure path (probe, save, sync
+        // throw): a failed attempt that started from a pending key
+        // request leaves the request pending, so more typing retries it.
+        if (fromPending && !out) settingsPendingKeyFor = id;
         settingsConnecting = false;
         settingsRenderCards();
         return out;
@@ -913,6 +932,10 @@
         } else {
           settingsShowResult(t.testConnection + ': ' + (j.error || 'failed'), false);
         }
+        // The mark tracks the newest probe for this provider, whichever
+        // button ran it.
+        settingsMarkUnreachable(settingsCurrentProvider, !j.ok && !!j.unreachable);
+        settingsRenderCards();
         return j;
       }).catch(function (err) {
         settingsShowResult(t.testConnection + ': ' + err.message, false);

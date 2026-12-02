@@ -544,6 +544,11 @@ globalThis.fetch = async (url, opts) => {
 const container2 = new El('div');
 container2.dataset = {};
 const api2 = Editor.mount(container2, { locale: 'en', fileName: 'settings.docx', settingsUrl: '/api/v1/settings/ai' });
+// Shorthand for the card lookups below (the card grid re-renders on
+// every switch, so lookups always re-query).
+function settingsCardByName(name) {
+  return container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes(name));
+}
 check('settings: editor mounts with a settingsUrl', container2.getAttribute('data-dock-state') === 'ready');
 const gearBtns = container2.querySelectorAll('.dock-settings-btn');
 check('settings: gear button in the title bar and the chat header', gearBtns.length === 2, `${gearBtns.length} gear button(s)`);
@@ -642,7 +647,7 @@ check('settings: auto-connect result says Connected: Claude',
   container2.querySelector('.dock-settings .result').textContent.includes('Connected: Claude'));
 // Typing/pasting the key connects by itself once typing pauses — no
 // Enter, no click. Custom still needs a key here.
-const customCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Custom'));
+const customCard = settingsCardByName('Custom');
 customCard.dispatchEvent({ type: 'click' });
 await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
 settingsInputs[2].value = 'debounced-custom-key';
@@ -682,16 +687,26 @@ await waitFor(() => container2.querySelector('.dock-settings .result').textConte
 check('settings: an unreachable server shows the run command from the provider hint',
   container2.querySelector('.dock-settings .result').textContent.includes('is the server running') &&
   container2.querySelector('.dock-settings .result').textContent.includes('OpenCode hint') &&
-  container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode')).textContent.includes('Server unreachable') &&
+  settingsCardByName('OpenCode').textContent.includes('Server unreachable') &&
   container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent.includes('Hermes'));
+settingsTestFail = null;
+// A later failure that is NOT unreachable clears the mark: the card
+// reports the newest probe, not the oldest.
+settingsTestFail = { error: 'provider error: HTTP 401' };
+const opencodeCardAgain = settingsCardByName('OpenCode');
+opencodeCardAgain.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Could not connect'));
+check('settings: a non-unreachable failure clears the stale unreachable mark',
+  container2.querySelector('.dock-settings .result').textContent.includes('provider error: HTTP 401') &&
+  !settingsCardByName('OpenCode').textContent.includes('Server unreachable'));
 settingsTestFail = null;
 // A key typed for one provider is never spent on another: the pending
 // key request belongs to the card that asked for it.
-const openaiCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenAI'));
+const openaiCard = settingsCardByName('OpenAI');
 openaiCard.dispatchEvent({ type: 'click' });
 await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
 settingsInputs[2].value = 'key-meant-for-openai';
-const opencodeCard3 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode'));
+const opencodeCard3 = settingsCardByName('OpenCode');
 opencodeCard3.dispatchEvent({ type: 'click' });
 await waitFor(() => settingsInputs[0].value === 'http://127.0.0.1:8080/v1');
 check('settings: a key typed for one provider is not spent on another card',
@@ -700,7 +715,7 @@ check('settings: a key typed for one provider is not spent on another card',
 // A stray value in the key field is ignored by a stored-key click too.
 settingsInputs[2].value = 'stray-key-not-for-hermes';
 const callsBeforeStray = settingsCalls.length;
-const hermesCard3 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes'));
+const hermesCard3 = settingsCardByName('Hermes');
 hermesCard3.dispatchEvent({ type: 'click' });
 await waitFor(() => settingsInputs[0].value === 'http://localhost:8642/v1');
 check('settings: clicking a provider with a stored key ignores a stray value in the key field',
@@ -736,6 +751,19 @@ const stillActive = container2.querySelectorAll('.dock-provider-card').find((c) 
 check('settings: the active card stays the env provider under an env lock',
   !!stillActive && stillActive.textContent.includes('Hermes'));
 settingsEnvLock = false;
+// Closing the modal cancels a pending auto-connect: typing a key,
+// then closing before the pause elapses, must not probe or switch.
+const openaiCard2 = settingsCardByName('OpenAI');
+openaiCard2.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+settingsInputs[2].value = 'key-typed-then-closed';
+settingsInputs[2].dispatchEvent({ type: 'input' });
+const closeBtn = settingsBtns.find((b) => b.textContent === 'Close');
+closeBtn.dispatchEvent({ type: 'click' });
+await new Promise((r) => setTimeout(r, 900));
+check('settings: closing the modal cancels a pending auto-connect',
+  !settingsModal.classList.contains('on') &&
+  !settingsCalls.some((c) => c.body && c.body.apiKey === 'key-typed-then-closed'));
 
 // --- Settings load failure: clear error + disabled Test/Save ------------
 globalThis.fetch = async () => { throw new Error('network down'); };
