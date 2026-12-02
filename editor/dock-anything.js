@@ -243,6 +243,23 @@
   position:relative;border:1px solid var(--dk-line);border-radius:6px;overflow:hidden;user-select:none}
 .dock-pagebody,.dock-pagebody *{user-select:text;-webkit-user-select:text}
 ::highlight(dock-drag){background:rgba(24,90,189,.24)}
+.dock-empty{max-width:420px;margin:60px auto;padding:26px 24px;border:1px dashed var(--dk-rule,#d8d8d8);border-radius:12px;text-align:center;background:#fff}
+.dock-empty-title{font:600 18px/1.3 var(--dk-ink-font,inherit);margin-bottom:6px}
+.dock-empty-sub{font-size:13px;color:var(--dk-muted);margin-bottom:16px}
+.dock-empty-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.dock-draft-row{display:flex;align-items:center;gap:6px;padding:2px 6px}
+.dock-draft-open{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;background:transparent;text-align:left;padding:6px 8px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}
+.dock-draft-open:hover{background:var(--dk-hover,#eef2f8)}
+.dock-draft-meta{font-size:11px;color:var(--dk-muted)}
+.dock-draft-del{border:0;background:transparent;color:#b3261e;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:4px}
+.dock-draft-del:hover{background:#fdecea}
+.dock-features{border:1px solid var(--dk-rule,#e3e3e3);border-radius:8px;padding:10px 12px;margin-bottom:14px}
+.dock-features h4{margin:0 0 8px;font-size:13px}
+.dock-feature-row{display:flex;align-items:flex-start;gap:9px;padding:6px 2px;cursor:pointer}
+.dock-feature-row input{margin-top:2px;width:16px;height:16px;accent-color:#185abd}
+.dock-feature-text{display:flex;flex-direction:column;gap:1px}
+.dock-feature-text b{font-size:12.5px;font-weight:600}
+.dock-feature-desc{font-size:11.5px;color:var(--dk-muted)}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -591,6 +608,7 @@
     var pendingRemote = {};
     var collabBase = {};
     var lastInputAt = {};
+    var draftTimer = null;
     function snapshotCollabBase() {
       if (!state.doc || !state.doc.blocks) return;
       state.doc.blocks.forEach(function (b) {
@@ -898,6 +916,8 @@
           if (!pEl || !pEl.dataset.blockId) return;
           var id = pEl.dataset.blockId;
           lastInputAt[id] = Date.now();
+          clearTimeout(draftTimer);
+          draftTimer = setTimeout(function () { if (featureOn('drafts')) saveDraft(true); }, 2000);
           collabPending[id] = true;
           clearTimeout(collabTimer);
           collabTimer = setTimeout(function () {
@@ -925,6 +945,7 @@
       var url = cloud.base + '/collab/' + encodeURIComponent(cloud.doc) + '?id=' + encodeURIComponent(peerId);
       collabSource = new EventSource(url);
       collabSource.addEventListener('init', function (ev) {
+        if (!state.doc) return;
         var data = JSON.parse(ev.data || '{}');
         (data.blocks || []).forEach(function (rec) {
           var block = DK.ops.findBlockDeep(state.doc, rec.id);
@@ -1082,7 +1103,14 @@
     }
 
     peerBox = h('div', 'dock-peers');
-    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, editingBtn, shareBtn, peerBox, avatar);
+    var settingsBtn = h('button', 'dock-btn wide', 'Pengaturan');
+    settingsBtn.type = 'button';
+    settingsBtn.title = 'Pengaturan';
+    settingsBtn.addEventListener('click', function () { settingsOpen(); });
+    var draftsBtn = h('button', 'dock-btn wide', 'Draf');
+    draftsBtn.type = 'button';
+    draftsBtn.title = 'Draf tersimpan';
+    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, draftsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -1174,6 +1202,83 @@
     el.appendChild(chatPanel);
 
     var chatHistory = [];
+
+    // --- feature switches -------------------------------------------------
+    var FEATURE_KEY = 'dock.features.v1';
+    var FEATURES = [
+      { id: 'ai', label: 'Chat AI', desc: 'Panel asisten di sisi kanan' },
+      { id: 'comments', label: 'Komentar', desc: 'Tombol dan panel komentar' },
+      { id: 'outline', label: 'Navigasi', desc: 'Panel daftar judul / outline' },
+      { id: 'presence', label: 'Kehadiran', desc: 'Avatar siapa yang membuka dokumen' },
+      { id: 'collab', label: 'Co-editing', desc: 'Sinkron ketikan antar pengguna' },
+      { id: 'drafts', label: 'Draf otomatis', desc: 'Simpan draf lokal saat mengetik' },
+      { id: 'emptyState', label: 'Panduan kanvas', desc: 'Kartu bantuan saat dokumen kosong' },
+      { id: 'spellcheck', label: 'Spellcheck browser', desc: 'Garis merah ejaan dari browser' },
+    ];
+    function loadFeatures() {
+      var out = {};
+      try {
+        var raw = JSON.parse(localStorage.getItem(FEATURE_KEY) || '{}');
+        FEATURES.forEach(function (f) { out[f.id] = raw[f.id] !== false; });
+      } catch (e) {
+        FEATURES.forEach(function (f) { out[f.id] = true; });
+      }
+      return out;
+    }
+    var flags = loadFeatures();
+    function featureOn(id) { return flags[id] !== false; }
+    function setFeature(id, on) {
+      flags[id] = !!on;
+      try { localStorage.setItem(FEATURE_KEY, JSON.stringify(flags)); } catch (e) { /* quota */ }
+      applyFeatures();
+    }
+    function applyFeatures() {
+      if (commentsBtn) commentsBtn.style.display = featureOn('comments') ? '' : 'none';
+      if (outlineBtn) outlineBtn.style.display = featureOn('outline') ? '' : 'none';
+      if (peerBox) peerBox.style.display = featureOn('presence') ? '' : 'none';
+      if (chatBtn) chatBtn.style.display = featureOn('ai') ? '' : 'none';
+      if (!featureOn('ai') && chatPanel.classList.contains('on')) chatToggle(false);
+      if (typeof presenceSource !== 'undefined' && !featureOn('presence') && presenceSource) {
+        try { presenceSource.close(); } catch (e) { /* ignore */ }
+        presenceSource = null;
+        if (peerBox) peerBox.innerHTML = '';
+      }
+      if (typeof collabSource !== 'undefined' && !featureOn('collab') && collabSource) {
+        try { collabSource.close(); } catch (e) { /* ignore */ }
+        collabSource = null;
+      }
+      if (featureOn('presence') && cloud && typeof presenceStart === 'function') presenceStart();
+      if (featureOn('collab') && cloud && typeof collabStart === 'function') collabStart();
+      if (!featureOn('emptyState')) {
+        var card = pages.querySelector('.dock-empty');
+        if (card) card.remove();
+      } else if (typeof renderEmptyState === 'function') {
+        renderEmptyState();
+      }
+      Array.prototype.forEach.call(pages.querySelectorAll('.dock-p'), function (node) {
+        node.spellcheck = featureOn('spellcheck');
+      });
+    }
+    function buildFeatureSettings(card) {
+      var box = h('div', 'dock-features');
+      var head = h('h4', null, 'Fitur');
+      box.appendChild(head);
+      FEATURES.forEach(function (f) {
+        var row = h('label', 'dock-feature-row');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = featureOn(f.id);
+        cb.setAttribute('data-feature', f.id);
+        cb.addEventListener('change', function () { setFeature(f.id, cb.checked); });
+        var txt = h('span', 'dock-feature-text');
+        var name = h('b', null, f.label);
+        var desc = h('span', 'dock-feature-desc', f.desc);
+        txt.append(name, desc);
+        row.append(cb, txt);
+        box.appendChild(row);
+      });
+      card.insertBefore(box, card.firstChild);
+    }
     var chatBusy = false;
 
     function chatAddMsg(text, cls) {
@@ -1334,6 +1439,7 @@
       settingsHint, settingsEnvNote, settingsResult, settingsRow);
     settingsModal.appendChild(settingsCard);
     el.appendChild(settingsModal);
+    buildFeatureSettings(settingsCard);
 
     var settingsProviders = [];
     var settingsCurrentProvider = 'openai';
@@ -1839,7 +1945,7 @@
     function renderParagraph(b) {
       var p = h('div', 'dock-p');
       p.contentEditable = 'true';
-      p.spellcheck = false;
+      p.spellcheck = featureOn('spellcheck');
       p.dataset.blockId = b.id;
       if (b.style) p.dataset.style = b.style;
       if (b.jc) p.dataset.jc = b.jc;
@@ -2062,6 +2168,50 @@
       });
     }
 
+    function docIsBlank() {
+      if (!state.doc || !state.doc.blocks) return true;
+      return !state.doc.blocks.some(function (b) {
+        if (!b) return false;
+        if (b.type !== 'paragraph') return true;
+        return (b.runs || []).some(function (r) { return String(r.text || '').trim() !== ''; });
+      });
+    }
+
+    function renderEmptyState() {
+      if (!featureOn('emptyState')) return;
+      if (!docIsBlank()) return;
+      if (pages.querySelector('.dock-empty')) return;
+      var card = h('div', 'dock-empty');
+      var title = h('div', 'dock-empty-title', 'Kanvas kosong');
+      var sub = h('div', 'dock-empty-sub', 'Mulai dari sini: tulis langsung, tempel teks, atau pakai template.');
+      var row = h('div', 'dock-empty-actions');
+      var write = h('button', 'dock-btn wide', 'Mulai menulis');
+      write.type = 'button';
+      write.addEventListener('click', function () {
+        var block = state.doc.blocks.filter(function (b) { return b && b.type === 'paragraph'; })[0];
+        if (!block) {
+          block = { id: 'dk' + Date.now(), type: 'paragraph', runs: [{ text: '' }] };
+          state.doc.blocks.push(block);
+          rerender();
+        }
+        var node = pages.querySelector('[data-block-id="' + block.id + '"]');
+        if (node) { node.focus(); setCaretOffset(node, 0); }
+        setDirty(true);
+      });
+      var tpl = h('button', 'dock-btn wide', 'Pilih template');
+      tpl.type = 'button';
+      tpl.addEventListener('click', function () { templatePop.toggle(tpl); });
+      row.append(write, tpl);
+      card.append(title, sub, row);
+      var host = pages.querySelector('.dock-pagebody') || pages.querySelector('.dock-page');
+      if (host) host.insertBefore(card, host.firstChild); else pages.appendChild(card);
+    }
+
+    canvas.addEventListener('input', function () {
+      var card = pages.querySelector('.dock-empty');
+      if (card) card.remove();
+    });
+
     function rerender() {
       if (!state.doc) return;
       seedCollabTexts();
@@ -2069,6 +2219,7 @@
       footnoteNums = DK.ops.footnoteNumbers(state.doc);
       commentNums = DK.ops.commentNumbers(state.doc);
       layout();
+      renderEmptyState();
       refreshToolbarState();
     }
 
@@ -2969,6 +3120,16 @@
       textBtn(IC.download, t.download, t.download, doDownload)
     );
     panels.file.append(gFile.root);
+
+    // Quick actions stay visible on the default Home tab, so "new document",
+    // "template" and "drafts" are reachable without hunting for the File tab.
+    var gQuick = group('Buat', 200);
+    gQuick.grow.append(
+      textBtn(IC.newDoc, t.new, t.new, function () { newDocument(); }),
+      templateBtn,
+      draftsBtn
+    );
+    panels.home.insertBefore(gQuick.root, panels.home.firstChild);
 
     var fileInput = document.createElement('input');
     fileInput.type = 'file';
@@ -3898,6 +4059,78 @@
     // that resolves to true once the new document is in place (false when
     // the user cancels, or the template fails to load).
 
+    // --- drafts (local autosave) -----------------------------------------
+    var DRAFT_KEY = 'dock.drafts.v1';
+    function readDrafts() {
+      try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]'); } catch (e) { return []; }
+    }
+    function writeDrafts(list) {
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(list.slice(0, 20))); } catch (e) { /* quota */ }
+    }
+    function draftName() {
+      return String(cfg.fileName || t.untitled || 'Dokumen').replace(/\.docx$/i, '');
+    }
+    function saveDraft(silent) {
+      if (!state.doc) return null;
+      flush();
+      var list = readDrafts();
+      var id = cfg.draftId || ('d' + Date.now());
+      var entry = { id: id, name: draftName(), savedAt: Date.now(), doc: state.doc };
+      var at = -1;
+      for (var i = 0; i < list.length; i++) if (list[i].id === id) { at = i; break; }
+      if (at >= 0) list[at] = entry; else list.unshift(entry);
+      writeDrafts(list);
+      cfg.draftId = id;
+      if (!silent) {
+        savehint.textContent = 'Draf disimpan ' + new Date().toLocaleTimeString();
+      }
+      return entry;
+    }
+    function openDraft(entry) {
+      cfg.draftId = entry.id;
+      applyNewDoc(entry.doc, (entry.name || 'Draf') + '.docx', null);
+      setDirty(false);
+    }
+    var draftsPop = popover(function (pop) {
+      var list = readDrafts();
+      var title = h('div', null, 'Draf tersimpan');
+      title.style.cssText = 'padding:8px 10px 4px;font-size:12px;color:var(--dk-muted)';
+      pop.appendChild(title);
+      var box = h('div', 'dock-menu');
+      pop.appendChild(box);
+      if (!list.length) {
+        var empty = h('div', null, 'Belum ada draf. Draf tersimpan otomatis saat mengetik.');
+        empty.style.cssText = 'padding:8px 10px;font-size:12.5px;color:var(--dk-muted);max-width:260px';
+        box.appendChild(empty);
+      }
+      list.forEach(function (entry) {
+        var row = h('div', 'dock-draft-row');
+        var openBtn = h('button', 'dock-draft-open', entry.name);
+        openBtn.type = 'button';
+        var meta = h('span', 'dock-draft-meta', new Date(entry.savedAt).toLocaleString());
+        openBtn.appendChild(meta);
+        openBtn.addEventListener('click', function () { draftsPop.close(); openDraft(entry); });
+        var delBtn = h('button', 'dock-draft-del', 'Hapus');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var rest = readDrafts().filter(function (d) { return d.id !== entry.id; });
+          writeDrafts(rest);
+          draftsPop.close();
+          draftsPop.toggle(draftsBtn);
+        });
+        row.append(openBtn, delBtn);
+        box.appendChild(row);
+      });
+      var now = h('button', 'dock-btn wide', 'Simpan sekarang');
+      now.type = 'button';
+      now.style.margin = '6px 10px 10px';
+      now.addEventListener('click', function () { saveDraft(false); draftsPop.close(); });
+      pop.appendChild(now);
+    });
+    draftsBtn.addEventListener('click', function () { draftsPop.toggle(draftsBtn); });
+    setInterval(function () { if (state.dirty && featureOn('drafts')) saveDraft(true); }, 6000);
+
     function applyNewDoc(doc, fileName, templateId) {
       state.doc = doc;
       if (fileName) {
@@ -4089,7 +4322,11 @@
     };
     el.__dock = api;
 
-    if (cloud) { presenceStart(); collabStart(); }
+    applyFeatures();
+    if (cloud) {
+      if (featureOn('presence')) presenceStart();
+      if (featureOn('collab')) collabStart();
+    }
     load();
     updateRibbonFade();
     return api;

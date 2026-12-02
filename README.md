@@ -699,6 +699,12 @@ curl -X POST localhost:8000/api/v1/merge -H 'content-type: application/json' \
   -d '{"template":"surat.docx","csv":"nama,kota\nBudi,Bandung\n"}' -o hasil.zip
 ```
 
+## Drafts, empty canvas, and feature switches
+
+- **Drafts** — typing autosaves a local draft (2 s after you stop, and every 6 s while dirty). The `Draf` button lists saved drafts with open/delete and "save now".
+- **Blank canvas** — a new document shows a `Kanvas kosong` card with "Mulai menulis" and "Pilih template".
+- **Settings → Fitur** — eight switches, persisted in `localStorage['dock.features.v1']` and applied live: Chat AI, Komentar, Navigasi, Kehadiran, Co-editing, Draf otomatis, Panduan kanvas, Spellcheck browser.
+
 ## Live co-editing (block-level)
 
 ```bash

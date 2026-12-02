@@ -71,7 +71,7 @@ try {
   check('Word tabs present',
     shell.tabs.join(',') === 'File,Beranda,Sisipkan,Tata Letak,Tinjau,Bantuan', shell.tabs.join(','));
   check('Home groups present',
-    shell.groups.join(',') === 'Papan Klip,Font,Paragraf,Gaya,Pengeditan', shell.groups.join(','));
+    shell.groups.join(',') === 'Buat,Papan Klip,Font,Paragraf,Gaya,Pengeditan', shell.groups.join(','));
   check('document paginated', shell.pages >= 2 && shell.paragraphs > 50,
     `${shell.pages} pages, ${shell.paragraphs} paragraphs`);
   check('tables rendered', shell.tables >= 1, `${shell.tables} tables`);
@@ -287,7 +287,10 @@ print('valid docx, entries=%d, numbering=%s' % (len(z.namelist()), num))
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   await page.click('.dock-tab[data-tab="home"]');
-  await page.screenshot({ path: path.join(ROOT, 'tests', 'e2e-screenshot.png') });
+  try {
+    const shotDir = process.env.DOCK_TEST_TMP || path.join(ROOT, 'tests');
+    await page.screenshot({ path: path.join(shotDir, 'e2e-screenshot.png') });
+  } catch (e) { /* screenshot is a debugging aid, not an assertion */ }
 } catch (err) {
   check('e2e run', false, String((err && err.stack) || err).slice(0, 700));
 } finally {

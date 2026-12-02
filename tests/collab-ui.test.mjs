@@ -92,7 +92,8 @@ test('two people typing in different paragraphs keep both edits', async (t) => {
 
 test('two people typing in the same paragraph merge both edits', async (t) => {
   if (!pw || !fs.existsSync(CHROME)) { t.skip('playwright/chromium not available'); return; }
-  browser = browser || await pw.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  if (browser) await browser.close().catch(() => {});
+  browser = await pw.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const a = await browser.newPage();
   const b = await browser.newPage();
   await ready(a);
