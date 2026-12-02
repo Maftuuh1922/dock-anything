@@ -260,6 +260,63 @@ review.
 _Avoid_: approve (as the verb for the seam, use review; approval is the
 outcome)
 
+### AI
+
+**Provider**:
+A **Provider** is one AI backend Dock talks to — a preset (`openai`,
+`hermes`, `opencode`, `custom`, `claude`) with a base URL, a model,
+whether it needs a key, whether it speaks JSON mode, and its wire
+shape (`api`: `openai` for chat completions, `anthropic` for Claude's
+Messages API). Resolution order per field: `DOCK_AI_PROVIDER` pins
+the env set (when set, the env vars win); otherwise this provider's
+stored settings (config file) win over the env vars, and env vars are
+the fallback for providers with nothing saved; preset default last. Each provider keeps its own base URL, model and
+key, so switching provider never loses another provider's setup.
+Not: the MCP server, nor the local offline mode (which is not a provider).
+_Avoid_: model (one setting of a provider, not the provider itself), LLM
+
+**AI brain**:
+The **AI brain** is the provider currently doing the thinking — the
+active provider in AI settings. Switching brains is one click on a
+provider card in Settings → AI: Dock probes the provider first and
+switches only when the probe passes — a failed probe leaves the old
+brain active. (`POST /api/v1/settings/ai` with `{provider}` only
+still switches without probing, for the CLI and API.) A brain set up
+once connects with no retyping — its key is stored per provider —
+except the first time a provider still needs its key, when the card
+asks for it once and pressing Enter connects automatically.
+"Connected: <name>" is what the card reports when the probe passes
+and the brain switches; "Server unreachable" is the card's status
+when the probe finds no server at all.
+Not: the model (one setting of a brain), nor local mode (no brain at all).
+_Avoid_: engine (that is Dock's own OOXML engine, not the AI)
+
+**AI settings**:
+**AI settings** are the saved provider choice — provider, base URL,
+model, API key — kept in `~/.config/dock-anything/config.json` (mode
+`0600`), edited in Settings → AI in the editor, with `dock ai`, or over
+`POST /api/v1/settings/ai`. Settings are stored per provider, and the
+editor shows one card per provider: clicking a card connects that
+provider by itself — probe first, switch only when the probe passes.
+The key is never returned, logged, or stored
+in the browser; the public view reports only `hasKey` (per provider).
+Not: the environment variables (they override the saved settings, they
+are not the settings themselves).
+_Avoid_: config (too broad — say AI settings for the provider choice)
+
+**Test connection**:
+A **Test connection** is a real probe of the configured provider —
+`GET {baseUrl}/models` — reporting ok + the model list, or the failure
+reason. It never claims success without asking the provider. For
+Claude the probe authenticates with `x-api-key` + `anthropic-version`,
+never a Bearer token. A probe that cannot reach the server at all
+reports `unreachable` with a plain-language reason ("cannot reach …
+— is the server running?"), so the editor can show the provider's run
+command next to the error.
+Not: the chat capability probe (`GET /api/v1/chat`), which only reports
+the current mode and model without contacting the provider.
+_Avoid_: health check (that is the server's own `/health`)
+
 ### Embedding and tenancy
 
 **Embed**:

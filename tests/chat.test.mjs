@@ -109,6 +109,51 @@ const provider = http.createServer((req, res) => {
 });
 let providerPort = 0;
 
+// --- fake Anthropic provider (Messages API) ---------------------------------
+// Records the request (headers + body) and answers with content blocks,
+// like the real POST /v1/messages.
+let anthropicScenario = 'replace';
+let lastAnthropicRequest = null;
+const anthropic = http.createServer((req, res) => {
+  const chunks = [];
+  req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    let body = {};
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
+    lastAnthropicRequest = { url: req.url, headers: req.headers, body };
+    if (req.url !== '/v1/messages' || req.method !== 'POST') {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'not found' } }));
+      return;
+    }
+    if (anthropicScenario === 'error') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    if (anthropicScenario === 'prose-plus-envelope') {
+      res.end(JSON.stringify({
+        content: [
+          { type: 'text', text: 'Baik, saya ganti katanya: ' },
+          { type: 'text', text: JSON.stringify({
+            reply: 'Mengganti apel dengan mangga.',
+            actions: [{ op: 'replace', args: { find: 'apel', replace: 'mangga', all: true } }],
+          }) },
+        ],
+      }));
+      return;
+    }
+    res.end(JSON.stringify({
+      content: [{ type: 'text', text: JSON.stringify({
+        reply: 'Mengganti apel dengan mangga.',
+        actions: [{ op: 'replace', args: { find: 'apel', replace: 'mangga', all: true } }],
+      }) }],
+    }));
+  });
+});
+let anthropicPort = 0;
+
 // --- real HTTP server (REST) ------------------------------------------------
 
 const API_PORT = 4258;
@@ -118,6 +163,10 @@ let apiSrv;
 before(async () => {
   await new Promise((resolve) => provider.listen(0, '127.0.0.1', () => {
     providerPort = provider.address().port;
+    resolve();
+  }));
+  await new Promise((resolve) => anthropic.listen(0, '127.0.0.1', () => {
+    anthropicPort = anthropic.address().port;
     resolve();
   }));
   await writeDocx(apiDir, 'doc.docx', SPEC);
@@ -146,6 +195,7 @@ before(async () => {
 after(() => {
   if (apiSrv) apiSrv.kill();
   provider.close();
+  anthropic.close();
 });
 
 // --- local intents ----------------------------------------------------------
@@ -314,6 +364,67 @@ test('provider: invalid JSON envelope is rejected', async () => {
   providerScenario = 'bad-envelope';
   try {
     await assert.rejects(handleChat({ spec: SPEC, message: 'halo' }), /invalid JSON envelope/);
+  } finally { restore(); }
+});
+
+// --- provider mode, Claude (Anthropic Messages API) -------------------------
+
+function withClaudeEnv() {
+  const saved = {};
+  for (const k of ['DOCK_AI_PROVIDER', 'DOCK_AI_API_KEY', 'DOCK_AI_BASE_URL', 'DOCK_AI_MODEL']) saved[k] = process.env[k];
+  process.env.DOCK_AI_PROVIDER = 'claude';
+  process.env.DOCK_AI_API_KEY = 'sk-ant-test-key';
+  process.env.DOCK_AI_BASE_URL = `http://127.0.0.1:${anthropicPort}/v1`;
+  process.env.DOCK_AI_MODEL = 'claude-sonnet-5-5';
+  return () => {
+    for (const k of Object.keys(saved)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  };
+}
+
+test('provider (claude): Messages API request shape, envelope parsing, tracked replace', async () => {
+  const restore = withClaudeEnv();
+  anthropicScenario = 'replace';
+  try {
+    const r = await handleChat({ spec: SPEC, message: 'ganti apel dengan mangga' });
+    assert.equal(r.mode, 'provider');
+    assert.equal(r.reply, 'Mengganti apel dengan mangga.');
+    assert.equal(r.actions_applied[0].replacements, 5);
+    assert.equal(r.verify.ok, true);
+    // Request shape observed by the fake Anthropic server.
+    assert.equal(lastAnthropicRequest.url, '/v1/messages');
+    assert.equal(lastAnthropicRequest.headers['x-api-key'], 'sk-ant-test-key');
+    assert.equal(lastAnthropicRequest.headers['anthropic-version'], '2023-06-01');
+    assert.equal(lastAnthropicRequest.headers.authorization, undefined);
+    assert.equal(lastAnthropicRequest.body.model, 'claude-sonnet-5-5');
+    assert.equal(typeof lastAnthropicRequest.body.max_tokens, 'number');
+    assert.equal(typeof lastAnthropicRequest.body.system, 'string');
+    assert.match(lastAnthropicRequest.body.system, /STRICT JSON/);
+    assert.ok(!lastAnthropicRequest.body.messages.some((m) => m.role === 'system'), 'no system role in messages');
+    assert.match(lastAnthropicRequest.body.messages.at(-1).content, /ganti apel dengan mangga/);
+    assert.equal(lastAnthropicRequest.body.response_format, undefined);
+    assert.equal(lastAnthropicRequest.body.temperature, undefined);
+  } finally { restore(); }
+});
+
+test('provider (claude): text content blocks are concatenated and parsed leniently', async () => {
+  const restore = withClaudeEnv();
+  anthropicScenario = 'prose-plus-envelope';
+  try {
+    const r = await handleChat({ spec: SPEC, message: 'ganti apel dengan mangga' });
+    assert.equal(r.mode, 'provider');
+    assert.equal(r.reply, 'Mengganti apel dengan mangga.');
+    assert.equal(r.actions_applied[0].replacements, 5);
+  } finally { restore(); }
+});
+
+test('provider (claude): API error is reported with the status', async () => {
+  const restore = withClaudeEnv();
+  anthropicScenario = 'error';
+  try {
+    await assert.rejects(handleChat({ spec: SPEC, message: 'halo' }), /provider error: HTTP 401/);
   } finally { restore(); }
 });
 

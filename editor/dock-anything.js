@@ -56,6 +56,20 @@
       aiChat: 'AI Chat', chatPlaceholder: 'Ask about this document…',
       send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
       chatThinking: 'Thinking…', chatVerify: 'verify', pictures: 'Pictures',
+      settings: 'Settings', aiSection: 'AI provider', provider: 'Provider',
+      baseUrl: 'Base URL', model: 'Model', apiKey: 'API key',
+      apiKeyKeep: 'Leave blank to keep the saved key',
+      testConnection: 'Test connection', testing: 'Testing…',
+      settingsSaved: 'Settings saved.', settingsSaveFailed: 'Could not save settings',
+      settingsLoadFailed: 'Could not load settings',
+      brainActive: 'Active brain', keyStored: 'Key saved', keyNeeded: 'Needs a key',
+      noKeyNeeded: 'No key needed', connecting: 'Connecting…',
+      connected: 'Connected', connectFailed: 'Could not connect',
+      serverUnreachable: 'Server unreachable',
+      keyNeededToConnect: 'Paste the API key below — Dock connects automatically once you stop typing, or press Enter.',
+      switchSavedButEnv: 'Saved, but the active brain stays',
+      envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
+      testOk: 'Connection OK', models: 'models',
     },
     id: {
       save: 'Simpan', saved: 'Tersimpan', saving: 'Menyimpan…', failed: 'Gagal', open: 'Buka',
@@ -93,6 +107,20 @@
       aiChat: 'Chat AI', chatPlaceholder: 'Tanya tentang dokumen ini…',
       send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
       chatThinking: 'Berpikir…', chatVerify: 'verify', pictures: 'Gambar',
+      settings: 'Pengaturan', aiSection: 'Penyedia AI', provider: 'Penyedia',
+      baseUrl: 'Base URL', model: 'Model', apiKey: 'Kunci API',
+      apiKeyKeep: 'Kosongkan untuk mempertahankan kunci tersimpan',
+      testConnection: 'Tes koneksi', testing: 'Menguji…',
+      settingsSaved: 'Pengaturan tersimpan.', settingsSaveFailed: 'Pengaturan gagal disimpan',
+      settingsLoadFailed: 'Pengaturan gagal dimuat',
+      brainActive: 'Otak aktif', keyStored: 'Kunci tersimpan', keyNeeded: 'Butuh kunci',
+      noKeyNeeded: 'Tidak butuh kunci', connecting: 'Menghubungkan…',
+      connected: 'Terhubung', connectFailed: 'Tidak bisa terhubung',
+      serverUnreachable: 'Server tidak terjangkau',
+      keyNeededToConnect: 'Tempel kunci API di bawah — Dock terhubung otomatis begitu selesai mengetik, atau tekan Enter.',
+      switchSavedButEnv: 'Tersimpan, tapi otak aktif tetap',
+      envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
+      testOk: 'Koneksi OK', models: 'model',
     },
   };
 
@@ -161,6 +189,7 @@
     open: svg('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 2H13a1 1 0 0 1 1 1v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5Z"/>'),
     track: svg('<path d="M3 8h10M8 3v10"/><circle cx="8" cy="8" r="5.5"/>'),
     chat: svg('<path d="M2.5 3h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 9h4"/>'),
+    gear: svg('<circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3"/>'),
     accept: svg('<path d="M3 8.5 6 11.5 13 4.5"/>'),
     reject: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
     count: svg('<path d="M2.5 3h11M2.5 6.5h7M2.5 10h11M2.5 13.5h5"/>'),
@@ -283,6 +312,23 @@
 .dock-modal h3{margin:0 0 8px;font-size:15px}
 .dock-modal p{margin:0;font-size:12.5px;line-height:1.5;color:#3c4043;white-space:pre-line;max-height:220px;overflow:auto}
 .dock-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.dock-settings .card{max-width:480px;width:92%}
+.dock-settings h4{margin:12px 0 4px;font-size:12.5px;font-weight:600}
+.dock-settings label{display:block;font-size:11.5px;color:var(--dk-muted);margin:8px 0 2px}
+.dock-settings input,.dock-settings select{width:100%;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;background:#fff}
+.dock-settings .hint{font-size:11.5px;color:var(--dk-muted);margin:6px 0 0;line-height:1.5}
+.dock-settings .result{font-size:12px;margin:10px 0 0;min-height:16px;white-space:pre-line}
+.dock-settings .result.ok{color:#137333}
+.dock-settings .result.err{color:#b3261e}
+.dock-settings .row .spacer{flex:1}
+.dock-provider-cards{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 2px}
+.dock-provider-card{text-align:left;border:1px solid var(--dk-line);border-radius:6px;background:#fff;padding:7px 9px;cursor:pointer;font:inherit}
+.dock-provider-card:hover{border-color:#8ab4f8}
+.dock-provider-card.active{border-color:#1a73e8;background:#f8fbff;box-shadow:inset 0 0 0 1px #1a73e8}
+.dock-provider-card .nm{display:block;font-size:12.5px;font-weight:600;color:#202124}
+.dock-provider-card .st{display:block;font-size:11px;color:var(--dk-muted);margin-top:1px}
+.dock-provider-card.active .st{color:#1a73e8}
+.dock-provider-card:disabled{opacity:.55;cursor:default}
 .dock-badge{position:absolute;right:12px;top:10px;background:#fce8e6;color:#b3261e;border-radius:10px;font-size:10.5px;padding:2px 8px;display:none;z-index:5}
 .dock-badge.on{display:block}
 @media (max-width:820px){
@@ -359,6 +405,7 @@
       saveUrl: d.saveUrl || null,
       chatUrl: d.chatUrl || '/api/v1/chat',
       importUrl: d.importUrl || '/api/v1/import',
+      settingsUrl: d.settingsUrl || '/api/v1/settings/ai',
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -443,7 +490,13 @@
     chatClose.type = 'button';
     chatClose.title = t.close;
     chatClose.setAttribute('aria-label', t.close);
-    chatHead.append(chatTitle, chatHeadSpacer, chatClose);
+    var chatSettings = h('button', 'dock-btn sq dock-settings-btn', '');
+    chatSettings.type = 'button';
+    chatSettings.title = t.settings;
+    chatSettings.setAttribute('aria-label', t.settings);
+    chatSettings.innerHTML = IC.gear;
+    chatSettings.addEventListener('click', function () { settingsOpen(); });
+    chatHead.append(chatTitle, chatHeadSpacer, chatSettings, chatClose);
     var chatMsgs = h('div', 'dock-chat-msgs');
     var chatVerify = h('div', 'dock-chat-verify', '');
     var chatInputRow = h('div', 'dock-chat-input');
@@ -556,6 +609,405 @@
       if (e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
       e.stopPropagation();
     });
+
+    // --- Settings modal ---------------------------------------------------
+    // Settings → AI: one click connects by itself. Each provider is a
+    // card; clicking it probes the provider first (POST settingsUrl +
+    // '/test' with {provider} only — the server resolves that
+    // provider's stored base URL / model / key) and only switches the
+    // brain when the probe passes. A failed probe leaves the old brain
+    // active and says why; an unreachable local server is also marked
+    // on the card itself, and the provider's run command is shown next
+    // to the error. A provider that needs a key it does not have asks
+    // for the key once, inline below; typing or pasting the key, or
+    // pressing Enter in the key field, then connects automatically, no
+    // extra click. The detail form below the cards edits the selected
+    // model / key (Save), and Test connection probes what the form
+    // shows. Test / Save stay as secondary options. The key is never
+    // stored in localStorage and never returned by the server — the key
+    // field is always empty on open, and it is sent only when the user typed
+    // a new one (save without a key keeps the stored one).
+    var settingsModal = h('div', 'dock-modal dock-settings');
+    var settingsCard = h('div', 'card');
+    var settingsTitle = h('h3', null, t.settings);
+    var settingsAiHead = h('h4', null, t.aiSection);
+    var settingsProviderLabel = h('label', null, t.provider);
+    var settingsCards = h('div', 'dock-provider-cards');
+    var settingsBaseLabel = h('label', null, t.baseUrl);
+    var settingsBase = document.createElement('input');
+    settingsBase.type = 'text';
+    settingsBase.setAttribute('aria-label', t.baseUrl);
+    var settingsModelLabel = h('label', null, t.model);
+    var settingsModel = document.createElement('input');
+    settingsModel.type = 'text';
+    settingsModel.setAttribute('aria-label', t.model);
+    var settingsKeyLabel = h('label', null, t.apiKey);
+    var settingsKey = document.createElement('input');
+    settingsKey.type = 'password';
+    settingsKey.placeholder = t.apiKeyKeep;
+    settingsKey.setAttribute('aria-label', t.apiKey);
+    settingsKey.setAttribute('autocomplete', 'off');
+    var settingsHint = h('div', 'hint', '');
+    var settingsEnvNote = h('div', 'hint', t.envOverrideNote);
+    var settingsResult = h('div', 'result', '');
+    var settingsRow = h('div', 'row');
+    var settingsTest = h('button', 'dock-btn', t.testConnection);
+    settingsTest.type = 'button';
+    var settingsSaveBtn = h('button', 'dock-btn primary', t.save);
+    settingsSaveBtn.type = 'button';
+    var settingsClose = h('button', 'dock-btn', t.close);
+    settingsClose.type = 'button';
+    var settingsRowSpacer = h('div', 'spacer');
+    settingsRow.append(settingsTest, settingsRowSpacer, settingsSaveBtn, settingsClose);
+    settingsCard.append(settingsTitle, settingsAiHead,
+      settingsProviderLabel, settingsCards,
+      settingsBaseLabel, settingsBase,
+      settingsModelLabel, settingsModel,
+      settingsKeyLabel, settingsKey,
+      settingsHint, settingsEnvNote, settingsResult, settingsRow);
+    settingsModal.appendChild(settingsCard);
+    el.appendChild(settingsModal);
+
+    var settingsProviders = [];
+    var settingsCurrentProvider = 'openai';
+    var settingsConnecting = false;
+    // A card clicked while its provider still needs a key: the key was
+    // asked for once, and Enter in the key field finishes the connect.
+    var settingsPendingKeyFor = null;
+    // Providers whose last probe found no server at all, by id — shown
+    // on the card itself, cleared when the modal reopens or that
+    // provider connects.
+    var settingsUnreachable = {};
+    // Pending auto-connect after typing/pasting a key (see the key
+    // field's input listener): the connect fires once typing pauses.
+    var settingsKeyTimer = null;
+
+    function settingsShowResult(text, ok) {
+      settingsResult.textContent = text;
+      settingsResult.className = 'result' + (ok === true ? ' ok' : ok === false ? ' err' : '');
+    }
+
+    function findSettingsProvider(id) {
+      for (var i = 0; i < settingsProviders.length; i++) {
+        if (settingsProviders[i].id === id) return settingsProviders[i];
+      }
+      return null;
+    }
+
+    // One place owns the unreachable marks: a mark means the NEWEST
+    // probe for that provider found no server. Any newer probe result
+    // — pass, unreachable, or any other failure — replaces it, so a
+    // stale mark never outlives the probe that set it. Called with no
+    // id, it clears every mark (modal reopen).
+    function settingsMarkUnreachable(id, unreachable) {
+      if (id === undefined) { settingsUnreachable = {}; return; }
+      if (unreachable) settingsUnreachable[id] = true;
+      else delete settingsUnreachable[id];
+    }
+
+    function settingsCardStatus(p) {
+      if (p.id === settingsCurrentProvider) return t.brainActive;
+      if (settingsUnreachable[p.id]) return t.serverUnreachable;
+      if (!p.needsKey) return t.noKeyNeeded;
+      return p.hasKey ? t.keyStored : t.keyNeeded;
+    }
+
+    function settingsRenderCards() {
+      while (settingsCards.childNodes.length) settingsCards.removeChild(settingsCards.childNodes[0]);
+      settingsProviders.forEach(function (p) {
+        var card = h('button', 'dock-provider-card' + (p.id === settingsCurrentProvider ? ' active' : ''), '');
+        card.type = 'button';
+        card.setAttribute('aria-label', p.name || p.id);
+        card.disabled = settingsConnecting;
+        card.appendChild(h('span', 'nm', p.name || p.id));
+        card.appendChild(h('span', 'st', settingsCardStatus(p)));
+        card.addEventListener('click', function () { settingsConnectProvider(p.id); });
+        settingsCards.appendChild(card);
+      });
+    }
+
+    // Apply a public-settings response to the whole modal: the card
+    // grid, the detail form, the hint, the env note. The key field is
+    // always cleared here — the server never returns a key.
+    function settingsApplyView(j) {
+      settingsProviders = Array.isArray(j.providers) ? j.providers : [];
+      settingsCurrentProvider = j.provider || 'openai';
+      settingsPendingKeyFor = null;
+      // The active provider just proved reachable (its settings came
+      // back from the server) — its unreachable mark, if any, is stale.
+      settingsMarkUnreachable(settingsCurrentProvider, false);
+      settingsBase.value = j.baseUrl || '';
+      settingsModel.value = j.model || '';
+      var cur = findSettingsProvider(settingsCurrentProvider);
+      settingsHint.textContent = cur ? (cur.hint || '') : '';
+      var env = j.overriddenByEnv || {};
+      settingsEnvNote.style.display = (env.provider || env.baseUrl || env.model || env.apiKey) ? '' : 'none';
+      settingsKey.value = '';
+      settingsRenderCards();
+    }
+
+    function settingsFetchJson(url, opts) {
+      return fetch(url, opts).then(function (res) {
+        return res.json().then(function (j) {
+          if (!res.ok) throw new Error((j && j.error) || ('HTTP ' + res.status));
+          return j;
+        }).catch(function (e) {
+          // A non-JSON error page (proxy 500, gateway HTML) would leak a
+          // raw SyntaxError into the UI — normalise it to the status.
+          if (e instanceof SyntaxError) throw new Error('HTTP ' + res.status);
+          throw e;
+        });
+      });
+    }
+
+    function settingsOpen() {
+      settingsModal.classList.add('on');
+      settingsShowResult('', null);
+      settingsKey.value = '';
+      // Fresh state each open: last session's unreachable marks are
+      // stale — the server may have started since.
+      settingsMarkUnreachable();
+      return settingsFetchJson(cfg.settingsUrl, { credentials: 'same-origin' })
+        .then(function (j) {
+          settingsApplyView(j);
+          settingsTest.disabled = false;
+          settingsSaveBtn.disabled = false;
+          return j;
+        })
+        .catch(function (err) {
+          settingsShowResult(t.settingsLoadFailed + ': ' + err.message, false);
+          // Without settings there is nothing to test or save — disable
+          // both until a later open loads successfully.
+          settingsTest.disabled = true;
+          settingsSaveBtn.disabled = true;
+          return null;
+        });
+    }
+
+    function settingsCloseModal() {
+      settingsModal.classList.remove('on');
+      // A pending auto-connect must not fire behind the closed modal:
+      // typing a key and closing within the typing pause would
+      // otherwise still probe and switch the brain unseen.
+      if (settingsKeyTimer) { clearTimeout(settingsKeyTimer); settingsKeyTimer = null; }
+      settingsPendingKeyFor = null;
+    }
+
+    // One POST to a settings endpoint: same shape for the probe, the
+    // switch and the form's Test / Save, so the shape is written once.
+    function settingsPostJson(path, body) {
+      return settingsFetchJson(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(body),
+      });
+    }
+
+    // A settings body naming a provider, plus a key only when one was
+    // given — the probe and the switch send the same shape.
+    function settingsProviderBody(id, apiKey) {
+      var body = { provider: id };
+      if (apiKey) body.apiKey = apiKey;
+      return body;
+    }
+
+    // One place builds the connect-failure message: "Could not connect:
+    // <provider> — <reason>", plus an extra line (the provider's run
+    // command) when one is given.
+    function settingsConnectFail(p, detail, extra) {
+      var msg = t.connectFailed + ': ' + (p.name || p.id) + ' — ' + (detail || 'failed');
+      if (extra) msg += '\n' + extra;
+      settingsShowResult(msg, false);
+    }
+
+    // One click connects by itself: probe the provider first, and only
+    // switch the brain when the probe passes. A failed probe leaves the
+    // old brain active and says why — an unreachable local server is
+    // also marked on the card itself, and the provider's run command
+    // is shown next to the error. A provider that needs a key it does
+    // not have asks for the key once, inline below; typing/pasting the
+    // key, or pressing Enter in the key field, then connects
+    // automatically (keyOverride is the key just typed).
+    //
+    // The typed key belongs to the pending key request only: a key
+    // typed for provider A is never probed against or saved onto
+    // provider B, and clicking a provider that already has a stored
+    // key ignores whatever happens to sit in the key field (the field
+    // edits the current provider's key, via Save — it is not a
+    // switch-time key).
+    function settingsConnectProvider(id, keyOverride) {
+      if (settingsConnecting || id === settingsCurrentProvider) return Promise.resolve(null);
+      var p = findSettingsProvider(id);
+      if (!p) return Promise.resolve(null);
+      var fromPending = settingsPendingKeyFor === id;
+      var typedKey = fromPending ? ((keyOverride !== undefined ? keyOverride : settingsKey.value) || '') : '';
+      if (p.needsKey && !p.hasKey && !typedKey) {
+        settingsPendingKeyFor = id;
+        settingsShowResult(t.keyNeededToConnect, false);
+        settingsKey.focus();
+        return Promise.resolve(null);
+      }
+      settingsPendingKeyFor = null;
+      settingsConnecting = true;
+      settingsRenderCards();
+      settingsShowResult(t.connecting, null);
+      var req;
+      try {
+        req = settingsPostJson(cfg.settingsUrl + '/test', settingsProviderBody(id, typedKey));
+      } catch (err) {
+        // settingsPostJson throwing synchronously (fetch itself threw)
+        // flows through the same failure path as a rejected probe.
+        req = Promise.reject(err);
+      }
+      return req.then(function (j) {
+        if (!j.ok) {
+          // Probe failed: the brain does NOT switch. The mark tracks
+          // the newest probe — unreachable sets it, any other failure
+          // clears a stale one — and the provider's run command is
+          // shown next to the error when the server is unreachable.
+          settingsMarkUnreachable(id, !!j.unreachable);
+          settingsConnectFail(p, j.error, j.unreachable ? p.hint : undefined);
+          return null;
+        }
+        // Probe passed: save the switch (and the typed key, if any).
+        return settingsPostJson(cfg.settingsUrl, settingsProviderBody(id, typedKey)).then(function (sj) {
+          settingsApplyView(sj);
+          var cur = findSettingsProvider(settingsCurrentProvider);
+          var curName = cur ? (cur.name || cur.id) : settingsCurrentProvider;
+          var switched = sj.provider === id;
+          if (!switched) {
+            // The file saved the choice, but the environment still
+            // selects the provider (DOCK_AI_PROVIDER) — the click did
+            // not change the active brain. Say so plainly instead of
+            // reporting the clicked provider as active.
+            settingsShowResult(t.switchSavedButEnv + ': ' + curName, false);
+          } else {
+            var okMsg = t.connected + ': ' + curName;
+            if (j.models && j.models.length) okMsg += '\n' + t.models + ': ' + j.models.join(', ');
+            if (sj.overriddenByEnv && sj.overriddenByEnv.provider) okMsg += ' — ' + t.envOverrideNote;
+            settingsShowResult(okMsg, true);
+          }
+          return sj;
+        });
+      }).catch(function (err) {
+        settingsConnectFail(p, err.message);
+        return null;
+      }).then(function (out) {
+        // One restore site for every failure path (probe, save, sync
+        // throw): a failed attempt that started from a pending key
+        // request leaves the request pending, so more typing retries it.
+        if (fromPending && !out) settingsPendingKeyFor = id;
+        settingsConnecting = false;
+        settingsRenderCards();
+        return out;
+      });
+    }
+
+    function settingsCandidate() {
+      var body = {
+        provider: settingsCurrentProvider,
+        baseUrl: settingsBase.value,
+        model: settingsModel.value,
+      };
+      // Only send a key the user typed; an empty field means "keep the
+      // stored key" (save) or "test with the stored key" (test).
+      if (settingsKey.value) body.apiKey = settingsKey.value;
+      return body;
+    }
+
+    function settingsTestConnection() {
+      settingsTest.disabled = true;
+      settingsShowResult(t.testing, null);
+      var p;
+      try {
+        p = settingsPostJson(cfg.settingsUrl + '/test', settingsCandidate());
+      } catch (err) {
+        // fetch throwing synchronously must not leave the button disabled.
+        settingsShowResult(t.testConnection + ': ' + err.message, false);
+        settingsTest.disabled = false;
+        return Promise.resolve(null);
+      }
+      return p.then(function (j) {
+        if (j.ok) {
+          settingsShowResult(t.testOk + ' — ' + (j.baseUrl || '') +
+            (j.models && j.models.length ? '\n' + t.models + ': ' + j.models.join(', ') : ''), true);
+        } else {
+          settingsShowResult(t.testConnection + ': ' + (j.error || 'failed'), false);
+        }
+        // The mark tracks the newest probe for this provider, whichever
+        // button ran it.
+        settingsMarkUnreachable(settingsCurrentProvider, !j.ok && !!j.unreachable);
+        settingsRenderCards();
+        return j;
+      }).catch(function (err) {
+        settingsShowResult(t.testConnection + ': ' + err.message, false);
+        return null;
+      }).then(function (out) {
+        settingsTest.disabled = false;
+        return out;
+      });
+    }
+
+    function settingsSave() {
+      settingsSaveBtn.disabled = true;
+      var p;
+      try {
+        p = settingsPostJson(cfg.settingsUrl, settingsCandidate());
+      } catch (err) {
+        // fetch throwing synchronously must not leave the button disabled.
+        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        settingsSaveBtn.disabled = false;
+        return Promise.resolve(null);
+      }
+      return p.then(function (j) {
+        settingsApplyView(j);
+        settingsShowResult(t.settingsSaved, true);
+        return j;
+      }).catch(function (err) {
+        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        return null;
+      }).then(function (out) {
+        settingsSaveBtn.disabled = false;
+        return out;
+      });
+    }
+
+    settingsTest.addEventListener('click', function () { settingsTestConnection(); });
+    settingsSaveBtn.addEventListener('click', function () { settingsSave(); });
+    // Enter in the key field finishes a pending one-click connect: the
+    // key was asked for once, so Enter connects at once — no extra
+    // click. Without a pending card, Enter does nothing here.
+    settingsKey.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && settingsPendingKeyFor) {
+        settingsConnectProvider(settingsPendingKeyFor, settingsKey.value);
+      }
+    });
+    // Typing or pasting the key finishes it too: once typing pauses
+    // (600ms), the pending card connects by itself — no Enter, no
+    // click. The timer remembers which card asked, so a key typed for
+    // one provider is never spent on another; a failed probe leaves
+    // the request pending, so more typing retries it.
+    settingsKey.addEventListener('input', function () {
+      if (settingsKeyTimer) { clearTimeout(settingsKeyTimer); settingsKeyTimer = null; }
+      var pending = settingsPendingKeyFor;
+      if (!pending || !settingsKey.value) return;
+      settingsKeyTimer = setTimeout(function () {
+        settingsKeyTimer = null;
+        if (settingsPendingKeyFor === pending && settingsKey.value) {
+          settingsConnectProvider(pending, settingsKey.value);
+        }
+      }, 600);
+    });
+    settingsClose.addEventListener('click', settingsCloseModal);
+    settingsModal.addEventListener('click', function (e) { if (e.target === settingsModal) settingsCloseModal(); });
+
+    var settingsBtn = h('button', 'dock-tbtn dock-settings-btn', '');
+    settingsBtn.type = 'button';
+    settingsBtn.title = t.settings;
+    settingsBtn.innerHTML = IC.gear + '<span>' + t.settings + '</span>';
+    settingsBtn.addEventListener('click', function () { settingsOpen(); });
+    titlebar.insertBefore(settingsBtn, spacer1);
 
     // --- state ------------------------------------------------------------
     var state = {

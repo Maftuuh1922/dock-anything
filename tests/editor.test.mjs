@@ -577,6 +577,318 @@ check('open: status hint says Import failed on a failed import',
   !!stWords && stWords.textContent === 'Import failed',
   stWords ? stWords.textContent : 'no statusbar');
 globalThis.fetch = realFetch;
+// --- Settings modal: gear opens it, test probes, save stores --------------
+// The editor never sees the key: the server returns hasKey, never apiKey.
+// fetch is stubbed to record every call and answer with canned settings.
+// The stub is stateful and mirrors the real server: each provider
+// remembers its own base URL / model / key, and a provider-only POST
+// switches the brain (one click) and returns that provider's stored
+// settings.
+const settingsCalls = [];
+const settingsState = {
+  provider: 'hermes',
+  stored: {
+    openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', hasKey: false },
+    hermes: { baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', hasKey: true },
+    opencode: { baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', hasKey: false },
+    custom: { baseUrl: '', model: '', hasKey: false },
+    claude: { baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', hasKey: false },
+  },
+};
+const settingsProviders = [
+  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needsKey: true, jsonMode: true, api: 'openai', hint: 'OpenAI hint' },
+  { id: 'hermes', name: 'Hermes (Nous)', baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', needsKey: true, jsonMode: false, api: 'openai', hint: 'Hermes hint' },
+  { id: 'opencode', name: 'OpenCode (via Bridge)', baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', needsKey: false, jsonMode: false, api: 'openai', hint: 'OpenCode hint' },
+  { id: 'custom', name: 'Custom (OpenAI-compatible)', baseUrl: '', model: '', needsKey: true, jsonMode: true, api: 'openai', hint: 'Custom hint' },
+  { id: 'claude', name: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', needsKey: true, jsonMode: false, api: 'anthropic', hint: 'Claude hint' },
+];
+function settingsView() {
+  // With the env lock on, the server reports the env provider
+  // (Hermes) no matter what the file says — the faithful simulation
+  // of DOCK_AI_PROVIDER winning over a card click.
+  const effectiveProvider = settingsEnvLock ? 'hermes' : settingsState.provider;
+  const cur = settingsState.stored[effectiveProvider];
+  return {
+    ok: true, provider: effectiveProvider,
+    baseUrl: cur.baseUrl, model: cur.model, hasKey: cur.hasKey,
+    mode: cur.hasKey ? 'provider' : 'local',
+    overriddenByEnv: { provider: settingsEnvLock, baseUrl: false, model: false, apiKey: false },
+    providers: settingsProviders.map((p) => Object.assign({}, p, { hasKey: settingsState.stored[p.id].hasKey })),
+  };
+}
+let settingsEnvLock = false;
+// The probe can be forced to fail (and to report the server as
+// unreachable) so the auto-connect failure paths are testable.
+let settingsTestFail = null;
+globalThis.fetch = async (url, opts) => {
+  const method = (opts && opts.method) || 'GET';
+  const body = opts && opts.body ? JSON.parse(opts.body) : null;
+  settingsCalls.push({ url, method, body });
+  const json = (obj) => ({ ok: true, status: 200, json: async () => obj });
+  if (url === '/api/v1/settings/ai' && method === 'GET') return json(settingsView());
+  if (url === '/api/v1/settings/ai/test' && method === 'POST') {
+    if (settingsTestFail) {
+      return json(Object.assign({
+        ok: false, baseUrl: body.baseUrl, model: body.model, models: [],
+        provider: body.provider, mode: 'provider',
+      }, settingsTestFail));
+    }
+    return json({ ok: true, baseUrl: body.baseUrl, model: body.model, models: ['hermes-agent'], error: '', provider: body.provider, mode: 'provider' });
+  }
+  if (url === '/api/v1/settings/ai' && method === 'POST') {
+    if (body.provider && settingsState.stored[body.provider]) settingsState.provider = body.provider;
+    const cur = settingsState.stored[settingsState.provider];
+    if (body.baseUrl !== undefined) cur.baseUrl = body.baseUrl;
+    if (body.model !== undefined) cur.model = body.model;
+    if (body.apiKey) cur.hasKey = true;
+    return json(Object.assign({ saved: true }, settingsView()));
+  }
+  throw new Error('unexpected fetch: ' + method + ' ' + url);
+};
+
+const container2 = new El('div');
+container2.dataset = {};
+const api2 = Editor.mount(container2, { locale: 'en', fileName: 'settings.docx', settingsUrl: '/api/v1/settings/ai' });
+// Shorthand for the card lookups below (the card grid re-renders on
+// every switch, so lookups always re-query).
+function settingsCardByName(name) {
+  return container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes(name));
+}
+check('settings: editor mounts with a settingsUrl', container2.getAttribute('data-dock-state') === 'ready');
+const gearBtns = container2.querySelectorAll('.dock-settings-btn');
+check('settings: gear button in the title bar and the chat header', gearBtns.length === 2, `${gearBtns.length} gear button(s)`);
+const settingsModal = container2.querySelector('.dock-settings');
+check('settings: modal exists and starts closed', !!settingsModal && !settingsModal.classList.contains('on'));
+gearBtns[0].dispatchEvent({ type: 'click' });
+await waitFor(() => settingsModal.classList.contains('on'));
+check('settings: gear opens the modal', settingsModal.classList.contains('on'));
+const settingsInputs = container2.querySelectorAll('.dock-settings input');
+await waitFor(() => container2.querySelectorAll('.dock-provider-card').length === 5);
+check('settings: opening the modal loads settings from the server',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET'));
+const providerCards = container2.querySelectorAll('.dock-provider-card');
+check('settings: provider cards render for all five providers, Claude included',
+  providerCards.length === 5 && providerCards.some((c) => c.textContent.includes('Claude')));
+const activeCard = providerCards.find((c) => c.classList.contains('active'));
+check('settings: the saved provider (Hermes) is the active card',
+  !!activeCard && activeCard.textContent.includes('Hermes'));
+check('settings: cards show state (Hermes: active brain, OpenAI: needs a key, OpenCode: no key needed)',
+  activeCard.textContent.includes('Active brain') &&
+  providerCards.find((c) => c.textContent.includes('OpenAI')).textContent.includes('Needs a key') &&
+  providerCards.find((c) => c.textContent.includes('OpenCode')).textContent.includes('No key needed'));
+check('settings: base URL + model filled from the server',
+  settingsInputs[0] && settingsInputs[0].value === 'http://localhost:8642/v1' &&
+  settingsInputs[1] && settingsInputs[1].value === 'hermes-agent');
+check('settings: key field starts empty (the key is never sent to the editor)',
+  settingsInputs[2] && settingsInputs[2].value === '');
+// One click on a card connects by itself: it probes FIRST, and only
+// switches the brain when the probe passes.
+const opencodeCard = providerCards.find((c) => c.textContent.includes('OpenCode'));
+opencodeCard.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'opencode'));
+check('settings: clicking a card probes the provider before switching',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body && c.body.provider === 'opencode'));
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.provider === 'opencode'));
+check('settings: after a passing probe, the card switches with a provider-only POST (one click, no key retyped)',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' &&
+    c.body && Object.keys(c.body).length === 1 && c.body.provider === 'opencode'));
+await waitFor(() => settingsInputs[0].value === 'http://127.0.0.1:8080/v1');
+check('settings: switching provider fills the stored base URL + model',
+  settingsInputs[0].value === 'http://127.0.0.1:8080/v1' && settingsInputs[1].value === 'opencode/hy4-flash-free');
+check('settings: auto-connect result says Connected + the brain name',
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: OpenCode'));
+check('settings: the previous brain card now shows its key is saved',
+  container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes')).textContent.includes('Key saved'));
+// Test connection with an empty key field: the probe must not carry a key.
+const settingsBtns = container2.querySelectorAll('.dock-settings button');
+const testBtn = settingsBtns.find((b) => b.textContent === 'Test connection');
+testBtn.dispatchEvent({ type: 'click' });
+// The auto-connect probe above carries only {provider}; the manual
+// Test button carries the form values — find that one.
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.baseUrl));
+const testCall = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai/test').find((c) => c.body.baseUrl);
+check('settings: test connection probes the selected provider',
+  testCall && testCall.body.provider === 'opencode' && testCall.body.baseUrl === 'http://127.0.0.1:8080/v1');
+check('settings: test sends no key when the field is empty', testCall && !('apiKey' in testCall.body));
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Connection OK'));
+check('settings: test result shows Connection OK + the model list',
+  container2.querySelector('.dock-settings .result').textContent.includes('hermes-agent'));
+// Save with a typed key: the key goes out once, then the field is cleared.
+// (There are two POSTs by now — the card-click switch and this save —
+// so the save is the one carrying the typed key.)
+settingsInputs[2].value = 'typed-secret-1';
+const saveBtn = settingsBtns.find((b) => b.textContent === 'Save');
+saveBtn.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.apiKey === 'typed-secret-1'));
+const saveCall = settingsCalls.find((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST' && c.body.apiKey === 'typed-secret-1');
+check('settings: save posts the provider + the typed key',
+  saveCall && saveCall.body.provider === 'opencode' && saveCall.body.apiKey === 'typed-secret-1');
+await waitFor(() => settingsInputs[2].value === '');
+check('settings: key field is cleared after save (never kept in the form)', settingsInputs[2].value === '');
+check('settings: save result says Settings saved.',
+  container2.querySelector('.dock-settings .result').textContent.includes('Settings saved.'));
+// Clicking a provider without a stored key asks for the key once —
+// it does NOT switch, and does not probe without a key.
+const callsBeforeClaude = settingsCalls.length;
+const claudeCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Claude'));
+claudeCard.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+check('settings: clicking a provider without a key asks for the key instead of switching',
+  container2.querySelector('.dock-settings .result').textContent.includes('press Enter') &&
+  settingsCalls.length === callsBeforeClaude);
+check('settings: no probe and no switch happens before the key is given',
+  !settingsCalls.slice(callsBeforeClaude).some((c) => c.url.includes('/settings/ai')));
+// Typing the key and pressing Enter connects automatically: probe,
+// then switch — no extra click.
+settingsInputs[2].value = 'typed-claude-key';
+settingsInputs[2].dispatchEvent({ type: 'keydown', key: 'Enter' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'claude' && c.body.apiKey === 'typed-claude-key'));
+check('settings: Enter in the key field probes with the typed key',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'claude' && c.body.apiKey === 'typed-claude-key'));
+await waitFor(() => settingsInputs[0].value === 'https://api.anthropic.com/v1');
+check('settings: auto-connect after the key switches to the Anthropic base URL + model',
+  settingsInputs[0].value === 'https://api.anthropic.com/v1' && settingsInputs[1].value === 'claude-sonnet-5-5');
+check('settings: auto-connect result says Connected: Claude',
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: Claude'));
+// Typing/pasting the key connects by itself once typing pauses — no
+// Enter, no click. Custom still needs a key here.
+const customCard = settingsCardByName('Custom');
+customCard.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+settingsInputs[2].value = 'debounced-custom-key';
+settingsInputs[2].dispatchEvent({ type: 'input' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'custom' && c.body.apiKey === 'debounced-custom-key'), 3000);
+check('settings: typing/pasting the key probes automatically once typing pauses',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'custom' && c.body.apiKey === 'debounced-custom-key'));
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Connected: Custom'));
+check('settings: the paused-typing connect switches the brain by itself',
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: Custom'));
+// A failed probe does NOT switch the brain: the old brain stays, and
+// the error names the provider that failed.
+settingsTestFail = { error: 'provider error: HTTP 401' };
+const hermesCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes'));
+const activeBeforeFail = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent;
+const callsBeforeFail = settingsCalls.length;
+hermesCard.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Could not connect'));
+check('settings: a failed probe does not switch the brain',
+  container2.querySelector('.dock-settings .result').textContent.includes('Could not connect') &&
+  container2.querySelector('.dock-settings .result').textContent.includes('Hermes') &&
+  !settingsCalls.slice(callsBeforeFail).some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST') &&
+  container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent === activeBeforeFail);
+settingsTestFail = null;
+// ...and the next click, with the probe passing again, does switch.
+const hermesCardRetry = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes'));
+hermesCardRetry.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsInputs[0].value === 'http://localhost:8642/v1');
+check('settings: retry after a failure switches once the probe passes',
+  settingsInputs[0].value === 'http://localhost:8642/v1' &&
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: Hermes'));
+// An unreachable local server says so and shows how to start it.
+settingsTestFail = { error: 'cannot reach http://127.0.0.1:8080/v1 — is the server running? (connect ECONNREFUSED 127.0.0.1:8080)', unreachable: true };
+const opencodeCard2 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode'));
+opencodeCard2.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('is the server running'));
+check('settings: an unreachable server shows the run command from the provider hint',
+  container2.querySelector('.dock-settings .result').textContent.includes('is the server running') &&
+  container2.querySelector('.dock-settings .result').textContent.includes('OpenCode hint') &&
+  settingsCardByName('OpenCode').textContent.includes('Server unreachable') &&
+  container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent.includes('Hermes'));
+settingsTestFail = null;
+// A later failure that is NOT unreachable clears the mark: the card
+// reports the newest probe, not the oldest.
+settingsTestFail = { error: 'provider error: HTTP 401' };
+const opencodeCardAgain = settingsCardByName('OpenCode');
+opencodeCardAgain.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Could not connect'));
+check('settings: a non-unreachable failure clears the stale unreachable mark',
+  container2.querySelector('.dock-settings .result').textContent.includes('provider error: HTTP 401') &&
+  !settingsCardByName('OpenCode').textContent.includes('Server unreachable'));
+settingsTestFail = null;
+// A key typed for one provider is never spent on another: the pending
+// key request belongs to the card that asked for it.
+const openaiCard = settingsCardByName('OpenAI');
+openaiCard.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+settingsInputs[2].value = 'key-meant-for-openai';
+const opencodeCard3 = settingsCardByName('OpenCode');
+opencodeCard3.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsInputs[0].value === 'http://127.0.0.1:8080/v1');
+check('settings: a key typed for one provider is not spent on another card',
+  !settingsCalls.some((c) => c.body && c.body.apiKey === 'key-meant-for-openai') &&
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: OpenCode'));
+// A stray value in the key field is ignored by a stored-key click too.
+settingsInputs[2].value = 'stray-key-not-for-hermes';
+const callsBeforeStray = settingsCalls.length;
+const hermesCard3 = settingsCardByName('Hermes');
+hermesCard3.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsInputs[0].value === 'http://localhost:8642/v1');
+check('settings: clicking a provider with a stored key ignores a stray value in the key field',
+  !settingsCalls.slice(callsBeforeStray).some((c) => c.body && c.body.apiKey === 'stray-key-not-for-hermes'));
+// The chat-header gear opens Settings too (second .dock-settings-btn).
+const getsBefore = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length;
+gearBtns[1].dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBefore);
+check('settings: chat-header gear also opens the modal',
+  settingsModal.classList.contains('on') &&
+  settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBefore);
+// Env lock: with DOCK_AI_PROVIDER set, a card click saves the choice
+// but the active brain stays the env provider — and the result says so.
+settingsEnvLock = true;
+const getsBeforeLock = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length;
+gearBtns[0].dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBeforeLock);
+// Wait until the reopened modal reflects the env-locked provider
+// (Hermes active) — the click below must not race the GET response.
+await waitFor(() => {
+  const a = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active'));
+  return !!a && a.textContent.includes('Hermes');
+});
+check('settings: reopening the modal clears the stale unreachable mark',
+  !container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode')).textContent.includes('Server unreachable'));
+const claudeCard2 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Claude'));
+claudeCard2.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Saved, but the active brain stays'));
+check('settings: env-locked switch saves but reports the active brain stays the env provider',
+  container2.querySelector('.dock-settings .result').textContent.includes('Saved, but the active brain stays') &&
+  container2.querySelector('.dock-settings .result').textContent.includes('Hermes'));
+const stillActive = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active'));
+check('settings: the active card stays the env provider under an env lock',
+  !!stillActive && stillActive.textContent.includes('Hermes'));
+settingsEnvLock = false;
+// Closing the modal cancels a pending auto-connect: typing a key,
+// then closing before the pause elapses, must not probe or switch.
+const openaiCard2 = settingsCardByName('OpenAI');
+openaiCard2.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+settingsInputs[2].value = 'key-typed-then-closed';
+settingsInputs[2].dispatchEvent({ type: 'input' });
+const closeBtn = settingsBtns.find((b) => b.textContent === 'Close');
+closeBtn.dispatchEvent({ type: 'click' });
+await new Promise((r) => setTimeout(r, 900));
+check('settings: closing the modal cancels a pending auto-connect',
+  !settingsModal.classList.contains('on') &&
+  !settingsCalls.some((c) => c.body && c.body.apiKey === 'key-typed-then-closed'));
+
+// --- Settings load failure: clear error + disabled Test/Save ------------
+globalThis.fetch = async () => { throw new Error('network down'); };
+const container3 = new El('div');
+container3.dataset = {};
+const api3 = Editor.mount(container3, { locale: 'en', fileName: 'settings-fail.docx', settingsUrl: '/api/v1/settings/ai' });
+check('settings: editor mounts for the load-failure case', container3.getAttribute('data-dock-state') === 'ready');
+const gear3 = container3.querySelectorAll('.dock-settings-btn')[0];
+const modal3 = container3.querySelector('.dock-settings');
+gear3.dispatchEvent({ type: 'click' });
+await waitFor(() => container3.querySelector('.dock-settings .result').textContent.includes('Could not load settings'));
+check('settings: load failure shows a clear error in the modal',
+  container3.querySelector('.dock-settings .result').textContent.includes('Could not load settings: network down'));
+const failBtns = container3.querySelectorAll('.dock-settings button');
+const failTest = failBtns.find((b) => b.textContent === 'Test connection');
+const failSave = failBtns.find((b) => b.textContent === 'Save');
+check('settings: Test + Save are disabled when settings failed to load',
+  failTest && failTest.disabled === true && failSave && failSave.disabled === true);
+check('settings: modal still opens on load failure (with the error shown)',
+  modal3.classList.contains('on'));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);

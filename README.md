@@ -367,6 +367,108 @@ via the engine. Suggestions from the AI are applied as tracked changes
 (`w:ins`/`w:del`) and verified before anything is saved; a document that
 fails verification is never written.
 
+## AI settings — connecting providers
+
+The provider is no longer env-vars-only. Open **Settings** (the gear in the
+title bar, or in the AI Chat panel header) → **AI**: every provider is a
+card — **click a card and it connects by itself**: Dock tests the provider
+first and switches the brain only when the test passes; a failed test
+leaves the old brain active and says why. If a provider still needs a key,
+the card asks for it once — paste it, press Enter, and it connects
+automatically, no extra click. If a local server isn't running (Hermes
+gateway, OpenCode Bridge), the card says the server is unreachable and
+shows the command to start it. The form below the cards edits the
+selected provider's base URL / model / API key — **Test connection** checks
+whatever the form shows without switching, and **Save** stores the form
+as-is; both stay as secondary options. Keys are stored per provider, so once a
+provider is set up, switching to it and back is truly one click with no
+retyping. The key is stored in `~/.config/dock-anything/config.json`
+(mode `0600`) and is never returned by the API, never logged, and never
+shown again — the key field is always empty when you reopen Settings;
+saving without a key keeps the stored one. The same settings live on the
+CLI (`dock ai status`, `dock ai providers`, `dock ai set --provider …`,
+`dock ai test`) and the REST API (`GET`/`POST /api/v1/settings/ai`,
+`POST /api/v1/settings/ai/test`). Environment variables:
+`DOCK_AI_PROVIDER` always selects the provider. For base URL, model
+and key, settings saved in Settings for that provider win over the
+matching env var (`DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
+`DOCK_AI_API_KEY`); env vars apply where nothing is saved for that
+provider. Settings shows which fields the environment actually
+determines — so a lingering `DOCK_AI_API_KEY` can no longer send the
+wrong provider's key after a one-click switch.
+
+### Hermes (Nous)
+
+1. Enable the Hermes API server: in `~/.hermes/.env` set
+   `API_SERVER_ENABLED=true` and `API_SERVER_KEY=<a key you choose>`,
+   then run `hermes gateway` — it listens on `127.0.0.1:8642`.
+2. In Dock Settings → AI click the **Hermes (Nous)** card. Base URL
+   `http://localhost:8642/v1` and model `hermes-agent` are prefilled.
+3. Paste the same key as the API key (it must match `API_SERVER_KEY`),
+   then press Enter — Dock tests the connection and makes Hermes the
+   brain by itself (it should list `hermes-agent`). If the gateway
+   isn't running, the card says the server is unreachable.
+
+Hermes answers in plain text (its API docs do not document JSON mode), so
+Dock does not send `response_format` for this preset and reads the reply
+leniently: a JSON envelope inside the reply is used when present,
+otherwise the text itself is the reply. Docs:
+<https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server>
+
+### OpenCode
+
+OpenCode's own `opencode serve` (port 4096) is **not** OpenAI-compatible —
+it speaks OpenCode's session API — so Dock talks to the community
+**OpenCode Bridge** instead, which exposes OpenCode models over OpenAI
+chat completions:
+
+1. Install [OpenCode Bridge](https://github.com/bcfnjxbtd/opencode-bridge-landing)
+   (needs Node.js 18+ and OpenCode v2). Run `opencode service start`,
+   then start the Bridge (`node src/server.js` — it listens on
+   `127.0.0.1:8080`).
+2. Set the model to one the Bridge lists at `GET /v1/models`
+   (e.g. `opencode/hy4-flash-free`).
+3. In Dock Settings → AI click the **OpenCode (via Bridge)** card —
+   no key is needed; Dock tests the Bridge and switches by itself.
+
+Like Hermes, the Bridge answers in plain text, so Dock parses its replies
+leniently and sends no `response_format`.
+
+### OpenAI
+
+Pick **OpenAI**, paste a key from
+<https://platform.openai.com/api-keys>, keep the prefilled base URL
+`https://api.openai.com/v1` and model `gpt-4o-mini` (or change the model),
+then press Enter — Dock tests the key and connects by itself.
+
+### Claude (Anthropic)
+
+Claude speaks Anthropic's own Messages API — **not** OpenAI-compatible —
+so Dock calls `POST https://api.anthropic.com/v1/messages` with
+`x-api-key` + `anthropic-version` headers (never a Bearer token) and
+reads the reply's text content blocks:
+
+1. Get a key at <https://console.anthropic.com/settings/keys>.
+2. In Dock Settings → AI click the **Claude (Anthropic)** card. Base URL
+   `https://api.anthropic.com/v1` and model `claude-sonnet-5-5` are
+   prefilled (Anthropic's docs, 2026-12-02: Sonnet 4.5 retired
+   2026-11-30, replaced by Sonnet 5.5; change the model to any current
+   Claude model, e.g. `claude-opus-5-5` or `claude-haiku-5-5`).
+3. Paste the key, then press Enter — Dock tests it (it should list the
+   Claude models) and connects by itself.
+
+After that, clicking a card tests that provider and switches only when
+the test passes; clicking Hermes switches back to Hermes, with each key
+kept per provider. Like Hermes, Claude has no JSON mode, so Dock asks for JSON
+in the system prompt and parses replies leniently.
+
+### Custom (OpenAI-compatible)
+
+Pick **Custom** for any server that speaks OpenAI chat completions —
+Ollama, vLLM, LiteLLM, LM Studio, … — paste its base URL (with `/v1`),
+model, and key if it needs one, then click the **Custom** card (or press
+Enter in the key field) — Dock tests it and connects by itself.
+
 ## Embed in your SaaS
 
 One line puts the editor in your own product — see
