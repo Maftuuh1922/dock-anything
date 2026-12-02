@@ -307,9 +307,14 @@ shown again — the key field is always empty when you reopen Settings;
 saving without a key keeps the stored one. The same settings live on the
 CLI (`dock ai status`, `dock ai providers`, `dock ai set --provider …`,
 `dock ai test`) and the REST API (`GET`/`POST /api/v1/settings/ai`,
-`POST /api/v1/settings/ai/test`). Environment variables still win when
-set: `DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
-`DOCK_AI_API_KEY` (Settings shows which fields the environment overrides).
+`POST /api/v1/settings/ai/test`). Environment variables:
+`DOCK_AI_PROVIDER` always selects the provider. For base URL, model
+and key, settings saved in Settings for that provider win over the
+matching env var (`DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
+`DOCK_AI_API_KEY`); env vars apply where nothing is saved for that
+provider. Settings shows which fields the environment actually
+determines — so a lingering `DOCK_AI_API_KEY` can no longer send the
+wrong provider's key after a one-click switch.
 
 ### Hermes (Nous)
 

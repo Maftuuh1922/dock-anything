@@ -385,42 +385,24 @@ async function callProvider({ message, history, doc, fetchImpl }) {
 
 async function callOpenAi({ cfg, apiKey, fetchFn, historyMessages, userMessage }) {
   const messages = [{ role: 'system', content: CHAT_SYSTEM_PROMPT }, ...historyMessages, userMessage];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60000);
-  let res;
-  try {
-    res = await fetchFn(cfg.baseUrl + '/chat/completions', {
-      method: 'POST',
-      headers: Object.assign(
-        { 'Content-Type': 'application/json' },
-        apiKey ? { Authorization: 'Bearer ' + apiKey } : {},
-      ),
-      body: JSON.stringify(Object.assign(
-        {
-          model: cfg.model,
-          messages,
-          temperature: 0.2,
-        },
-        // JSON-mode providers (OpenAI, Custom) get response_format;
-        // plain-text providers (Hermes, OpenCode Bridge) do not — their
-        // docs do not document it, and the reply is parsed leniently.
-        cfg.jsonMode ? { response_format: { type: 'json_object' } } : {},
-      )),
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`provider error: HTTP ${res.status}${body ? ' — ' + body.slice(0, 200) : ''}`);
-  }
-  let data;
-  try {
-    data = await res.json();
-  } catch (e) {
-    throw new Error('provider returned invalid JSON: ' + e.message);
-  }
+  const data = await providerFetch(fetchFn, cfg.baseUrl + '/chat/completions', {
+    method: 'POST',
+    headers: Object.assign(
+      { 'Content-Type': 'application/json' },
+      apiKey ? { Authorization: 'Bearer ' + apiKey } : {},
+    ),
+    body: JSON.stringify(Object.assign(
+      {
+        model: cfg.model,
+        messages,
+        temperature: 0.2,
+      },
+      // JSON-mode providers (OpenAI, Custom) get response_format;
+      // plain-text providers (Hermes, OpenCode Bridge) do not — their
+      // docs do not document it, and the reply is parsed leniently.
+      cfg.jsonMode ? { response_format: { type: 'json_object' } } : {},
+    )),
+  });
   const content = data && data.choices && data.choices[0] && data.choices[0].message
     && data.choices[0].message.content;
   if (typeof content !== 'string' || !content.trim()) {
@@ -428,6 +410,34 @@ async function callOpenAi({ cfg, apiKey, fetchFn, historyMessages, userMessage }
   }
   return parseEnvelope(content, { jsonMode: cfg.jsonMode });
 }
+
+// One shared request envelope for both wire shapes: 60 s timeout,
+// non-OK status surfaced with a slice of the body, invalid JSON
+// reported as such. The callers differ only in URL, headers, body,
+// and how they read the reply.
+async function providerFetch(fetchFn, url, init) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  let res;
+  try {
+    res = await fetchFn(url, Object.assign({}, init, { signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`provider error: HTTP ${res.status}${body ? ' — ' + body.slice(0, 200) : ''}`);
+  }
+  try {
+    return await res.json();
+  } catch (e) {
+    throw new Error('provider returned invalid JSON: ' + e.message);
+  }
+}
+
+// Anthropic requires max_tokens on every Messages call; Dock's replies
+// are short JSON envelopes, so 4096 is plenty.
+const ANTHROPIC_MAX_TOKENS = 4096;
 
 /**
  * Anthropic Messages API (Claude). Not OpenAI-compatible: the system
@@ -441,38 +451,19 @@ async function callAnthropic({ cfg, apiKey, fetchFn, historyMessages, userMessag
   const messages = historyMessages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
     .concat([userMessage]);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60000);
-  let res;
-  try {
-    res = await fetchFn(cfg.baseUrl + '/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': AI.ANTHROPIC_VERSION,
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        max_tokens: 4096,
-        system: CHAT_SYSTEM_PROMPT,
-        messages,
-      }),
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`provider error: HTTP ${res.status}${body ? ' — ' + body.slice(0, 200) : ''}`);
-  }
-  let data;
-  try {
-    data = await res.json();
-  } catch (e) {
-    throw new Error('provider returned invalid JSON: ' + e.message);
-  }
+  const data = await providerFetch(fetchFn, cfg.baseUrl + '/messages', {
+    method: 'POST',
+    headers: Object.assign(
+      { 'Content-Type': 'application/json' },
+      AI.anthropicHeaders(apiKey),
+    ),
+    body: JSON.stringify({
+      model: cfg.model,
+      max_tokens: ANTHROPIC_MAX_TOKENS,
+      system: CHAT_SYSTEM_PROMPT,
+      messages,
+    }),
+  });
   const blocks = data && Array.isArray(data.content) ? data.content : [];
   const content = blocks
     .filter((b) => b && b.type === 'text' && typeof b.text === 'string')

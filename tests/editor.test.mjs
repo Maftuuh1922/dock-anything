@@ -498,15 +498,20 @@ const settingsProviders = [
   { id: 'claude', name: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', needsKey: true, jsonMode: false, api: 'anthropic', hint: 'Claude hint' },
 ];
 function settingsView() {
-  const cur = settingsState.stored[settingsState.provider];
+  // With the env lock on, the server reports the env provider
+  // (Hermes) no matter what the file says — the faithful simulation
+  // of DOCK_AI_PROVIDER winning over a card click.
+  const effectiveProvider = settingsEnvLock ? 'hermes' : settingsState.provider;
+  const cur = settingsState.stored[effectiveProvider];
   return {
-    ok: true, provider: settingsState.provider,
+    ok: true, provider: effectiveProvider,
     baseUrl: cur.baseUrl, model: cur.model, hasKey: cur.hasKey,
     mode: cur.hasKey ? 'provider' : 'local',
-    overriddenByEnv: { provider: false, baseUrl: false, model: false, apiKey: false },
+    overriddenByEnv: { provider: settingsEnvLock, baseUrl: false, model: false, apiKey: false },
     providers: settingsProviders.map((p) => Object.assign({}, p, { hasKey: settingsState.stored[p.id].hasKey })),
   };
 }
+let settingsEnvLock = false;
 globalThis.fetch = async (url, opts) => {
   const method = (opts && opts.method) || 'GET';
   const body = opts && opts.body ? JSON.parse(opts.body) : null;
@@ -614,6 +619,28 @@ await waitFor(() => settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' 
 check('settings: chat-header gear also opens the modal',
   settingsModal.classList.contains('on') &&
   settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBefore);
+// Env lock: with DOCK_AI_PROVIDER set, a card click saves the choice
+// but the active brain stays the env provider — and the result says so.
+settingsEnvLock = true;
+const getsBeforeLock = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length;
+gearBtns[0].dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBeforeLock);
+// Wait until the reopened modal reflects the env-locked provider
+// (Hermes active) — the click below must not race the GET response.
+await waitFor(() => {
+  const a = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active'));
+  return !!a && a.textContent.includes('Hermes');
+});
+const claudeCard2 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Claude'));
+claudeCard2.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Saved, but the active brain stays'));
+check('settings: env-locked switch saves but reports the active brain stays the env provider',
+  container2.querySelector('.dock-settings .result').textContent.includes('Saved, but the active brain stays') &&
+  container2.querySelector('.dock-settings .result').textContent.includes('Hermes'));
+const stillActive = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active'));
+check('settings: the active card stays the env provider under an env lock',
+  !!stillActive && stillActive.textContent.includes('Hermes'));
+settingsEnvLock = false;
 
 // --- Settings load failure: clear error + disabled Test/Save ------------
 globalThis.fetch = async () => { throw new Error('network down'); };

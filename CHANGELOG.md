@@ -17,7 +17,15 @@
   content blocks) — not the OpenAI-compatible path — and **Test
   connection** probes it the same way (`GET /v1/models` with
   `x-api-key`). Claude has no JSON mode, so Dock asks for JSON in the
-  system prompt and parses leniently, like Hermes.
+  system prompt and parses leniently, like Hermes. Precedence change
+  (deliberate): settings saved in Settings for a provider now win
+  over the matching `DOCK_AI_*` env vars; env vars apply where
+  nothing is saved for that provider, and `DOCK_AI_PROVIDER` still
+  selects the provider when set — so a lingering `DOCK_AI_API_KEY`
+  can no longer send the wrong provider's key after a one-click
+  switch. When `DOCK_AI_PROVIDER` is set, a card click still saves
+  the choice but the editor reports that the active brain stays the
+  env provider.
 - **AI provider settings** (`lib/ai-providers.js`, Settings → AI in the
   editor, `dock ai`, `GET`/`POST /api/v1/settings/ai`,
   `POST /api/v1/settings/ai/test`): provider presets — OpenAI, Hermes
@@ -31,7 +39,10 @@
   in the browser. Hermes and OpenCode answer in plain text, so Dock sends
   no `response_format` for them and parses replies leniently. Env vars
   (`DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
-  `DOCK_AI_API_KEY`) still win when set.
+  `DOCK_AI_API_KEY`): `DOCK_AI_PROVIDER` always selects the provider;
+  for the other fields, saved Settings win over the matching env var,
+  and env vars apply where nothing is saved for that provider (see the
+  one-click switching entry above).
 
 ## 1.6.0 — 2026-12-02
 

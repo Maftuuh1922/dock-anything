@@ -64,6 +64,7 @@
       brainActive: 'Active brain', keyStored: 'Key saved', keyNeeded: 'Needs a key',
       noKeyNeeded: 'No key needed', switching: 'Switching…',
       brainNeedsKey: 'Add its API key below, then Save.',
+      switchSavedButEnv: 'Saved, but the active brain stays',
       envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
       testOk: 'Connection OK', models: 'models',
     },
@@ -111,6 +112,7 @@
       brainActive: 'Otak aktif', keyStored: 'Kunci tersimpan', keyNeeded: 'Butuh kunci',
       noKeyNeeded: 'Tidak butuh kunci', switching: 'Mengganti…',
       brainNeedsKey: 'Isi kunci API-nya di bawah, lalu Simpan.',
+      switchSavedButEnv: 'Tersimpan, tapi otak aktif tetap',
       envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
       testOk: 'Koneksi OK', models: 'model',
     },
@@ -772,10 +774,21 @@
       return req.then(function (j) {
         settingsApplyView(j);
         var cur = findSettingsProvider(settingsCurrentProvider);
-        var msg = t.brainActive + ': ' + (cur ? (cur.name || cur.id) : settingsCurrentProvider);
-        if (cur && cur.needsKey && !j.hasKey) msg += ' — ' + t.keyNeeded + '. ' + t.brainNeedsKey;
-        if (j.overriddenByEnv && j.overriddenByEnv.provider) msg += ' — ' + t.envOverrideNote;
-        settingsShowResult(msg, true);
+        var curName = cur ? (cur.name || cur.id) : settingsCurrentProvider;
+        var msg;
+        var switched = j.provider === id;
+        if (!switched) {
+          // The file saved the choice, but the environment still
+          // selects the provider (DOCK_AI_PROVIDER) — the click did
+          // not change the active brain. Say so plainly instead of
+          // reporting the clicked provider as active.
+          msg = t.switchSavedButEnv + ': ' + curName;
+        } else {
+          msg = t.brainActive + ': ' + curName;
+          if (cur && cur.needsKey && !j.hasKey) msg += ' — ' + t.keyNeeded + '. ' + t.brainNeedsKey;
+          if (j.overriddenByEnv && j.overriddenByEnv.provider) msg += ' — ' + t.envOverrideNote;
+        }
+        settingsShowResult(msg, switched);
         return j;
       }).catch(function (err) {
         settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);

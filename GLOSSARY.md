@@ -253,10 +253,10 @@ A **Provider** is one AI backend Dock talks to — a preset (`openai`,
 `hermes`, `opencode`, `custom`, `claude`) with a base URL, a model,
 whether it needs a key, whether it speaks JSON mode, and its wire
 shape (`api`: `openai` for chat completions, `anthropic` for Claude's
-Messages API). Resolution order per field: environment variable
-(`DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
-`DOCK_AI_API_KEY`) > this provider's stored settings (config file)
-> preset default. Each provider keeps its own base URL, model and
+Messages API). Resolution order per field: `DOCK_AI_PROVIDER` pins
+the env set (when set, the env vars win); otherwise this provider's
+stored settings (config file) win over the env vars, and env vars are
+the fallback for providers with nothing saved; preset default last. Each provider keeps its own base URL, model and
 key, so switching provider never loses another provider's setup.
 Not: the MCP server, nor the local offline mode (which is not a provider).
 _Avoid_: model (one setting of a provider, not the provider itself), LLM

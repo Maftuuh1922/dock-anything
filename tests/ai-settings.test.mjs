@@ -157,6 +157,64 @@ test('resolve: an unknown provider id in the file falls back to custom', () => {
   assert.equal(r.model, 'm');
 });
 
+// Saved per-provider settings beat env vars when no env provider pins
+// the set — this is what makes one-click switching work when an old
+// DOCK_AI_API_KEY (for another provider) lingers in the shell.
+test('resolve: saved per-provider settings beat env vars when no env provider is set', () => {
+  const env = { DOCK_AI_BASE_URL: 'https://env.example/v1', DOCK_AI_MODEL: 'env-model', DOCK_AI_API_KEY: 'env-key' };
+  const fileCfg = {
+    provider: 'claude',
+    providers: { claude: { baseUrl: 'http://file-claude/v1', model: 'c-model', apiKey: 'file-claude-key' } },
+  };
+  const r = AI.resolveProviderConfig({ env, fileCfg });
+  assert.equal(r.provider, 'claude');
+  assert.equal(r.baseUrl, 'http://file-claude/v1');
+  assert.equal(r.model, 'c-model');
+  assert.equal(r.hasKey, true);
+  assert.equal(AI.getApiKey({ env, fileCfg }), 'file-claude-key');
+  assert.deepEqual(r.overriddenByEnv, { provider: false, baseUrl: false, model: false, apiKey: false });
+});
+
+// ...but when DOCK_AI_PROVIDER is set, the whole env set wins, even
+// with saved settings for that provider (the deployment pinned it).
+test('resolve: an env provider pins the whole env set, even with saved settings', () => {
+  const env = {
+    DOCK_AI_PROVIDER: 'custom',
+    DOCK_AI_BASE_URL: 'https://env.example/v1',
+    DOCK_AI_MODEL: 'env-model',
+    DOCK_AI_API_KEY: 'env-key',
+  };
+  const fileCfg = {
+    provider: 'custom',
+    providers: { custom: { baseUrl: 'http://file/v1', model: 'file-model', apiKey: 'file-key' } },
+  };
+  const r = AI.resolveProviderConfig({ env, fileCfg });
+  assert.equal(r.provider, 'custom');
+  assert.equal(r.baseUrl, 'https://env.example/v1');
+  assert.equal(r.model, 'env-model');
+  assert.equal(r.hasKey, true);
+  assert.equal(AI.getApiKey({ env, fileCfg }), 'env-key');
+  assert.deepEqual(r.overriddenByEnv, { provider: true, baseUrl: true, model: true, apiKey: true });
+});
+
+// A setup with no saved settings at all behaves exactly as before:
+// the env vars win.
+test('resolve: env vars still win when nothing is saved for the provider', () => {
+  const r = AI.resolveProviderConfig({
+    env: { DOCK_AI_BASE_URL: 'https://env.example/v1', DOCK_AI_MODEL: 'env-model', DOCK_AI_API_KEY: 'env-key' },
+    fileCfg: {},
+  });
+  assert.equal(r.provider, 'openai');
+  assert.equal(r.baseUrl, 'https://env.example/v1');
+  assert.equal(r.model, 'env-model');
+  assert.equal(r.hasKey, true);
+  assert.equal(AI.getApiKey({
+    env: { DOCK_AI_BASE_URL: 'https://env.example/v1', DOCK_AI_MODEL: 'env-model', DOCK_AI_API_KEY: 'env-key' },
+    fileCfg: {},
+  }), 'env-key');
+  assert.deepEqual(r.overriddenByEnv, { provider: false, baseUrl: true, model: true, apiKey: true });
+});
+
 test('resolve: custom with no base URL stays in local mode', () => {
   const r = AI.resolveProviderConfig({ env: {}, fileCfg: { provider: 'custom', model: 'm' } });
   assert.equal(r.provider, 'custom');
