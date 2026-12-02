@@ -44,7 +44,7 @@ test('every feature has a switch that persists and takes effect', async (t) => {
   await page.click('button[title="Pengaturan"]');
   await page.waitForSelector('.dock-feature-row', { timeout: 5000 });
   const rows = await page.locator('.dock-feature-row').count();
-  assert.equal(rows, 8);
+  assert.equal(rows, 10);
 
   // turn off comments and outline
   await page.locator('.dock-feature-row', { hasText: 'Komentar' }).click();

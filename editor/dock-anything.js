@@ -269,6 +269,21 @@
 .dock-feature-text{display:flex;flex-direction:column;gap:1px}
 .dock-feature-text b{font-size:12.5px;font-weight:600}
 .dock-feature-desc{font-size:11.5px;color:var(--dk-muted)}
+.dock-trans{position:absolute;top:0;right:0;bottom:0;width:min(780px,74%);background:#fff;border-left:1px solid var(--dk-rule,#e3e3e3);box-shadow:-12px 0 32px rgba(0,0,0,.10);display:none;flex-direction:column;z-index:40}
+.dock-trans.on{display:flex}
+.dock-trans-head{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--dk-rule,#e3e3e3);flex-wrap:wrap}
+.dock-trans-head select{height:28px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:6px;background:#fff;font-size:12px;padding:0 6px}
+.dock-trans-body{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.dock-trans-col{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--dk-rule,#eee)}
+.dock-trans-col:last-child{border-right:0}
+.dock-trans-label{padding:6px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--dk-muted);border-bottom:1px solid var(--dk-rule,#eee);background:#fafbfd}
+.dock-trans-scroll{flex:1;overflow:auto;padding:14px 16px;scroll-behavior:auto}
+.dock-trans-row{margin:0 0 10px;line-height:1.55;font-size:14px;white-space:pre-wrap}
+.dock-trans-sync{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dk-muted)}
+.dock-offline-badge{font-size:11px;padding:2px 7px;border-radius:999px;background:#fdecea;color:#b3261e;border:1px solid #f5c6c2}
+.dock-dict{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.dock-dict select{height:28px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:6px;padding:0 6px;max-width:160px}
+.dock-dict textarea{width:100%;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:8px;font:inherit;font-size:12.5px;resize:vertical}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -1121,6 +1136,9 @@
     }
 
     peerBox = h('div', 'dock-peers');
+    var translateBtn = h('button', 'dock-btn wide', 'Terjemah');
+    translateBtn.type = 'button';
+    translateBtn.title = 'Terjemahan A/B';
     var settingsBtn = h('button', 'dock-btn wide', 'Pengaturan');
     settingsBtn.type = 'button';
     settingsBtn.title = 'Pengaturan';
@@ -1128,7 +1146,7 @@
     var draftsBtn = h('button', 'dock-btn wide', 'Draf');
     draftsBtn.type = 'button';
     draftsBtn.title = 'Draf tersimpan';
-    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, draftsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
+    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, translateBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -1232,6 +1250,8 @@
       { id: 'drafts', label: 'Draf otomatis', desc: 'Simpan draf lokal saat mengetik' },
       { id: 'emptyState', label: 'Panduan kanvas', desc: 'Kartu bantuan saat dokumen kosong' },
       { id: 'spellcheck', label: 'Spellcheck browser', desc: 'Garis merah ejaan dari browser' },
+      { id: 'dictionary', label: 'Kamus', desc: 'Bahasa kamus + kata kustom' },
+      { id: 'offline', label: 'Mode offline', desc: 'Blokir panggilan jaringan, pakai data lokal' },
     ];
     function loadFeatures() {
       var out = {};
@@ -1244,6 +1264,14 @@
       return out;
     }
     var flags = loadFeatures();
+    var DICT_KEY = 'dock.dictionary.v1';
+    function dictSettings() {
+      try { return Object.assign({ lang: 'id', words: '' }, JSON.parse(localStorage.getItem(DICT_KEY) || '{}')); }
+      catch (e) { return { lang: 'id', words: '' }; }
+    }
+    function dictionaryLang() { return dictSettings().lang || 'id'; }
+    var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
+    offlineBadge.style.display = 'none';
     function featureOn(id) { return flags[id] !== false; }
     function setFeature(id, on) {
       flags[id] = !!on;
@@ -1273,9 +1301,16 @@
       } else if (typeof renderEmptyState === 'function') {
         renderEmptyState();
       }
+      var spellOn = featureOn('spellcheck') || featureOn('dictionary');
       Array.prototype.forEach.call(pages.querySelectorAll('.dock-p'), function (node) {
-        node.spellcheck = featureOn('spellcheck');
+        node.spellcheck = spellOn;
       });
+      try { document.documentElement.lang = dictionaryLang(); } catch (e) { /* no document */ }
+      if (offlineBadge) offlineBadge.style.display = featureOn('offline') ? '' : 'none';
+      if (featureOn('offline')) {
+        if (presenceSource) { try { presenceSource.close(); } catch (e) {} presenceSource = null; }
+        if (collabSource) { try { collabSource.close(); } catch (e) {} collabSource = null; }
+      }
     }
     function buildFeatureSettings(card) {
       var box = h('div', 'dock-features');
@@ -1299,6 +1334,26 @@
         row.append(cb, sw, txt);
         grid.appendChild(row);
       });
+      // Dictionary: language + custom words, stored locally.
+      var dict = h('div', 'dock-dict');
+      var dictHead = h('b', null, 'Kamus');
+      var dictLang = document.createElement('select');
+      [['id', 'Indonesia'], ['en', 'English']].forEach(function (pair) {
+        var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; dictLang.appendChild(o);
+      });
+      dictLang.value = dictSettings().lang;
+      var dictWords = document.createElement('textarea');
+      dictWords.rows = 3;
+      dictWords.placeholder = 'Kata kustom, pisahkan dengan koma atau baris baru';
+      dictWords.value = dictSettings().words || '';
+      function saveDict() {
+        try { localStorage.setItem(DICT_KEY, JSON.stringify({ lang: dictLang.value, words: dictWords.value })); } catch (e) { /* quota */ }
+        applyFeatures();
+      }
+      dictLang.addEventListener('change', saveDict);
+      dictWords.addEventListener('change', saveDict);
+      dict.append(dictHead, dictLang, dictWords);
+      card.insertBefore(dict, card.firstChild);
       card.insertBefore(box, card.firstChild);
     }
     var chatBusy = false;
@@ -3160,7 +3215,7 @@
     // because PDF/ODT/RTF/DOC need the server-side converter. Keep this
     // list in sync with lib/import.js SUPPORTED_FORMATS (this file cannot
     // import that module — it runs in the browser).
-    fileInput.accept = '.docx,.pdf,.odt,.rtf,.doc,.txt,.md,.csv,.html,.htm';
+    fileInput.accept = '.docx,.pdf,.odt,.rtf,.doc,.txt,.md,.markdown,.csv,.html,.htm,.tex,.latex';
     fileInput.hidden = true;
     el.appendChild(fileInput);
     function openImportedDoc(doc, name, detail) {
@@ -4080,6 +4135,162 @@
     // document: undo/redo stacks, chat, dirty flag, title. Returns a promise
     // that resolves to true once the new document is in place (false when
     // the user cancels, or the template fails to load).
+
+    // --- split-screen translation (A = source, B = translation) ----------
+    var transDocs = { a: [], b: [] };
+    var transSwapped = false;
+    var transSyncing = false;
+    var transLangA = 'id';
+    var transLangB = 'en';
+    var transEl = h('div', 'dock-trans');
+    var transHead = h('div', 'dock-trans-head');
+    var transTitle = h('b', null, 'Terjemahan');
+    var transFrom = document.createElement('select');
+    ['id', 'en', 'ms', 'es', 'fr', 'de', 'ar', 'zh', 'ja', 'ko'].forEach(function (code) {
+      var o = document.createElement('option'); o.value = code; o.textContent = code.toUpperCase(); transFrom.appendChild(o);
+    });
+    var transTo = document.createElement('select');
+    Array.prototype.forEach.call(transFrom.options, function (o) {
+      var c = document.createElement('option'); c.value = o.value; c.textContent = o.textContent; transTo.appendChild(c);
+    });
+    transFrom.value = 'id'; transTo.value = 'en';
+    var transSwapBtn = h('button', 'dock-btn sq', '⇄');
+    transSwapBtn.type = 'button';
+    transSwapBtn.title = 'Tukar arah bahasa';
+    var transSyncLabel = h('label', 'dock-trans-sync');
+    var transSync = document.createElement('input');
+    transSync.type = 'checkbox';
+    transSync.checked = true;
+    transSyncLabel.append(transSync, document.createTextNode('Sinkron gulir'));
+    var transRun = h('button', 'dock-btn primary', 'Terjemahkan');
+    transRun.type = 'button';
+    var transClose = h('button', 'dock-btn sq', '✕');
+    transClose.type = 'button';
+    var transHeadSpacer = h('div', 'spacer');
+    transHead.append(transTitle, transFrom, transSwapBtn, transTo, transSyncLabel, transHeadSpacer, transRun, transClose);
+    var transBody = h('div', 'dock-trans-body');
+    var colA = h('div', 'dock-trans-col');
+    var colB = h('div', 'dock-trans-col');
+    var colAHead = h('div', 'dock-trans-label', 'A · Asli');
+    var colBHead = h('div', 'dock-trans-label', 'B · Terjemahan');
+    var colAScroll = h('div', 'dock-trans-scroll');
+    var colBScroll = h('div', 'dock-trans-scroll');
+    colA.append(colAHead, colAScroll);
+    colB.append(colBHead, colBScroll);
+    transBody.append(colA, colB);
+    transEl.append(transHead, transBody);
+    el.appendChild(transEl);
+
+    function collectParagraphs() {
+      var out = [];
+      (state.doc && state.doc.blocks ? state.doc.blocks : []).forEach(function (b) {
+        if (!b || b.type !== 'paragraph') return;
+        var text = (b.runs || []).map(function (r) { return r.text || ''; }).join('');
+        out.push({ id: b.id, text: text });
+      });
+      return out;
+    }
+    function renderTransCol(node, rows) {
+      node.innerHTML = '';
+      rows.forEach(function (row) {
+        var p = h('div', 'dock-trans-row', row.text || ' ');
+        p.dataset.blockId = row.id || '';
+        node.appendChild(p);
+      });
+      if (!rows.length) node.textContent = 'Belum ada terjemahan.';
+    }
+    function renderTrans() {
+      var sourceRows = transSwapped ? transDocs.b : transDocs.a;
+      var targetRows = transSwapped ? transDocs.a : transDocs.b;
+      colAHead.textContent = transSwapped ? 'A · Terjemahan' : 'A · Asli';
+      colBHead.textContent = transSwapped ? 'B · Asli' : 'B · Terjemahan';
+      renderTransCol(colAScroll, sourceRows);
+      renderTransCol(colBScroll, targetRows);
+      updateTransSync();
+    }
+    function updateTransSync() {
+      transSync.checked = transSync.checked !== false;
+      var on = transSync.checked;
+      transSyncLabel.classList.toggle('on', on);
+      colAScroll.onscroll = on ? function () { mirrorScroll(colAScroll, colBScroll); } : null;
+      colBScroll.onscroll = on ? function () { mirrorScroll(colBScroll, colAScroll); } : null;
+    }
+    function mirrorScroll(from, to) {
+      if (transSyncing) return;
+      var max = from.scrollHeight - from.clientHeight;
+      var ratio = max > 0 ? from.scrollTop / max : 0;
+      transSyncing = true;
+      to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
+      setTimeout(function () { transSyncing = false; }, 30);
+    }
+    function openTranslate() {
+      transDocs.a = collectParagraphs();
+      if (!transDocs.b.length) transDocs.b = transDocs.a.map(function (r) { return { id: r.id, text: '' }; });
+      transEl.classList.add('on');
+      renderTrans();
+    }
+    translateBtn.addEventListener('click', function () {
+      if (transEl.classList.contains('on')) { transEl.classList.remove('on'); return; }
+      openTranslate();
+    });
+    transClose.addEventListener('click', function () { transEl.classList.remove('on'); });
+    transSwapBtn.addEventListener('click', function () {
+      transSwapped = !transSwapped;
+      var tmp = transLangA; transLangA = transLangB; transLangB = tmp;
+      transFrom.value = transLangA;
+      transTo.value = transLangB;
+      renderTrans();
+    });
+    transSync.addEventListener('change', updateTransSync);
+    transRun.addEventListener('click', function () {
+      var rows = collectParagraphs();
+      transDocs.a = rows;
+      transDocs.b = rows.map(function (r) { return { id: r.id, text: '' }; });
+      renderTrans();
+      transRun.disabled = true;
+      // Translate in small batches and paint each one as it lands, so a long
+      // document shows progress instead of a blank pane for a minute.
+      var CHUNK = 8;
+      var pending = [];
+      rows.forEach(function (row, index) {
+        if (row.text.trim() !== '') pending.push(index);
+      });
+      var cursor = 0;
+      var done = 0;
+      function next() {
+        if (cursor >= pending.length) {
+          transRun.disabled = false;
+          transRun.textContent = 'Terjemahkan';
+          renderTrans();
+          return;
+        }
+        var slice = pending.slice(cursor, cursor + CHUNK);
+        cursor += CHUNK;
+        transRun.textContent = 'Menerjemahkan… ' + done + '/' + pending.length;
+        fetch('/api/v1/translate', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ texts: slice.map(function (i) { return rows[i].text; }), from: transLangA, to: transLangB }),
+        }).then(function (res) { return res.json().then(function (j) { return { ok: res.ok, j: j }; }); })
+          .then(function (out) {
+            if (!out.ok || !out.j || !out.j.texts) throw new Error((out.j && out.j.error) || 'gagal menerjemahkan');
+            slice.forEach(function (rowIndex, k) {
+              transDocs.b[rowIndex] = { id: rows[rowIndex].id, text: out.j.texts[k] || '' };
+            });
+            done += slice.length;
+            renderTrans();
+          })
+          .catch(function (err) {
+            slice.forEach(function (rowIndex) {
+              transDocs.b[rowIndex] = { id: rows[rowIndex].id, text: 'Gagal: ' + err.message };
+            });
+            renderTrans();
+            cursor = pending.length;
+          })
+          .then(next);
+      }
+      next();
+    });
 
     // --- drafts (local autosave) -----------------------------------------
     var DRAFT_KEY = 'dock.drafts.v1';

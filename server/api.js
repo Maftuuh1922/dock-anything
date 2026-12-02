@@ -32,6 +32,7 @@ const COMPARE = require('../lib/compare');
 const PRESENCE = require('./presence');
 const COLLAB = require('./collab');
 const MERGE = require('../lib/merge');
+const TRANSLATE = require('../lib/translate');
 const SVG = require('./render-svg');
 
 let ACCOUNTS = null;
@@ -924,6 +925,21 @@ async function handle(req, res, url) {
       'Cache-Control': 'no-store',
     });
     res.end(result.docBytes);
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/translate') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const texts = body.texts;
+    if (!Array.isArray(texts) || !texts.length) return fail(res, 400, 'body needs { texts: [...] }'), true;
+    if (texts.length > 300) return fail(res, 400, 'too many paragraphs in one request'), true;
+    try {
+      const out = await TRANSLATE.translateTexts(texts, { from: body.from, to: body.to });
+      json(res, 200, { ok: true, from: body.from || 'id', to: body.to || 'en', texts: out });
+    } catch (e) {
+      fail(res, e.code === 'NO_KEY' ? 409 : 502, e.message, { code: e.code });
+    }
     return true;
   }
 
