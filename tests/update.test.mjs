@@ -53,6 +53,13 @@ test('parseVersion: strips leading v, splits pre-release identifiers', () => {
   assert.equal(UPDATE.parseVersion(''), null);
 });
 
+test('findVersion: first version token inside free text, same shape as parseVersion', () => {
+  assert.equal(UPDATE.findVersion('dock-anything 1.7.0\n'), '1.7.0');
+  assert.equal(UPDATE.findVersion('dock-anything v2.0.0-beta.1\n'), '2.0.0-beta.1');
+  assert.equal(UPDATE.findVersion('nothing here'), null);
+  assert.equal(UPDATE.findVersion(''), null);
+});
+
 // --- Slice 2: install detection ---
 
 const mkInstall = (kind) => {
@@ -90,22 +97,18 @@ test('detectInstall: .git wins over a node_modules path', () => {
 
 // --- Slice 3: latest release lookup (gh first, GitHub API fallback) ---
 
-const ghOk = (tag, assets = []) => ({
-  calls: [],
-  spawn(cmd, args) {
-    this.calls.push([cmd, ...args]);
-    return { status: 0, stdout: JSON.stringify({ tagName: tag, assets }), stderr: '' };
-  },
-});
-const ghFails = (calls) => ({
-  spawn(cmd, args) {
+// One configurable `gh` fake (gh shape: assets carry { name, url }).
+const ghSpawn = ({ tag = 'v1.7.0', assets = [], status = 0, stderr = '', missing = false } = {}) => {
+  const calls = [];
+  const spawn = (cmd, args) => {
     calls.push([cmd, ...args]);
-    return { status: 1, stdout: '', stderr: 'HTTP 404' };
-  },
-});
-const ghMissing = () => ({
-  spawn() { return { error: new Error('spawn gh ENOENT'), status: null, stdout: '', stderr: '' }; },
-});
+    if (missing) return { error: new Error('spawn gh ENOENT'), status: null, stdout: '', stderr: '' };
+    if (status !== 0) return { status, stdout: '', stderr };
+    return { status: 0, stdout: JSON.stringify({ tagName: tag, assets }), stderr: '' };
+  };
+  spawn.calls = calls;
+  return spawn;
+};
 const apiOk = (tag, assets = []) => async (url) => {
   assert.match(url, /api\.github\.com\/repos\/Maftuuh1922\/dock-anything\/releases\/latest/);
   return { tag_name: tag, assets: assets.map((a) => ({ name: a.name, browser_download_url: a.url })) };
@@ -114,35 +117,36 @@ const apiNever = async () => { throw new Error('fetch must not be called'); };
 const apiFails = async () => { throw new Error('fetch failed'); };
 
 test('fetchLatest: gh success returns tag, version, and .tgz asset URL', async () => {
-  const gh = ghOk('v1.7.0', [{ name: 'dock-anything-1.7.0.tgz', browser_download_url: 'https://example.test/d.tgz' }]);
-  const latest = await UPDATE.fetchLatest({ spawn: gh.spawn.bind(gh), fetchJson: apiNever });
+  const gh = ghSpawn({ tag: 'v1.7.0', assets: [{ name: 'dock-anything-1.7.0.tgz', url: 'https://example.test/d.tgz' }] });
+  const latest = await UPDATE.fetchLatest({ spawn: gh, fetchJson: apiNever });
   assert.deepEqual(latest, { tag: 'v1.7.0', version: '1.7.0', tgzUrl: 'https://example.test/d.tgz' });
   assert.deepEqual(gh.calls[0].slice(0, 2), ['gh', 'release']);
 });
 
 test('fetchLatest: gh success without a .tgz asset -> tgzUrl null', async () => {
-  const gh = ghOk('v1.7.0', []);
-  const latest = await UPDATE.fetchLatest({ spawn: gh.spawn.bind(gh), fetchJson: apiNever });
+  const gh = ghSpawn({ tag: 'v1.7.0', assets: [] });
+  const latest = await UPDATE.fetchLatest({ spawn: gh, fetchJson: apiNever });
   assert.equal(latest.tgzUrl, null);
   assert.equal(latest.version, '1.7.0');
 });
 
 test('fetchLatest: gh fails -> falls back to the GitHub API', async () => {
-  const calls = [];
-  const latest = await UPDATE.fetchLatest({ spawn: ghFails(calls).spawn, fetchJson: apiOk('v1.7.0') });
+  const gh = ghSpawn({ status: 1, stderr: 'HTTP 404' });
+  const latest = await UPDATE.fetchLatest({ spawn: gh, fetchJson: apiOk('v1.7.0') });
   assert.equal(latest.version, '1.7.0');
-  assert.equal(calls.length, 1);
+  assert.equal(gh.calls.length, 1);
 });
 
 test('fetchLatest: gh missing (ENOENT) -> falls back to the GitHub API', async () => {
-  const latest = await UPDATE.fetchLatest({ spawn: ghMissing().spawn, fetchJson: apiOk('v1.7.0', [{ name: 'dock-anything-1.7.0.tgz', url: 'https://example.test/d.tgz' }]) });
+  const gh = ghSpawn({ missing: true });
+  const latest = await UPDATE.fetchLatest({ spawn: gh, fetchJson: apiOk('v1.7.0', [{ name: 'dock-anything-1.7.0.tgz', url: 'https://example.test/d.tgz' }]) });
   assert.equal(latest.tgzUrl, 'https://example.test/d.tgz');
 });
 
 test('fetchLatest: both gh and API fail -> clear error with manual fallback', async () => {
-  const calls = [];
+  const gh = ghSpawn({ status: 1, stderr: 'HTTP 404' });
   await assert.rejects(
-    UPDATE.fetchLatest({ spawn: ghFails(calls).spawn, fetchJson: apiFails }),
+    UPDATE.fetchLatest({ spawn: gh, fetchJson: apiFails }),
     (e) => e instanceof UPDATE.UpdateError
       && /tidak bisa mengecek versi terbaru/.test(e.message)
       && /gh release list/.test(e.hint),
@@ -150,9 +154,9 @@ test('fetchLatest: both gh and API fail -> clear error with manual fallback', as
 });
 
 test('fetchLatest: a non-semver release tag fails clearly', async () => {
-  const gh = ghOk('nightly-2026-12-02', []);
+  const gh = ghSpawn({ tag: 'nightly-2026-12-02' });
   await assert.rejects(
-    UPDATE.fetchLatest({ spawn: gh.spawn.bind(gh), fetchJson: apiNever }),
+    UPDATE.fetchLatest({ spawn: gh, fetchJson: apiNever }),
     /not a version: nightly-2026-12-02/,
   );
 });
@@ -201,6 +205,8 @@ test('runUpdate: git checkout on master -> pull, then verify new version', async
   const spawn = makeSpawn([
     ghHandler('v1.7.0'),
     ['rev-parse --abbrev-ref HEAD', ok('master\n')],
+    ['rev-parse HEAD', ok('abc123\n')],
+    ['status --porcelain', ok('')],
     ['pull --ff-only', ok('Updating abc..def\n')],
     ['bin/dock.js --version', ok('dock-anything 1.7.0\n')],
   ]);
@@ -229,6 +235,8 @@ test('runUpdate: git pull fails -> clear error, no verify', async () => {
   const spawn = makeSpawn([
     ghHandler('v1.7.0'),
     ['rev-parse --abbrev-ref HEAD', ok('master\n')],
+    ['rev-parse HEAD', ok('abc123\n')],
+    ['status --porcelain', ok('')],
     ['pull --ff-only', fail('error: Your local changes would be overwritten')],
   ]);
   await assert.rejects(
@@ -243,6 +251,8 @@ test('runUpdate: pull succeeds but new binary reports the old version -> verify 
   const spawn = makeSpawn([
     ghHandler('v1.7.0'),
     ['rev-parse --abbrev-ref HEAD', ok('master\n')],
+    ['rev-parse HEAD', ok('abc123\n')],
+    ['status --porcelain', ok('')],
     ['pull --ff-only', ok('Already up to date.\n')],
     ['bin/dock.js --version', ok('dock-anything 1.6.0\n')],
   ]);
@@ -252,12 +262,46 @@ test('runUpdate: pull succeeds but new binary reports the old version -> verify 
   );
 });
 
+test('runUpdate: git verify fails on a clean tree -> rollback reset --hard to the pre-pull HEAD', async () => {
+  const root = mkInstall('git');
+  const spawn = makeSpawn([
+    ghHandler('v1.7.0'),
+    ['rev-parse --abbrev-ref HEAD', ok('master\n')],
+    ['rev-parse HEAD', ok('abc123\n')],
+    ['status --porcelain', ok('')],
+    ['pull --ff-only', ok('Updating abc..def\n')],
+    ['bin/dock.js --version', ok('dock-anything 1.6.0\n')],
+    ['reset --hard abc123', ok('HEAD is now at abc123\n')],
+  ]);
+  await assert.rejects(
+    UPDATE.runUpdate({ root, current: '1.6.0', spawn, fetchJson: apiNever }),
+    (e) => e instanceof UPDATE.UpdateError && /verifikasi gagal/.test(e.message) && /rollback: checkout dikembalikan ke abc123/.test(e.message),
+  );
+  assert.ok(spawn.calls.some((c) => c.includes('reset --hard abc123')), 'rollback must reset to the pre-pull HEAD');
+});
+
+test('runUpdate: git verify fails on a dirty tree -> no reset, manual recovery named', async () => {
+  const root = mkInstall('git');
+  const spawn = makeSpawn([
+    ghHandler('v1.7.0'),
+    ['rev-parse --abbrev-ref HEAD', ok('master\n')],
+    ['rev-parse HEAD', ok('abc123\n')],
+    ['status --porcelain', ok(' M file.js\n')],
+    ['pull --ff-only', ok('Updating abc..def\n')],
+    ['bin/dock.js --version', ok('dock-anything 1.6.0\n')],
+  ]);
+  await assert.rejects(
+    UPDATE.runUpdate({ root, current: '1.6.0', spawn, fetchJson: apiNever }),
+    (e) => e instanceof UPDATE.UpdateError && /rollback dilewati/.test(e.message) && /git reset --hard abc123/.test(e.message),
+  );
+  assert.ok(!spawn.calls.some((c) => c.includes('reset --hard')), 'must not reset a dirty tree');
+});
+
 test('runUpdate: npm-global with a .tgz asset -> download + npm i -g tgz + verify', async () => {
   const root = mkInstall('npm-global');
   const fetched = [];
   const spawn = makeSpawn([
-    ghHandler('v1.7.0', [{ name: 'dock-anything-1.7.0.tgz', browser_download_url: 'https://example.test/d.tgz' }]),
-    ['npm root -g', ok('/usr/lib/node_modules\n')],
+    ghHandler('v1.7.0', [{ name: 'dock-anything-1.7.0.tgz', url: 'https://example.test/d.tgz' }]),
     ['npm i -g', ok('added 1 package\n')],
     ['dock-anything/bin/dock.js --version', ok('dock-anything 1.7.0\n')],
   ]);
@@ -269,13 +313,14 @@ test('runUpdate: npm-global with a .tgz asset -> download + npm i -g tgz + verif
   assert.equal(res.installKind, 'npm-global');
   assert.deepEqual(fetched, ['https://example.test/d.tgz']);
   assert.ok(spawn.calls.some((c) => c.includes('npm i -g') && c.endsWith('.tgz')), 'npm must install the downloaded tgz');
+  const expectedPrefix = path.resolve(root, '..', '..', '..');
+  assert.ok(spawn.calls.some((c) => c.includes('npm i -g') && c.includes(`--prefix ${expectedPrefix}`)), 'install must target the prefix this install came from');
 });
 
 test('runUpdate: npm-global without a .tgz asset -> shallow clone, pack, install tarball', async () => {
   const root = mkInstall('npm-global');
   const spawn = makeSpawn([
     ghHandler('v1.7.0'),
-    ['npm root -g', ok('/usr/lib/node_modules\n')],
     ['clone --depth 1 --branch v1.7.0', ok('Cloning into ...\n')],
     ['npm pack', ok('dock-anything-1.7.0.tgz\n')],
     ['npm i -g', ok('added 1 package\n')],
@@ -291,11 +336,28 @@ test('runUpdate: npm-global without a .tgz asset -> shallow clone, pack, install
   assert.ok(installed && installed.endsWith('.tgz'), `install source must be a tarball, got: ${installed}`);
 });
 
+test('runUpdate: npm verify fails -> old install dir restored from backup', async () => {
+  const root = mkInstall('npm-global');
+  const pkgFile = path.join(root, 'package.json');
+  const spawn = makeSpawn([
+    ghHandler('v1.7.0'),
+    ['clone --depth 1 --branch v1.7.0', ok('Cloning into ...\n')],
+    ['npm pack', ok('dock-anything-1.7.0.tgz\n')],
+    ['npm i -g', (line) => { fs.rmSync(pkgFile); return ok('added 1 package\n'); }],
+    ['dock-anything/bin/dock.js --version', ok('dock-anything 1.6.0\n')],
+  ]);
+  await assert.rejects(
+    UPDATE.runUpdate({ root, current: '1.6.0', spawn, fetchJson: apiNever, fetchBuffer: async () => { throw new Error('must not download'); } }),
+    (e) => e instanceof UPDATE.UpdateError && /verifikasi gagal/.test(e.message) && /rollback: instalasi lama \(1\.6\.0\) dipulihkan/.test(e.message),
+  );
+  assert.ok(fs.existsSync(pkgFile), 'old install must be restored after a failed verify');
+  assert.equal(JSON.parse(fs.readFileSync(pkgFile, 'utf8')).name, 'dock-anything');
+});
+
 test('runUpdate: npm install fails (permissions) -> clear error with sudo hint', async () => {
   const root = mkInstall('npm-global');
   const spawn = makeSpawn([
     ghHandler('v1.7.0'),
-    ['npm root -g', ok('/usr/lib/node_modules\n')],
     ['clone --depth 1 --branch v1.7.0', ok('Cloning into ...\n')],
     ['npm pack', ok('dock-anything-1.7.0.tgz\n')],
     ['npm i -g', fail('npm error code EACCES\nnpm error syscall mkdir')],
