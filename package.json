@@ -1,6 +1,6 @@
 {
   "name": "dock-anything",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Word-style DOCX editor + own OOXML engine + MCP server for AI agents. Zero dependencies.",
   "license": "MIT",
   "author": "Maftuuh1922",
@@ -19,6 +19,7 @@
     "editor/",
     "server/",
     "!server/saved/",
+    "lib/",
     "scripts/",
     "examples/",
     "prompts/",
@@ -29,16 +30,30 @@
   ],
   "scripts": {
     "build": "node scripts/build-site.mjs",
+    "build:embed": "node scripts/build-embed.cjs",
     "resume": "node scripts/make-resume.mjs",
     "serve": "node server/http.js 8000",
     "mcp": "node server/mcp.js",
-    "test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/e2e.test.mjs"
+    "test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/board.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/embed.test.mjs && node tests/tenant.test.mjs && node tests/openapi.test.mjs && node tests/pdf.test.mjs && node tests/precedent.test.mjs && node tests/editor.test.mjs && node tests/images.test.mjs && node tests/ooxml-parts.test.mjs && node tests/fidelity.test.mjs && node tests/chat.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs"
   },
   "keywords": [
-    "docx", "docx-editor", "ooxml", "word", "word-editor", "document-editor",
-    "web-editor", "browser-editor", "docx-parser", "mcp", "mcp-server",
-    "model-context-protocol", "ai-agents", "agent-tools", "zero-dependencies",
-    "self-hosted", "office"
+    "docx",
+    "docx-editor",
+    "ooxml",
+    "word",
+    "word-editor",
+    "document-editor",
+    "web-editor",
+    "browser-editor",
+    "docx-parser",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agents",
+    "agent-tools",
+    "zero-dependencies",
+    "self-hosted",
+    "office"
   ],
   "engines": {
     "node": ">=18"

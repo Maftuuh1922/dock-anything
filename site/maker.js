@@ -1,5 +1,5 @@
 /**
- * DockMaker — "ketik apa pun, jadi dokumen".
+ * DockMaker — "type anything, get a document".
  * Builds a real DockAnything document model (OOXML blocks) from a prompt or a
  * template chip, then hands it to the embedded editor through dock.loadDoc().
  */
@@ -66,7 +66,7 @@
         P('TOTAL: ' + rupiah(7215000), 'Heading2', 'right'),
         P('Pembayaran ke BCA 1234567890 a.n. DockAnything Studio. Terima kasih.'),
       ];
-      return { name: 'FAKTUR — 2026-12-014.docx', blocks: blocks, label: 'Faktur' };
+      return { name: 'FAKTUR — 2026-12-014.docx', blocks: blocks, label: 'Invoice' };
     },
 
     surat: function (q) {
@@ -84,7 +84,7 @@
         P(''),
         P('(________________)'),
       ];
-      return { name: 'SURAT-KETERANGAN.docx', blocks: blocks, label: 'Surat keterangan' };
+      return { name: 'SURAT-KETERANGAN.docx', blocks: blocks, label: 'Formal letter' };
     },
 
     laporan: function (q) {
@@ -105,7 +105,7 @@
         P('2) Komentar dan track changes.'),
         P('3) Ekspor PDF.'),
       ];
-      return { name: 'LAPORAN-MINGGUAN.docx', blocks: blocks, label: 'Laporan mingguan' };
+      return { name: 'LAPORAN-MINGGUAN.docx', blocks: blocks, label: 'Weekly report' };
     },
 
     cv: function (q) {
@@ -163,7 +163,7 @@
         P('3. Tindak lanjut', 'Heading1'),
         P('Engineering: siapkan catatan rilis. Produk: uji alur generator di ponsel.'),
       ];
-      return { name: 'NOTULEN.docx', blocks: blocks, label: 'Notulen rapat' };
+      return { name: 'NOTULEN.docx', blocks: blocks, label: 'Meeting minutes' };
     },
 
     kontrak: function (q) {
@@ -183,7 +183,7 @@
         P('Kedua pihak menjaga kerahasiaan data dan dokumen yang dipertukarkan.'),
         P('Ditandatangani pada 1 Desember 2026.'),
       ];
-      return { name: 'PERJANJIAN.docx', blocks: blocks, label: 'Perjanjian' };
+      return { name: 'PERJANJIAN.docx', blocks: blocks, label: 'Contract' };
     },
 
     sop: function (q) {
@@ -209,13 +209,13 @@
 
   var RULES = [
     [/\b(faktur|invoice|tagihan|nota|kwitansi|bill)\b/, 'invoice'],
-    [/\b(surat|keterangan|izin|undangan|pemberitahuan|surat resmi)\b/, 'surat'],
+    [/\b(surat|keterangan|izin|undangan|pemberitahuan|surat resmi|letter|certificate|sick leave)\b/, 'surat'],
     [/\b(laporan|report|rekap|mingguan|bulanan)\b/, 'laporan'],
     [/\b(cv|resume|riwayat hidup|curriculum)\b/, 'cv'],
     [/\b(proposal|usulan|pengajuan|rab)\b/, 'proposal'],
-    [/\b(notulen|minutes|risalah|rapat)\b/, 'notulen'],
-    [/\b(kontrak|perjanjian|mou|kerja sama|pks)\b/, 'kontrak'],
-    [/\b(sop|prosedur|instruksi kerja|panduan)\b/, 'sop'],
+    [/\b(notulen|minutes|risalah|rapat|meeting)\b/, 'notulen'],
+    [/\b(kontrak|perjanjian|mou|kerja sama|pks|contract|agreement)\b/, 'kontrak'],
+    [/\b(sop|prosedur|instruksi kerja|panduan|procedure)\b/, 'sop'],
   ];
 
   function detect(q) {
@@ -250,18 +250,18 @@
     function run(tpl, q) {
       var dock = editor.__dock;
       if (!dock || !dock.loadDoc) {
-        status.innerHTML = 'Editor belum siap — coba lagi sebentar.';
+        status.innerHTML = 'The editor is not ready yet — try again in a moment.';
         return;
       }
       var built = build(tpl, q);
       if (!built) {
-        status.innerHTML = 'Belum ketemu jenisnya. Coba sebut <b>invoice</b>, <b>surat</b>, <b>laporan</b>, <b>CV</b>, <b>proposal</b>, <b>notulen</b>, <b>kontrak</b>, atau <b>SOP</b>.';
+        status.innerHTML = 'No type matched. Try <b>invoice</b>, <b>letter</b>, <b>report</b>, <b>CV</b>, <b>proposal</b>, <b>minutes</b>, <b>contract</b>, or <b>SOP</b>.';
         return;
       }
       dock.loadDoc(built.doc, { fileName: built.name });
       if (frameName) frameName.textContent = built.name;
-      status.innerHTML = '<b>' + built.label + '</b> jadi — ' + built.stats.blocks + ' blok, ' +
-        built.stats.tables + ' tabel, ' + built.stats.words + ' kata. Ada di editor di atas.';
+      status.innerHTML = '<b>' + built.label + '</b> is ready — ' + built.stats.blocks + ' blocks, ' +
+        built.stats.tables + ' tables, ' + built.stats.words + ' words. It is in the editor above.';
       chips.querySelectorAll('.chip').forEach(function (c) {
         c.classList.toggle('on', c.dataset.tpl === tpl);
       });
@@ -274,7 +274,7 @@
       e.preventDefault();
       var q = input.value.trim();
       var tpl = detect(q) || 'laporan';
-      if (!q) { status.innerHTML = 'Tulis dulu mau bikin apa, atau klik salah satu chip.'; input.focus(); return; }
+      if (!q) { status.innerHTML = 'Type what you want to make first, or click one of the chips.'; input.focus(); return; }
       run(tpl, q);
     });
 

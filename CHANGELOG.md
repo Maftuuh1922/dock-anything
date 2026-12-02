@@ -1,5 +1,75 @@
 # Changelog
 
+## 1.6.0 — 2026-12-02
+
+On branch `feat/v1.6.0-roadmap`, pending owner review (no merge, tag, or release yet).
+
+### Added
+- **Goal loop** (`lib/goal.js`, `dock goal`, MCP `dock_generate` with `goal`, `POST /api/v1/goal`):
+  generate → verify → fix → verify until PASS or the iteration limit, with a final
+  report naming remaining placeholders, human decisions, and template assumptions.
+- **AI chat while editing** (`server/chat.js`, editor sidebar, `dock chat`, MCP `dock_chat`,
+  `POST /api/v1/chat`): OpenAI-compatible provider (`DOCK_AI_API_KEY`, never logged) or
+  deterministic local mode; edits land as tracked changes and are verified before saving.
+- **Proof chain** (`lib/proof.js`, `lib/verify.js`, `lib/verify-report.js`): provenance for
+  numbers and clauses; verify cross-checks totals, dates, party names, reference numbers;
+  every check cites its evidence (`[bukti: blok …; sumber: …]`); block identity survives
+  .docx round-trips via `w14:paraId` anchors.
+- **Live documents** (`lib/bindings.js`, `dock bind` / `dock refresh`, MCP `dock_bind` /
+  `dock_refresh`, `POST /api/v1/bind` / `/refresh`): paragraphs and table cells bound to
+  JSON/CSV/URL/command sources; refresh updates derived documents and re-verifies (a FAIL
+  is reported, never written).
+- **Negotiation** (`lib/negotiate.js`, `dock negotiate`, MCP `dock_negotiate`): two agents
+  redline two drafts toward the middle inside human-set bounds; the final diff is tracked
+  changes for `dock review`.
+- **Editorial board** (`lib/board.js`, `dock board`, MCP `dock_board`): drafter, fact, legal
+  and style review one document; safe fixes are tracked changes; a role whose fixes break
+  verify is rolled back.
+- **Organisational memory** (`lib/index.js`, `dock index`; `lib/precedent.js`, `dock precedent` /
+  `dock audit`): index of every document (content, parties, dates, clauses, verify results,
+  past problems) + precedent warnings ("a contract like this had trouble in clause 7").
+- **Full OOXML** (engine + `tests/ooxml-parts.test.mjs`): images, headers/footers, footnotes,
+  table of contents and comments as first-class model content; `dock export pdf` via
+  LibreOffice headless (optional, external renderer — core stays zero-dependency).
+- **Embeddable SDK** (`editor/embed.js` → `dist/dock-anything.embed.js`,
+  `<dock-anything-editor>`, iframe mode, `dock embed`): one line puts the editor in your
+  SaaS; see `docs/embed.md`.
+- **Per-tenant API keys** (`lib/tenant.js`, `dock keys create|list|revoke`): one key per
+  tenant, separately revocable; enforcement turns on with the first key; a tenant key never
+  reads another tenant's workspace (REST, embed, MCP).
+- **OpenAPI + clients**: `GET /api/v1/openapi.json` covers the whole v1.6.0 API (every
+  operation with an operationId, tenant-key security schemes); minimal clients in
+  `examples/clients/` (JS, Python, PHP, Go, cURL).
+- **Website**: 7 GPT artworks in the Hermes style, Hermes layout (hero two columns,
+  feature grid, Platform/Editor section with a real editor screenshot, 3-step How-it-works),
+  stats strip updated to real numbers.
+- **README**: "editor dokumen di browser, versi Dock" positioning, one-package list
+  (CLI + MCP + REST + agent kit + AI chat + embeddable SDK + prompt pack), and a
+  test-results section with real numbers from this release's runs.
+
+### Fixed
+- **Upload fidelity (gate before this release)**: documents now round-trip losslessly —
+  pass-through for untouched ZIP entries and XML (fidelity suite 121/121); the editor
+  preview shows the uploaded document as it is.
+- **Final code review (#21)**: verify no longer treats ordinary words ("Nota",
+  "Kontrak") as reference numbers (a duplicate "TA"/"KERJA" false FAIL is gone, a
+  real duplicate "No. 123" is still caught); the editorial board resolves
+  table-cell sources by block id, not table position (a source on a later table
+  no longer hides an unsourced number in an earlier one); `dock refresh --all`
+  refreshes every document in the workspace (spec story 17); a table spec with
+  "headers" fails loudly with a hint instead of silently dropping the header row;
+  `npm test` now runs every suite (708 checks).
+- Footnote marker inside `word/footnotes.xml` is `<w:footnoteRef/>` (was
+  `<w:footnoteReference>`), so LibreOffice 24.2 loads footnote documents again.
+- `dock generate` with a `header` table field, `insert_table` empty cells, and the
+  `w:ins` id collision are fixed; verify semantics are unified (effective text) across
+  CLI, chat, MCP and REST.
+
+### Tests
+- 708 checks passing, 0 failing (all via `npm test`), e2e SKIP (no
+  Playwright/Chromium in this environment). See README "Tests".
+
+
 ## 1.5.0 — 2026-12-01
 
 ### Added

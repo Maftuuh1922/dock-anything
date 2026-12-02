@@ -52,6 +52,9 @@
       share: 'Share', growFont: 'Grow Font', shrinkFont: 'Shrink Font', pagesGroup: 'Pages',
       changes: 'Changes', pageSetup: 'Page Setup', notFound: 'Not found', selectTarget: 'Select target text',
       trackOn: 'Tracking: ON',
+      aiChat: 'AI Chat', chatPlaceholder: 'Ask about this document…',
+      send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
+      chatThinking: 'Thinking…', chatVerify: 'verify', pictures: 'Pictures',
     },
     id: {
       save: 'Simpan', saved: 'Tersimpan', saving: 'Menyimpan…', failed: 'Gagal', open: 'Buka',
@@ -85,6 +88,9 @@
       shrinkFont: 'Perkecil Font', pagesGroup: 'Halaman', changes: 'Perubahan',
       pageSetup: 'Penyiapan Halaman', notFound: 'Tidak ditemukan', selectTarget: 'Pilih teks tujuan',
       trackOn: 'Lacak: AKTIF',
+      aiChat: 'Chat AI', chatPlaceholder: 'Tanya tentang dokumen ini…',
+      send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
+      chatThinking: 'Berpikir…', chatVerify: 'verify', pictures: 'Gambar',
     },
   };
 
@@ -152,9 +158,11 @@
     download: svg('<path d="M8 2v8M5 7l3 3 3-3M3 13h10"/>'),
     open: svg('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 2H13a1 1 0 0 1 1 1v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5Z"/>'),
     track: svg('<path d="M3 8h10M8 3v10"/><circle cx="8" cy="8" r="5.5"/>'),
+    chat: svg('<path d="M2.5 3h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 9h4"/>'),
     accept: svg('<path d="M3 8.5 6 11.5 13 4.5"/>'),
     reject: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
     count: svg('<path d="M2.5 3h11M2.5 6.5h7M2.5 10h11M2.5 13.5h5"/>'),
+    picture: svg('<rect x="2" y="3" width="12" height="10" rx="1"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="M2 12.5 5.5 9l2.5 2.5 2-2L14 12.5"/>'),
   };
 
   // --- stylesheet -----------------------------------------------------------
@@ -226,9 +234,20 @@
 .dock-p[data-jc="right"]{text-align:right}
 .dock-p[data-jc="both"]{text-align:justify}
 .dock-p[data-break="1"]::before{content:"";display:block;height:0;border-top:1px dashed #c7c7c7;margin:2px 0 14px}
+.dock-p[data-style="TOC1"]{margin-left:0}
+.dock-p[data-style="TOC2"]{margin-left:18pt}
+.dock-p[data-style="TOC3"]{margin-left:36pt}
+.dock-header{border-bottom:1px solid #d0d3d7;margin-bottom:10pt;padding-bottom:4pt}
+.dock-footer{border-top:1px solid #d0d3d7;margin-top:10pt;padding-top:4pt}
+.dock-notes{border-top:1px solid #d0d3d7;margin-top:10pt;padding-top:4pt}
+.dock-zone-label{font-size:9pt;color:#80868b;text-transform:uppercase;letter-spacing:.04em}
+.dock-fnmark{vertical-align:super;font-size:8pt;color:#2f5496}
+.dock-cmark{vertical-align:super;font-size:8pt;color:#8a6d00}
+.dock-field{display:none}
 .dock-listmark{display:inline-block;min-width:1.2em}
 .dock-table{border-collapse:collapse;margin:8pt 0;width:100%;table-layout:fixed}
 .dock-td{border:1px solid #b9bcc1;padding:3pt 5pt;vertical-align:top}
+.dock-img{max-width:100%;height:auto;vertical-align:middle}
 .dock-td .dock-p:last-child{margin-bottom:0}
 .dock-ins{background:#dcf5dc;text-decoration:underline;text-decoration-color:#2da44e}
 .dock-del{background:#ffe3e3;text-decoration:line-through;text-decoration-color:#cf222e}
@@ -275,6 +294,24 @@
   .dock-statusbar .item:nth-child(3){display:none}
   .dock-canvas{padding:10px 8px 18px}
 }
+.dock-chat{position:absolute;top:0;right:0;bottom:30px;width:320px;max-width:88%;background:#fff;
+  border-left:1px solid var(--dk-line);box-shadow:-4px 0 14px rgba(0,0,0,.08);z-index:50;
+  display:none;flex-direction:column}
+.dock-chat.on{display:flex}
+.dock-chat-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dk-line);font-weight:600;font-size:12.5px}
+.dock-chat-head .spacer{flex:1}
+.dock-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;user-select:text}
+.dock-chat-msg{max-width:92%;padding:7px 10px;border-radius:8px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.dock-chat-msg.user{align-self:flex-end;background:var(--dk-active);color:#174ea6}
+.dock-chat-msg.ai{align-self:flex-start;background:#f1f3f4}
+.dock-chat-msg.sys{align-self:flex-start;background:transparent;color:var(--dk-muted);font-size:11.5px;padding:2px 4px}
+.dock-chat-verify{padding:6px 12px;border-top:1px solid var(--dk-line);font-size:11.5px;color:var(--dk-muted)}
+.dock-chat-verify.pass{color:#137333}
+.dock-chat-verify.fail{color:#b3261e}
+.dock-chat-input{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--dk-line)}
+.dock-chat-input input{flex:1;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;min-width:0}
+.dock-chat-input button{height:30px;padding:0 12px;border:1px solid var(--dk-blue);border-radius:4px;background:var(--dk-blue);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
+.dock-chat-input button:disabled{opacity:.5;cursor:default}
 `;
     var s = document.createElement('style');
     s.id = 'dock-style';
@@ -318,6 +355,7 @@
     var cfg = Object.assign({
       src: d.src || null,
       saveUrl: d.saveUrl || null,
+      chatUrl: d.chatUrl || '/api/v1/chat',
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -390,6 +428,132 @@
 
     el.append(titlebar, tabs, ribbon, canvas, statusbar);
 
+    // --- AI chat panel ----------------------------------------------------
+    // Toggleable sidebar (title-bar button). Sends the current document as
+    // base64 DOCX to POST cfg.chatUrl and reloads the returned DOCX bytes
+    // through loadDoc(); the verify result is shown under the messages.
+    var chatPanel = h('div', 'dock-chat');
+    var chatHead = h('div', 'dock-chat-head');
+    var chatTitle = h('span', null, t.aiChat);
+    var chatHeadSpacer = h('div', 'spacer');
+    var chatClose = h('button', 'dock-btn sq', '✕');
+    chatClose.type = 'button';
+    chatClose.title = t.close;
+    chatClose.setAttribute('aria-label', t.close);
+    chatHead.append(chatTitle, chatHeadSpacer, chatClose);
+    var chatMsgs = h('div', 'dock-chat-msgs');
+    var chatVerify = h('div', 'dock-chat-verify', '');
+    var chatInputRow = h('div', 'dock-chat-input');
+    var chatInput = document.createElement('input');
+    chatInput.type = 'text';
+    chatInput.placeholder = t.chatPlaceholder;
+    chatInput.setAttribute('aria-label', t.aiChat);
+    var chatSend = h('button', null, t.send);
+    chatSend.type = 'button';
+    chatInputRow.append(chatInput, chatSend);
+    chatPanel.append(chatHead, chatMsgs, chatVerify, chatInputRow);
+    el.appendChild(chatPanel);
+
+    var chatHistory = [];
+    var chatBusy = false;
+
+    function chatAddMsg(text, cls) {
+      var m = h('div', 'dock-chat-msg ' + cls, text);
+      chatMsgs.appendChild(m);
+      chatMsgs.scrollTop = chatMsgs.scrollHeight;
+      return m;
+    }
+    chatAddMsg(t.chatEmpty, 'sys');
+
+    function chatToggle(force) {
+      var show = force !== undefined ? force : !chatPanel.classList.contains('on');
+      chatPanel.classList.toggle('on', show);
+      if (show) chatInput.focus();
+      return show;
+    }
+    chatClose.addEventListener('click', function () { chatToggle(false); });
+
+    var chatBtn = h('button', 'dock-tbtn', '');
+    chatBtn.type = 'button';
+    chatBtn.title = t.aiChat;
+    chatBtn.innerHTML = IC.chat + '<span>' + t.aiChat + '</span>';
+    chatBtn.addEventListener('click', function () { chatToggle(); });
+    titlebar.insertBefore(chatBtn, spacer1);
+
+    function bytesToB64(bytes) {
+      var bin = '';
+      var chunk = 0x8000;
+      for (var i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+    function b64ToBytes(b64) {
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function sendChatMessage(message) {
+      var text = String(message != null ? message : chatInput.value || '').trim();
+      if (!text || chatBusy || !state.doc) return Promise.resolve(null);
+      chatBusy = true;
+      chatSend.disabled = true;
+      chatAddMsg(text, 'user');
+      chatInput.value = '';
+      var thinking = chatAddMsg(t.chatThinking, 'ai');
+      flush();
+      return DK.docx.serializeDocx(state.doc).then(function (bytes) {
+        return fetch(cfg.chatUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ docx_base64: bytesToB64(bytes), message: text, history: chatHistory }),
+        });
+      }).then(function (res) {
+        return res.json().then(function (json) {
+          if (!res.ok) throw new Error((json && json.error) || ('HTTP ' + res.status));
+          return json;
+        });
+      }).then(function (json) {
+        thinking.remove();
+        chatHistory.push({ role: 'user', content: text });
+        chatHistory.push({ role: 'assistant', content: json.reply || '' });
+        chatAddMsg(json.reply || '', 'ai');
+        if (json.verify) {
+          var v = json.verify;
+          var failed = (v.checks || []).filter(function (c) { return !c.ok; });
+          chatVerify.textContent = t.chatVerify + ': ' + (v.ok ? 'PASS'
+            : 'FAIL — ' + failed.map(function (c) { return c.name; }).join('; '));
+          chatVerify.className = 'dock-chat-verify ' + (v.ok ? 'pass' : 'fail');
+        }
+        if (json.docx_base64) {
+          return DK.docx.parseDocx(b64ToBytes(json.docx_base64)).then(function (doc) {
+            api.loadDoc(doc);
+            setDirty(true);
+            dispatch(el, 'dock:change', { reason: 'chat' });
+            return json;
+          });
+        }
+        return json;
+      }).catch(function (err) {
+        thinking.remove();
+        chatAddMsg(t.engineError + ': ' + err.message, 'sys');
+        dispatch(el, 'dock:error', { phase: 'chat', error: err });
+        return null;
+      }).then(function (out) {
+        chatBusy = false;
+        chatSend.disabled = false;
+        return out;
+      });
+    }
+    chatSend.addEventListener('click', function () { sendChatMessage(); });
+    chatInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
+      e.stopPropagation();
+    });
+
     // --- state ------------------------------------------------------------
     var state = {
       doc: null,
@@ -445,6 +609,8 @@
 
     // --- rendering --------------------------------------------------------
     var listLabels = {};
+    var footnoteNums = {};
+    var commentNums = {};
 
     function pageSizePx() {
       var page = state.doc.page || {};
@@ -459,6 +625,35 @@
     }
 
     function makeRunEl(r) {
+      if (r.image) {
+        // An image run renders as an <img> whose src is a data: URL built
+        // from the media bytes in the package (doc.entries). The element is
+        // atomic (contentEditable=false) and carries the relationship id so
+        // flush() can map it back to the same model run.
+        var img = document.createElement('img');
+        img.className = 'dock-img';
+        img.contentEditable = 'false';
+        img.draggable = false;
+        img.alt = r.image.alt || r.image.name || '';
+        img.dataset.relId = r.image.relId;
+        var src = DK.docx.imageDataUrl(state.doc, r.image);
+        if (src) img.src = src;
+        if (r.image.linked) img.title = img.alt || r.image.target;
+        img.width = Math.max(1, Math.round(r.image.width / DK.docx.EMU_PER_PX));
+        img.height = Math.max(1, Math.round(r.image.height / DK.docx.EMU_PER_PX));
+        return img;
+      }
+      // A field run (fldChar / instrText) has no visible text of its own —
+      // the cached-result run carries the display text — so it renders as
+      // an invisible marker element that flush() maps back to the model run.
+      if (r.fldChar || (r.instrText !== null && r.instrText !== undefined)) {
+        var fld = document.createElement('span');
+        fld.className = 'dock-field';
+        fld.contentEditable = 'false';
+        if (r.fldChar) fld.dataset.fldchar = r.fldChar;
+        if (r.instrText !== null && r.instrText !== undefined) fld.dataset.instr = r.instrText;
+        return fld;
+      }
       var span = document.createElement('span');
       if (r.bold) span.style.fontWeight = '700';
       if (r.italic) span.style.fontStyle = 'italic';
@@ -475,9 +670,14 @@
         var bg = highlightCss(r.highlight);
         if (bg) span.style.background = bg;
       }
-      if (r.link) {
+      if (r.link || r.linkAnchor) {
         span.style.color = span.style.color || '#0563c1';
         span.style.textDecoration = 'underline';
+        // Hyperlink state survives flush() through these attributes (a
+        // plain styled span would come back as an unlinked run, which also
+        // breaks TOC entries: their label is a hyperlink run).
+        if (r.link) span.dataset.link = r.link;
+        if (r.linkAnchor) span.dataset.anchor = r.linkAnchor;
       }
       var text = document.createTextNode(r.text == null ? '' : String(r.text));
       if (r.insAuthor) {
@@ -492,6 +692,23 @@
         span.appendChild(del);
       } else {
         span.appendChild(text);
+      }
+      // Footnote / comment markers render as superscript numbers after the
+      // run's text (Word's reference marks). They are atomic: flush() maps
+      // them back to the marker run by footnote/comment id.
+      if (r.footnoteId !== null && r.footnoteId !== undefined) {
+        var fn = h('span', 'dock-fnmark', String(footnoteNums[r.footnoteId] || r.footnoteId));
+        fn.contentEditable = 'false';
+        fn.dataset.fnId = String(r.footnoteId);
+        span.appendChild(fn);
+      }
+      if (r.commentId !== null && r.commentId !== undefined) {
+        var cm = h('span', 'dock-cmark', '[' + String(commentNums[r.commentId] || r.commentId) + ']');
+        cm.contentEditable = 'false';
+        cm.dataset.cmtId = String(r.commentId);
+        var c = (state.doc.comments || []).find(function (x) { return x.id === r.commentId; });
+        if (c) cm.title = (c.author || '') + ': ' + DK.ops.commentText(state.doc, r.commentId);
+        span.appendChild(cm);
       }
       return span;
     }
@@ -567,10 +784,18 @@
       return { page: page, body: body, height: size.h - size.top - size.bottom };
     }
 
+    function renderBlockList(blocks, container) {
+      (blocks || []).forEach(function (b) {
+        if (b.type === 'table') container.appendChild(renderTable(b));
+        else if (b.type === 'paragraph') container.appendChild(renderParagraph(b));
+      });
+    }
+
     function layout() {
       var size = pageSizePx();
       pages.innerHTML = '';
       var current = newPage(size);
+      var firstPage = current;
       pages.appendChild(current.page);
       state.doc.blocks.forEach(function (b) {
         var node = null;
@@ -586,6 +811,39 @@
           current.body.appendChild(node);
         }
       });
+      // Headers/footers render once, on the first page: Word repeats them
+      // on every page, but the editor shows the one editable copy.
+      // Footnotes and comments render as sections after the body on the
+      // last page. All four are .dock-p elements, so flush() writes edits
+      // back to the part models through findBlockDeep.
+      var headers = state.doc.headers || [];
+      if (headers.length) {
+        var hz = h('div', 'dock-header');
+        hz.appendChild(h('div', 'dock-zone-label', 'Header'));
+        headers.forEach(function (hf) { renderBlockList(hf.blocks, hz); });
+        firstPage.body.insertBefore(hz, firstPage.body.childNodes[0] || null);
+      }
+      var footers = state.doc.footers || [];
+      if (footers.length) {
+        var fz = h('div', 'dock-footer');
+        fz.appendChild(h('div', 'dock-zone-label', 'Footer'));
+        footers.forEach(function (hf) { renderBlockList(hf.blocks, fz); });
+        firstPage.body.appendChild(fz);
+      }
+      var fns = (state.doc.footnotes || []).filter(function (f) { return !f.special; });
+      if (fns.length) {
+        var nz = h('div', 'dock-notes');
+        nz.appendChild(h('div', 'dock-zone-label', 'Footnotes'));
+        fns.forEach(function (fn) { renderBlockList(fn.blocks, nz); });
+        current.body.appendChild(nz);
+      }
+      var cmts = state.doc.comments || [];
+      if (cmts.length) {
+        var cz = h('div', 'dock-notes');
+        cz.appendChild(h('div', 'dock-zone-label', 'Comments'));
+        cmts.forEach(function (c) { renderBlockList(c.blocks, cz); });
+        current.body.appendChild(cz);
+      }
       state.pageCount = pages.childNodes.length;
       applyZoom();
       updateStatus();
@@ -607,6 +865,8 @@
     function rerender() {
       if (!state.doc) return;
       listLabels = DK.ops.listLabels(state.doc);
+      footnoteNums = DK.ops.footnoteNumbers(state.doc);
+      commentNums = DK.ops.commentNumbers(state.doc);
       layout();
       refreshToolbarState();
     }
@@ -614,13 +874,18 @@
     // --- DOM → model ------------------------------------------------------
 
     var FMT_KEYS = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript',
-      'color', 'size', 'font', 'highlight', 'insAuthor', 'delAuthor'];
+      'color', 'size', 'font', 'highlight', 'insAuthor', 'delAuthor', 'link', 'linkAnchor'];
 
     function sameFmt(a, b) {
       return FMT_KEYS.every(function (k) { return (a[k] || null) === (b[k] || null); });
     }
 
-    function readParagraphEl(pEl) {
+    // Read a paragraph element back into model runs. `oldRuns` is the
+    // paragraph's current model runs: an <img> carries no text, so its run
+    // is recovered from oldRuns by relationship id and kept by identity
+    // (drawingRaw and all). Without this, the first keystroke after a
+    // picture is shown would drop the picture from the model.
+    function readParagraphEl(pEl, oldRuns) {
       var runs = [];
       function walk(node, fmt) {
         for (var i = 0; i < node.childNodes.length; i++) {
@@ -632,7 +897,34 @@
           if (n.nodeType !== 1) continue;
           if (n.classList && n.classList.contains('dock-listmark')) continue;
           if (n.tagName === 'BR') { runs.push(Object.assign({ text: '\n' }, fmt)); continue; }
+          if (n.tagName === 'IMG') {
+            var relId = n.dataset ? n.dataset.relId : null;
+            var found = null;
+            (oldRuns || []).forEach(function (r) {
+              if (r.image && r.image.relId === relId) found = r;
+            });
+            if (found) runs.push(found);
+            continue;
+          }
+          // Footnote/comment markers and field scaffolding are atomic runs
+          // recovered from the marker element's data attributes (like the
+          // <img> recovery above): without this, the first keystroke after
+          // a marker is shown would drop the marker from the model.
+          if (n.dataset && (n.dataset.fnId !== undefined || n.dataset.cmtId !== undefined ||
+              n.dataset.fldchar !== undefined || n.dataset.instr !== undefined)) {
+            var mr = { text: '' };
+            if (n.dataset.fnId !== undefined) mr.footnoteId = parseInt(n.dataset.fnId, 10);
+            if (n.dataset.cmtId !== undefined) mr.commentId = parseInt(n.dataset.cmtId, 10);
+            if (n.dataset.fldchar !== undefined) mr.fldChar = n.dataset.fldchar;
+            if (n.dataset.instr !== undefined) mr.instrText = n.dataset.instr;
+            // A marker inside a linked span must not inherit the link: the
+            // reference mark is not part of the hyperlink.
+            runs.push(Object.assign(mr, fmt, { link: undefined, linkAnchor: undefined }));
+            continue;
+          }
           var f = Object.assign({}, fmt);
+          if (n.dataset && n.dataset.link !== undefined) f.link = n.dataset.link;
+          if (n.dataset && n.dataset.anchor !== undefined) f.linkAnchor = n.dataset.anchor;
           var tag = n.tagName.toLowerCase();
           if (tag === 'b' || tag === 'strong') f.bold = true;
           if (tag === 'i' || tag === 'em') f.italic = true;
@@ -666,11 +958,21 @@
         }
       }
       walk(pEl, {});
+      // Runs that carry a reference or field (image, footnote/comment
+      // marker, fldChar/instrText) never merge with their neighbours: merging
+      // would swallow the marker into the text run (or text into it).
+      function isAtomic(r) {
+        return !!(r.image ||
+          (r.footnoteId !== null && r.footnoteId !== undefined) ||
+          (r.commentId !== null && r.commentId !== undefined) ||
+          r.fldChar ||
+          (r.instrText !== null && r.instrText !== undefined));
+      }
       var merged = [];
       runs.forEach(function (r) {
         var last = merged[merged.length - 1];
-        if (last && sameFmt(last, r)) last.text += r.text;
-        else merged.push(r);
+        if (isAtomic(r) || !last || isAtomic(last) || !sameFmt(last, r)) merged.push(r);
+        else last.text += r.text;
       });
       return merged;
     }
@@ -681,7 +983,7 @@
         var id = pEl.dataset.blockId;
         if (!id) return;
         var block = DK.ops.findBlockDeep(state.doc, id);
-        if (block && block.type === 'paragraph') block.runs = readParagraphEl(pEl);
+        if (block && block.type === 'paragraph') block.runs = readParagraphEl(pEl, block.runs);
       });
     }
 
@@ -1170,7 +1472,22 @@
       pop.appendChild(grid);
     });
     gSym.grow.append(textBtn(IC.date, t.date, t.date, insertDateCmd), symBtn);
-    panels.insert.append(gTable.root, gPages.root, gSym.root);
+
+    var gPic = group(t.pictures, 70);
+    var picInput = document.createElement('input');
+    picInput.type = 'file';
+    picInput.accept = 'image/png,image/jpeg,image/gif,image/bmp';
+    picInput.hidden = true;
+    el.appendChild(picInput);
+    var picBtn = iconBtn(IC.picture, t.pictures, function () { picInput.click(); });
+    gPic.grow.appendChild(picBtn);
+    picInput.addEventListener('change', function () {
+      var f = picInput.files && picInput.files[0];
+      if (!f) return;
+      insertImageFile(f);
+      picInput.value = '';
+    });
+    panels.insert.append(gTable.root, gPages.root, gSym.root, gPic.root);
 
     // --- LAYOUT -----------------------------------------------------------
 
@@ -1391,6 +1708,28 @@
       setDirty(true);
     }
 
+    // Insert a picture file at the caret's paragraph (or at the end when
+    // nothing is selected). The same ops.insertImage the CLI and MCP use,
+    // so the result is identical on every surface.
+    function insertImageFile(file) {
+      if (!state.doc || !file) return;
+      file.arrayBuffer().then(function (buf) {
+        flush();
+        snap();
+        var block = selectedBlock();
+        var afterId = block ? block.id
+          : (state.doc.blocks[state.doc.blocks.length - 1] || {}).id;
+        DK.ops.insertImage(state.doc, afterId, {
+          bytes: new Uint8Array(buf), name: file.name || 'image.png',
+        });
+        rerender();
+        setDirty(true);
+        dispatch(el, 'dock:change', { reason: 'insert-image' });
+      }).catch(function (err) {
+        dispatch(el, 'dock:error', { phase: 'insert-image', error: err });
+      });
+    }
+
     function insertDateCmd() {
       insertText(new Date().toLocaleDateString(cfg.locale === 'id' ? 'id-ID' : 'en-US', {
         day: 'numeric', month: 'long', year: 'numeric',
@@ -1453,12 +1792,18 @@
       var offs = selectionOffsets(pEl);
       if (!block || !offs || offs.end <= offs.start) return;
       snap();
-      var flat = DK.ops.paragraphText(block);
-      var proto = block.runs[0] || {};
-      var rest = { text: flat.slice(0, offs.start) + flat.slice(offs.end) };
-      ['bold', 'italic', 'underline', 'strike', 'color', 'size', 'font']
-        .forEach(function (k) { if (proto[k]) rest[k] = proto[k]; });
-      block.runs = [rest];
+      // Remove only the selected text, keeping every other run — including
+      // image runs, which the old "collapse to one run" cut dropped.
+      var acc = 0, out = [];
+      block.runs.forEach(function (r) {
+        if (r.image) { out.push(r); return; }
+        var len = (r.text || '').length;
+        var s = Math.max(0, offs.start - acc), e = Math.min(len, offs.end - acc);
+        var kept = (r.text || '').slice(0, s) + (r.text || '').slice(e);
+        if (kept) out.push(Object.assign({}, r, { text: kept }));
+        acc += len;
+      });
+      block.runs = out;
       rerender();
       setDirty(true);
       restoreSelection(block.id, offs.start, offs.start);
@@ -1778,10 +2123,26 @@
       download: doDownload,
       undo: undo,
       redo: redo,
+      insertImage: insertImageFile,
+      updateToc: function () {
+        if (!state.doc) return api;
+        flush();
+        var res = DK.ops.updateToc(state.doc);
+        rerender();
+        setDirty(true);
+        dispatch(el, 'dock:change', { reason: 'update-toc' });
+        return res;
+      },
       setZoom: setZoom,
       find: openFind,
       replace: openFindReplace,
       reload: load,
+      chat: {
+        send: sendChatMessage,
+        toggle: chatToggle,
+        open: function () { return chatToggle(true); },
+        close: function () { return chatToggle(false); },
+      },
       loadDoc: function (doc, opts) {
         if (!doc || !Array.isArray(doc.blocks)) throw new Error('loadDoc: invalid document');
         state.doc = doc;

@@ -28,6 +28,26 @@
     ></div>
   </div>
 
+  <script>
+    // Embed support (ticket #16): the editor page honours ?file= (a
+    // workspace-relative .docx, served by GET /doc?file=) and ?key= (a
+    // tenant API key, ticket #17). Runs before the editor script scans
+    // [data-dock-anything] on DOMContentLoaded, so the mount sees it.
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var ed = document.getElementById('editor');
+      var file = q.get('file');
+      if (file) {
+        ed.setAttribute('data-src', '/doc?file=' + encodeURIComponent(file));
+        ed.setAttribute('data-file-name', file.split('/').pop());
+      }
+      var key = q.get('key');
+      if (key) {
+        ed.setAttribute('data-api-key', key);
+        ed.setAttribute('data-save-url', '/save?key=' + encodeURIComponent(key));
+      }
+    })();
+  </script>
   <script src="/engine/zip.js"></script>
   <script src="/engine/xml.js"></script>
   <script src="/engine/docx.js"></script>

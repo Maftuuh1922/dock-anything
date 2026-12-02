@@ -60,6 +60,17 @@ async function buildSite(outDir) {
     }
   }
 
+  // GPT artwork + real editor screenshot (ticket #19)
+  const assetsDir = path.join(ROOT, 'site', 'assets');
+  if (fs.existsSync(assetsDir)) {
+    const assetsOut = path.join(out, 'assets');
+    fs.mkdirSync(assetsOut, { recursive: true });
+    for (const f of fs.readdirSync(assetsDir)) {
+      fs.copyFileSync(path.join(assetsDir, f), path.join(assetsOut, f));
+      assets.push('assets/' + f);
+    }
+  }
+
   const fontsOut = path.join(out, 'fonts');
   fs.mkdirSync(fontsOut, { recursive: true });
   for (const f of fs.readdirSync(path.join(ROOT, 'site', 'fonts'))) {

@@ -47,6 +47,10 @@
 
       if (str.startsWith('<!--', lt)) {
         var endc = str.indexOf('-->', lt + 4);
+        var cval = endc === -1 ? str.slice(lt + 4) : str.slice(lt + 4, endc);
+        // Keep comments as nodes so raw parts (pPrRaw, inlines, ...) can
+        // round-trip them instead of silently dropping them.
+        stack[stack.length - 1].children.push({ type: 'comment', value: cval });
         i = endc === -1 ? len : endc + 3;
         continue;
       }
@@ -145,6 +149,8 @@
 
   function serializeXml(node) {
     if (node.type === 'text') return node.cdata ? '<![CDATA[' + node.value + ']]>' : escapeText(node.value);
+    if (node.type === 'comment') return '<!--' + node.value + '-->';
+    if (node.type !== 'el') return '';
     var attrs = '';
     for (var i = 0; i < node.attrs.length; i++) {
       attrs += ' ' + node.attrs[i][0] + '="' + escapeAttr(node.attrs[i][1]) + '"';
@@ -183,10 +189,11 @@
   function textOf(node) {
     var out = '';
     (function walk(n) {
+      if (!n.children) return;
       for (var i = 0; i < n.children.length; i++) {
         var c = n.children[i];
         if (c.type === 'text') out += c.value;
-        else walk(c);
+        else if (c.type === 'el') walk(c);
       }
     })(node);
     return out;

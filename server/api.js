@@ -12,6 +12,9 @@
  *   GET  /api/v1/prompts/<name>    one prompt as markdown
  *   GET  /api/v1/templates         the eight built-in templates
  *   POST /api/v1/templates/<name>  render one template -> docx | html | md | json
+ *   POST /api/v1/goal              goal -> generate → verify → fix → verify loop + final report + docx
+ *   POST /api/v1/bind              bind a block to a data source (JSON/CSV/URL/command) + docx
+ *   POST /api/v1/refresh           re-resolve bindings + re-verify (a failed refresh is a 422, writes nothing)
  *
  * No dependencies: Node http + the in-repo OOXML engine.
  */
@@ -19,6 +22,10 @@
 
 const B = require('./blocks');
 const T = require('./templates');
+const CHAT = require('./chat');
+const GOAL = require('../lib/goal');
+const BINDINGS = require('../lib/bindings');
+const TENANT = require('../lib/tenant');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -103,21 +110,53 @@ function sendArtifact(res, artifact, name) {
   res.end(body);
 }
 
+// The block schema (B.SCHEMA) is a JSON Schema with its own $defs; embedded
+// under components.schemas.Document, its '#/$defs/...' refs would dangle
+// from the OpenAPI root, and a code generator would fail on them. Hoist
+// the defs to components.schemas and rewrite the refs, so the document
+// validates. GET /api/v1/schema still serves the untouched JSON Schema.
+function openApiDocumentSchemas() {
+  const clone = JSON.parse(JSON.stringify(B.SCHEMA));
+  const defs = clone.$defs || {};
+  delete clone.$defs;
+  const rewrite = (node) => {
+    if (Array.isArray(node)) { node.forEach(rewrite); return; }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) {
+        if (k === '$ref' && typeof v === 'string' && v.startsWith('#/$defs/')) {
+          node[k] = '#/components/schemas/' + v.slice('#/$defs/'.length);
+        } else rewrite(v);
+      }
+    }
+  };
+  rewrite(clone);
+  const schemas = { Document: clone };
+  for (const [name, def] of Object.entries(defs)) {
+    const d = JSON.parse(JSON.stringify(def));
+    rewrite(d);
+    schemas[name] = d;
+  }
+  return schemas;
+}
+
 const OPENAPI = {
   openapi: '3.1.0',
   info: {
     title: 'DockAnything API',
     version: VERSION,
-    description: 'One JSON document spec in; DOCX, HTML, Markdown or normalised JSON out. Own OOXML engine, zero dependencies.',
+    description: 'One JSON document spec in; DOCX, HTML, Markdown or normalised JSON out. Own OOXML engine, zero dependencies. When tenant keys exist (dock keys create), send one per request as Authorization: Bearer <key> or X-API-Key: <key> — see securitySchemes.',
     license: { name: 'MIT' },
   },
   servers: [{ url: '/api/v1' }],
   paths: {
-    '/health': { get: { responses: { 200: { description: 'Service info' } } } },
-    '/schema': { get: { responses: { 200: { description: 'Block spec JSON Schema' } } } },
+    '/health': { get: { operationId: 'getHealth', responses: { 200: { description: 'Service info' } } } },
+    '/schema': { get: { operationId: 'getSchema', responses: { 200: { description: 'Block spec JSON Schema' } } } },
+    '/openapi.json': { get: { operationId: 'getOpenApi', responses: { 200: { description: 'This OpenAPI document' } } } },
     '/render': {
       post: {
         summary: 'Render a document spec to a file',
+        operationId: 'renderDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         parameters: [{ name: 'format', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Document' } } } },
         responses: { 200: { description: 'Rendered file' }, 400: { description: 'Bad spec' } },
@@ -126,6 +165,8 @@ const OPENAPI = {
     '/convert': {
       post: {
         summary: 'Convert markdown, CSV, HTML or text into a document',
+        operationId: 'convertDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         parameters: [
           { name: 'from', in: 'query', schema: { enum: ['md', 'csv', 'html', 'txt'] } },
           { name: 'to', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } },
@@ -137,12 +178,95 @@ const OPENAPI = {
     '/batch': {
       post: {
         summary: 'Render many documents into one zip',
+        operationId: 'batchRender',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { format: { type: 'string' }, documents: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, spec: { $ref: '#/components/schemas/Document' } } } } } } } } },
         responses: { 200: { description: 'application/zip' } },
       },
     },
+    '/chat': {
+      get: { summary: 'Chat capability probe: {mode: provider|local, model}', operationId: 'getChatCapabilities', security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }], responses: { 200: { description: 'Capability probe (no key detail)' } } },
+      post: {
+        summary: 'Chat with a document: {spec|file|docx_base64, message, history?}',
+        operationId: 'chatDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { spec: { $ref: '#/components/schemas/Document' }, file: { type: 'string' }, docx_base64: { type: 'string' }, message: { type: 'string' }, history: { type: 'array' } } } } } },
+        responses: { 200: { description: 'Reply + applied actions + verify + updated doc' }, 400: { description: 'Bad input' }, 422: { description: 'Verify failed — nothing saved' } },
+      },
+    },
+    '/goal': {
+      post: {
+        summary: 'Run the goal loop: {goal, file?, max_iterations?} → generate → verify → fix → verify + final report',
+        operationId: 'runGoal',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { goal: { type: 'string' }, file: { type: 'string' }, max_iterations: { type: 'number' } } } } } },
+        responses: { 200: { description: 'Loop report + docx_base64 (ok is the verify verdict, false when the loop stopped at the limit or with no fix)' }, 400: { description: 'Missing goal or escaping file' }, 422: { description: 'Goal cannot be generated (no model/provider)' } },
+      },
+    },
+    '/bind': {
+      post: {
+        summary: 'Bind a block to a data source: {file, target: {block_index, row?, col?}, source: {kind, ref, path?|row?, column?}} → binding + value + docx_base64',
+        operationId: 'bindBlock',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { file: { type: 'string' }, target: { type: 'object', properties: { block_index: { type: 'number' }, row: { type: 'number' }, col: { type: 'number' } } }, source: { type: 'object', properties: { kind: { type: 'string', enum: ['json', 'csv', 'url', 'command'] }, ref: { type: 'string' }, path: { type: 'string' }, row: { type: 'number' }, column: { type: ['string', 'number'] } } } } } } } },
+        responses: { 200: { description: 'Binding stored + docx_base64' }, 400: { description: 'Bad input' }, 404: { description: 'File not found' }, 422: { description: 'Source cannot be resolved or target cannot be placed' } },
+      },
+    },
+    '/refresh': {
+      post: {
+        summary: 'Refresh every binding from its source + re-verify: {file} → updated + verify + docx_base64; a failed re-verification is a 422 and writes nothing',
+        operationId: 'refreshBindings',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { file: { type: 'string' } } } } } },
+        responses: { 200: { description: 'Refreshed document + verify report' }, 400: { description: 'Bad input' }, 404: { description: 'File not found' }, 422: { description: 'Binding errors or verify FAIL — nothing written' } },
+      },
+    },
+    '/templates': {
+      get: {
+        summary: 'List the built-in document templates',
+        operationId: 'listTemplates',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        responses: { 200: { description: '{ok, templates: [{name, ...}]}' } },
+      },
+    },
+    '/templates/{name}': {
+      post: {
+        summary: 'Render one built-in template: POST /templates/<name> {title?, ...} → docx | html | md | json',
+        operationId: 'renderTemplate',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        parameters: [
+          { name: 'name', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'format', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } },
+        ],
+        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string' } } } } } },
+        responses: { 200: { description: 'Rendered template' }, 404: { description: 'Unknown template' } },
+      },
+    },
+    '/prompts': {
+      get: {
+        summary: 'List the ready-to-use agent prompts',
+        operationId: 'listPrompts',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        responses: { 200: { description: '{ok, prompts: [{name, bytes, url}]}' } },
+      },
+    },
+    '/prompts/{name}': {
+      get: {
+        summary: 'One prompt as markdown',
+        operationId: 'getPrompt',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string', enum: ['system.md', 'agents.md', 'skill.md', 'tasks.md', 'platforms.md', 'README.md'] } }],
+        responses: { 200: { description: 'Prompt markdown' }, 404: { description: 'Unknown prompt' } },
+      },
+    },
   },
-  components: { schemas: { Document: B.SCHEMA } },
+  components: {
+    schemas: openApiDocumentSchemas(),
+    securitySchemes: {
+      ApiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'Per-tenant API key (dock keys create). Also accepted as Authorization: Bearer <key>.' },
+      BearerAuth: { type: 'http', scheme: 'bearer', description: 'Per-tenant API key as a bearer token.' },
+    },
+  },
 };
 
 async function handle(req, res, url) {
@@ -153,16 +277,201 @@ async function handle(req, res, url) {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
   const route = p.replace(/\/+$/, '');
 
+  // Per-tenant API keys (ticket #17): enforcement is on when the key
+  // store holds at least one active key. Health, the OpenAPI document
+  // and the API index stay public; everything else needs a valid,
+  // non-revoked key, and every file path then resolves inside that
+  // tenant's workspace (CWD) instead of the server cwd.
+  const PUBLIC = (route === '/api' || route === '/api/v1') ||
+    (req.method === 'GET' && route === '/api/v1/health') ||
+    (req.method === 'GET' && route === '/api/v1/openapi.json');
+  let tenant = null;
+  if (TENANT.enforcementOn() && !PUBLIC) {
+    tenant = TENANT.resolveKey(TENANT.keyFromHeaders(req.headers));
+    if (!tenant) return fail(res, 401, 'API key required: send Authorization: Bearer <key> or X-API-Key: <key>'), true;
+  }
+  const CWD = tenant ? tenant.workspace : process.cwd();
+
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
     });
     return true;
   }
 
   if (req.method === 'GET' && route === '/api/v1/health') {
     json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats: ['docx', 'html', 'md', 'json'] });
+    return true;
+  }
+
+  if (req.method === 'GET' && route === '/api/v1/chat') {
+    // Capability probe only: mode + model. Never any key detail.
+    json(res, 200, Object.assign({ ok: true }, CHAT.getCapabilities()));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/chat') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const message = body && typeof body.message === 'string' ? body.message.trim() : '';
+    if (!message) return fail(res, 400, 'message is required'), true;
+    if (!body.spec && !body.file && !body.docx_base64) {
+      return fail(res, 400, 'body needs {spec} or {file} or {docx_base64} plus {message}'), true;
+    }
+    let input = { message, history: Array.isArray(body.history) ? body.history : [] };
+    if (body.spec) {
+      input.spec = body.spec;
+    } else if (body.docx_base64) {
+      input.docx_base64 = body.docx_base64;
+    } else {
+      // {file}: path relative to the server cwd; traversal is rejected.
+      const rel = String(body.file);
+      if (path.isAbsolute(rel)) return fail(res, 400, 'file must be relative to the server working directory'), true;
+      const abs = path.resolve(CWD, rel);
+      const relCheck = path.relative(CWD, abs);
+      if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+        return fail(res, 400, 'file escapes the server working directory: ' + rel), true;
+      }
+      if (!fs.existsSync(abs)) return fail(res, 404, 'file not found: ' + rel), true;
+      input.file = abs;
+    }
+    try {
+      const result = await CHAT.handleChat(input);
+      if (!result.ok) return fail(res, 422, result.error || 'verify failed', { reply: result.reply, actions_applied: result.actions_applied, verify: result.verify }), true;
+      json(res, 200, Object.assign({ ok: true }, result));
+    } catch (e) {
+      return fail(res, 422, e.message), true;
+    }
+    return true;
+  }
+
+  // Goal endpoint (Fase 1, ticket #4): the same runGoal loop the CLI and
+  // dock_generate run — generate → verify → fix → verify until PASS or
+  // the iteration limit — and the same final report shape, plus the
+  // document as docx_base64 (mirrors POST /api/v1/chat). 200 always
+  // carries the loop report; `ok` is the verify verdict, so a loop that
+  // stopped at the limit still returns 200 with ok:false and its report.
+  // 422 only when nothing could be generated at all (no model/provider).
+  if (req.method === 'POST' && route === '/api/v1/goal') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const goal = body && typeof body.goal === 'string' ? body.goal.trim() : '';
+    if (!goal) return fail(res, 400, 'goal is required: { goal: "buatkan faktur untuk ..." }'), true;
+    let out = null;
+    if (body.file !== undefined && body.file !== null) {
+      // {file}: path relative to the server cwd; traversal is rejected.
+      const rel = String(body.file);
+      if (path.isAbsolute(rel)) return fail(res, 400, 'file must be relative to the server working directory'), true;
+      const abs = path.resolve(CWD, rel);
+      const relCheck = path.relative(CWD, abs);
+      if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+        return fail(res, 400, 'file escapes the server working directory: ' + rel), true;
+      }
+      out = abs;
+    }
+    let result;
+    try {
+      result = await GOAL.runGoal({ goal, out, maxIterations: body.max_iterations });
+    } catch (e) {
+      return fail(res, 422, e.message), true;
+    }
+    const docx = fs.readFileSync(result.file);
+    json(res, 200, Object.assign({}, result, {
+      file: path.relative(CWD, result.file),
+      docx_base64: docx.toString('base64'),
+    }));
+    return true;
+  }
+
+  // Bind/refresh endpoints (Fase 3, ticket #8): the same bind + refresh
+  // the CLI (`dock bind` / `dock refresh`) and the MCP tools
+  // (dock_bind / dock_refresh) run, over HTTP — same binding store, same
+  // refresh, same automatic re-verification and failure reporting.
+  // The target is index-based ({block_index} or {block_index, row, col})
+  // because block ids are not persisted in the .docx and this long-lived
+  // server assigns fresh ids on every parse, so a REST client cannot
+  // address a block by id. The source is the wire shape from ticket #7
+  // ({kind, ref, path?|row?, column?}), translated into the CLI's
+  // normalizeSource — the validation, and the error messages, are
+  // identical on every surface.
+  function apiFile(rel) {
+    if (path.isAbsolute(rel)) throw new Error('file must be relative to the server working directory');
+    const abs = path.resolve(CWD, rel);
+    const relCheck = path.relative(CWD, abs);
+    if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+      throw new Error('file escapes the server working directory: ' + rel);
+    }
+    return abs;
+  }
+
+  function sourceObjectToOpts(source) {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) {
+      throw new Error('source is required: {kind: "json"|"csv"|"url"|"command", ref, ...}');
+    }
+    const opts = { path: source.path, row: source.row, column: source.column };
+    if (source.kind === 'json') opts.json = source.ref;
+    else if (source.kind === 'csv') opts.csv = source.ref;
+    else if (source.kind === 'url') opts.url = source.ref;
+    else if (source.kind === 'command') opts.command = source.ref;
+    else throw new Error(`unknown source kind: ${source.kind} (use json, csv, url, command)`);
+    return opts;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/bind') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!body.file || typeof body.file !== 'string') return fail(res, 400, 'file is required: {file, target, source}'), true;
+    if (body.target === undefined || body.target === null) {
+      return fail(res, 400, 'target is required: {block_index} or {block_index, row, col}'), true;
+    }
+    if (typeof body.target !== 'object' || Array.isArray(body.target)) {
+      return fail(res, 400, 'target must be an object: {block_index} or {block_index, row, col}'), true;
+    }
+    if (!body.source) return fail(res, 400, 'source is required: {kind, ref, ...}'), true;
+    let abs;
+    try { abs = apiFile(String(body.file)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!fs.existsSync(abs)) return fail(res, 404, 'file not found: ' + body.file), true;
+    let source;
+    try { source = BINDINGS.normalizeSource(sourceObjectToOpts(body.source)); } catch (e) { return fail(res, 400, e.message), true; }
+    let result;
+    try {
+      result = await BINDINGS.bindFile({ file: abs, target: body.target, source });
+    } catch (e) { return fail(res, 422, e.message), true; }
+    const docx = fs.readFileSync(abs);
+    json(res, 200, Object.assign({ ok: true }, result, {
+      file: path.relative(CWD, abs),
+      docx_base64: docx.toString('base64'),
+    }));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/refresh') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!body.file || typeof body.file !== 'string') return fail(res, 400, 'file is required: {file}'), true;
+    let abs;
+    try { abs = apiFile(String(body.file)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!fs.existsSync(abs)) return fail(res, 404, 'file not found: ' + body.file), true;
+    let result;
+    try {
+      result = await BINDINGS.refreshFile({ file: abs });
+    } catch (e) { return fail(res, 422, e.message), true; }
+    const rel = path.relative(CWD, abs);
+    if (!result.ok) {
+      // Binding errors or a failed re-verification: report the structured
+      // result and write nothing — 422, like POST /api/v1/chat on
+      // verify FAIL.
+      return fail(res, 422, result.errors
+        ? `refresh gagal: ${result.errors.length} binding bermasalah`
+        : 'refresh gagal: verify FAIL — dokumen tidak ditulis',
+      Object.assign({}, result, { file: rel })), true;
+    }
+    const docx = fs.readFileSync(abs);
+    json(res, 200, Object.assign({}, result, {
+      file: rel,
+      docx_base64: docx.toString('base64'),
+    }));
     return true;
   }
 
