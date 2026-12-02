@@ -127,3 +127,87 @@ test('import without an output name defaults to <base>-imported.docx for .docx i
   assert.ok(before.equals(fs.readFileSync(path.join(tmp, 'clean.docx'))), 'input must be untouched');
   assert.ok(before.equals(fs.readFileSync(outPath('clean-imported.docx'))), 'default output is the passthrough copy');
 });
+
+// --- slice 2: native text formats (pure engine, no converter) ---------------
+
+const MD_FIXTURE = [
+  '# Laporan Uji',
+  '',
+  '## Ringkasan',
+  '',
+  'Paragraf isi untuk import markdown.',
+  '',
+  '- Satu',
+  '- Dua',
+  '',
+  '| Barang | Banyak |',
+  '| --- | --- |',
+  '| Kopi | 3 |',
+  '| Roti | 2 |',
+  '',
+].join('\n');
+
+const HTML_FIXTURE = [
+  '<h1>Laporan Uji</h1>',
+  '<h2>Ringkasan</h2>',
+  '<p>Paragraf isi untuk import HTML.</p>',
+  '<ul><li>Satu</li><li>Dua</li></ul>',
+  '<table><tr><th>Barang</th><th>Banyak</th></tr><tr><td>Kopi</td><td>3</td></tr></table>',
+].join('\n');
+
+function importJson(file, out) {
+  return JSON.parse(ok(run('import', file, out, '--json'), `import ${file} --json`));
+}
+
+test('import .md keeps headings, list and table, verify PASS', () => {
+  fs.writeFileSync(path.join(tmp, 'doc.md'), MD_FIXTURE);
+  const j = importJson('doc.md', 'doc-md.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'md');
+  assert.equal(j.via, 'engine');
+  assert.equal(j.verify.ok, true);
+  assert.equal(j.structure.headings[2], 1, 'one level-2 heading');
+  assert.equal(j.structure.lists, 1, 'one list');
+  assert.equal(j.structure.tables, 1, 'one table');
+  const text = ok(run('text', 'doc-md.docx'), 'text of imported md');
+  assert.match(text, /Ringkasan/);
+  assert.match(text, /Kopi/);
+});
+
+test('import .txt keeps paragraphs, verify PASS', () => {
+  fs.writeFileSync(path.join(tmp, 'doc.txt'), 'Paragraf pertama.\n\nParagraf kedua yang rapi.');
+  const j = importJson('doc.txt', 'doc-txt.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'txt');
+  assert.equal(j.verify.ok, true);
+  assert.ok(j.structure.paragraphs >= 2, 'at least two paragraphs');
+  const text = ok(run('text', 'doc-txt.docx'), 'text of imported txt');
+  assert.match(text, /Paragraf pertama/);
+  assert.match(text, /Paragraf kedua/);
+});
+
+test('import .csv becomes one table, verify PASS', () => {
+  fs.writeFileSync(path.join(tmp, 'data.csv'), 'Barang,Banyak\nKopi,3\nRoti,2\n');
+  const j = importJson('data.csv', 'data-csv.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'csv');
+  assert.equal(j.verify.ok, true);
+  assert.equal(j.structure.tables, 1, 'one table');
+  const text = ok(run('text', 'data-csv.docx'), 'text of imported csv');
+  assert.match(text, /Barang/);
+  assert.match(text, /Kopi/);
+});
+
+test('import .html keeps headings, list and table, verify PASS', () => {
+  fs.writeFileSync(path.join(tmp, 'doc.html'), HTML_FIXTURE);
+  const j = importJson('doc.html', 'doc-html.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'html');
+  assert.equal(j.verify.ok, true);
+  assert.equal(j.structure.headings[1], 1, 'h2 becomes a level-1 heading');
+  assert.equal(j.structure.lists, 1, 'one list');
+  assert.equal(j.structure.tables, 1, 'one table');
+  const text = ok(run('text', 'doc-html.docx'), 'text of imported html');
+  assert.match(text, /Ringkasan/);
+  assert.match(text, /Kopi/);
+});
