@@ -41,7 +41,8 @@ test('health reports the engine', async () => {
   const j = await r.json();
   assert.equal(j.ok, true);
   assert.equal(j.dependencies, 0);
-  assert.deepEqual(j.formats, ['docx', 'html', 'md', 'json']);
+  for (const f of ['docx', 'html', 'md', 'json']) assert.ok(j.formats.includes(f), f);
+  assert.ok(j.chrome, 'chrome path reported for pdf');
 });
 
 test('schema describes the block spec', async () => {
@@ -69,6 +70,34 @@ test('render docx produces a real OOXML package', async () => {
   const text = DK.ops.docText(doc);
   assert.match(text, /Faktur Uji/);
   assert.match(text, /Kopi/);
+});
+
+test('generated docx ships styles and relationship parts', async () => {
+  const r = await fetch(BASE + '/api/v1/render?format=docx', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(SPEC),
+  });
+  const entries = await DK.zip.readZip(new Uint8Array(await r.arrayBuffer()));
+  assert.ok(entries.has('word/styles.xml'), 'styles.xml present');
+  assert.ok(entries.has('word/_rels/document.xml.rels'), 'document rels present');
+  assert.ok(entries.has('word/numbering.xml'), 'numbering part present for lists');
+  const styles = new TextDecoder().decode(entries.get('word/styles.xml').data);
+  assert.match(styles, /w:styleId="Heading1"/);
+  assert.match(styles, /w:styleId="Title"/);
+  const rels = new TextDecoder().decode(entries.get('word/_rels/document.xml.rels').data);
+  assert.match(rels, /Target="styles.xml"/);
+  const ct = new TextDecoder().decode(entries.get('[Content_Types].xml').data);
+  assert.match(ct, /word\/styles\.xml/);
+});
+
+test('render pdf through the local browser', async () => {
+  const r = await fetch(BASE + '/api/v1/render?format=pdf', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(SPEC),
+  });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /application\/pdf/);
+  const bytes = Buffer.from(await r.arrayBuffer());
+  assert.equal(bytes.slice(0, 4).toString(), '%PDF');
+  assert.ok(bytes.length > 5000, 'pdf has content: ' + bytes.length);
 });
 
 test('render markdown and html', async () => {

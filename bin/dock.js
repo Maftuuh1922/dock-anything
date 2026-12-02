@@ -8,7 +8,8 @@
  *   dock new <file.docx> [title]   create a new document
  *   dock template [name] [out]     list or render a built-in template
  *   dock structure <file.docx>     list blocks (ids, styles, text) as a table
- *   dock preview <file.docx>       render a standalone HTML preview
+ *   dock preview <file.docx>        render a standalone HTML preview
+ *   dock pdf <file.docx> [out.pdf]  export a PDF through local Chrome/Chromium
  *   dock verify <file.docx>        check package, empty cells, placeholders
  *   dock kit [dir]                 write AGENTS.md + SKILL.md + .mcp.json
  *   dock text <file.docx>          print plain text
@@ -31,6 +32,7 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
+const PDF = require(path.join(ROOT, 'server', 'pdf.js'));
 
 function usage() {
   const src = fs.readFileSync(__filename, 'utf8').split('\n');
@@ -153,6 +155,19 @@ async function main() {
     fs.writeFileSync(out, html);
     if (flag('--json')) console.log(JSON.stringify({ file, preview: out, bytes: Buffer.byteLength(html) }, null, 2));
     else console.log(`preview → ${path.relative(process.cwd(), out)} (${Buffer.byteLength(html)} bytes)`);
+    return;
+  }
+
+  if (cmd === 'pdf') {
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock pdf <file.docx> [out.pdf]');
+    const { doc } = await readDoc(file);
+    const html = BLOCKS.toHtml(doc, { isDoc: true, title: path.basename(file) });
+    const bytes = await PDF.htmlToPdf(html);
+    const out = path.resolve(process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : file.replace(/\.docx$/i, '') + '.pdf');
+    fs.writeFileSync(out, Buffer.from(bytes));
+    if (flag('--json')) console.log(JSON.stringify({ file, pdf: out, bytes: bytes.length }, null, 2));
+    else console.log(`pdf → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`);
     return;
   }
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0 — 2026-12-02
+
+### Added
+- **Word-valid DOCX packages**: generated files now ship `word/styles.xml` (Normal, Title,
+  Subtitle, Heading 1–3, Quote, Table Grid), `word/_rels/document.xml.rels`, and the
+  matching `[Content_Types].xml` overrides. Headings and lists render as headings and lists
+  in Word instead of falling back to Normal.
+- **PDF export**: `dock pdf <file.docx> [out.pdf]` and `POST /api/v1/render?format=pdf`.
+  Uses Playwright's Chromium when present, otherwise a raw Chrome binary (`DOCK_CHROME`).
+- Health endpoint reports `pdf` only when a browser is actually available.
+
+### Fixed
+- `[Content_Types].xml` could be written empty when package completion added a part,
+  producing a DOCX that Word refused to open.
+- Numbering parts are now referenced from the document rels, not just present in the zip.
+
+
 ## 1.5.0 — 2026-12-01
 
 ### Added

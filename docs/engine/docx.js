@@ -556,6 +556,87 @@
     return block.xml || '';
   }
 
+
+var DEFAULT_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+  '<w:docDefaults><w:rPrDefault><w:rPr>' +
+  '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/>' +
+  '<w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault>' +
+  '<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault>' +
+  '</w:docDefaults>' +
+  '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/>' +
+  '<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="240"/><w:contextualSpacing/></w:pPr>' +
+  '<w:rPr><w:b/><w:sz w:val="56"/><w:szCs w:val="56"/></w:rPr></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/>' +
+  '<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="200"/></w:pPr>' +
+  '<w:rPr><w:color w:val="595959"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>' +
+  '<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="60"/><w:outlineLvl w:val="0"/></w:pPr>' +
+  '<w:rPr><w:b/><w:color w:val="2F5496"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>' +
+  '<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="40"/><w:outlineLvl w:val="1"/></w:pPr>' +
+  '<w:rPr><w:b/><w:color w:val="2F5496"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/>' +
+  '<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="40"/><w:outlineLvl w:val="2"/></w:pPr>' +
+  '<w:rPr><w:b/><w:color w:val="1F3864"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/>' +
+  '<w:qFormat/><w:pPr><w:ind w:left="720"/><w:spacing w:before="120" w:after="120"/></w:pPr>' +
+  '<w:rPr><w:i/><w:color w:val="404040"/></w:rPr></w:style>' +
+  '<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/>' +
+  '<w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>' +
+  '<w:tblPr><w:tblBorders>' +
+  '<w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+  '<w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+  '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+  '<w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+  '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+  '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+  '</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/>' +
+  '<w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>' +
+  '</w:styles>';
+
+var REL_TYPES = {
+  styles: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles',
+  numbering: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering',
+};
+var CT_TYPES = {
+  styles: 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml',
+  numbering: 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
+};
+
+/** Add a package part override to [Content_Types].xml when it is missing. */
+function ensureContentType(entries, part, type) {
+  var ct = entries.get('[Content_Types].xml');
+  if (!ct) return;
+  var s = new TextDecoder().decode(ct);
+  if (s.indexOf('PartName="/' + part + '"') !== -1) return;
+  s = s.replace('</Types>', '<Override PartName="/' + part + '" ContentType="' + type + '"/></Types>');
+  entries.set('[Content_Types].xml', new TextEncoder().encode(s));
+}
+
+/** Ensure word/_rels/document.xml.rels points at styles (and numbering). */
+function ensureRels(entries, wantNumbering) {
+  var key = 'word/_rels/document.xml.rels';
+  var s = entries.has(key)
+    ? new TextDecoder().decode(entries.get(key))
+    : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  var ids = [];
+  var m;
+  var re = /Id="([^"]+)"/g;
+  while ((m = re.exec(s))) ids.push(m[1]);
+  function nextId() { var i = 1; while (ids.indexOf('rId' + i) !== -1) i++; ids.push('rId' + i); return 'rId' + i; }
+  function add(type, target) {
+    if (s.indexOf('Target="' + target + '"') !== -1) return;
+    s = s.replace('</Relationships>',
+      '<Relationship Id="' + nextId() + '" Type="' + type + '" Target="' + target + '"/></Relationships>');
+  }
+  add(REL_TYPES.styles, 'styles.xml');
+  if (wantNumbering) add(REL_TYPES.numbering, 'numbering.xml');
+  entries.set(key, new TextEncoder().encode(s));
+}
+
   function serializeDocx(doc) {
     var bodyInner = doc.blocks.map(serializeBlock).join('');
     if (doc.sectPr || doc.page) {
@@ -574,6 +655,14 @@
     var entries = new Map();
     doc.entries.forEach(function (v, k) { if (k !== 'word/document.xml') entries.set(k, v.data); });
     entries.set('word/document.xml', new TextEncoder().encode(xmlStr));
+
+    // A document without styles.xml renders every heading as Normal in Word, and
+    // without the rels/content-type overrides Word may ignore numbering entirely.
+    if (!entries.has('word/styles.xml')) entries.set('word/styles.xml', new TextEncoder().encode(DEFAULT_STYLES));
+    ensureContentType(entries, 'word/styles.xml', CT_TYPES.styles);
+    if (entries.has('word/numbering.xml')) ensureContentType(entries, 'word/numbering.xml', CT_TYPES.numbering);
+    ensureRels(entries, entries.has('word/numbering.xml'));
+
     return ns.zip.writeZip(entries);
   }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>DockAnything — editor DOCX Word-style, engine OOXML sendiri, MCP untuk AI agent</title>
-<meta name="description" content="DockAnything: editor DOCX mirip Word di browser dengan engine OOXML buatan sendiri (ZIP + XML + DOCX parser), 15 tool MCP untuk Hermes, Claude Code dan opencode, plus embed dua endpoint. Zero dependencies, MIT." />
+<meta name="description" content="DockAnything: editor DOCX mirip Word di browser dengan engine OOXML buatan sendiri (ZIP + XML + DOCX parser), 15 tool MCP untuk Hermes, Claude Code dan opencode, plus REST API (docx/pdf/html/md), 8 template, dan agent prompt pack. Zero dependencies, MIT." />
 <meta name="keywords" content="docx editor, word editor, ooxml, docx parser, mcp server, model context protocol, ai agent tools, hermes, claude code, opencode, web editor, embed dokumen, zero dependencies, self-hosted" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="DockAnything — DOCX editor + MCP server" />
@@ -505,7 +505,7 @@ cd dock-anything &amp;&amp; npm link</code>
           <div class="idx micro">03 — API</div>
           <h2>REST untuk dokumen.</h2>
         </div>
-        <p>Satu JSON masuk, keluar DOCX, HTML, Markdown, atau JSON. Jalankan <span class="mono">dock serve</span>
+        <p>Satu JSON masuk, keluar DOCX, PDF, HTML, Markdown, atau JSON. Jalankan <span class="mono">dock serve</span>
           lalu panggil dari mana saja — curl, Python, Node, n8n, agent apa pun.</p>
       </div>
 
@@ -546,7 +546,7 @@ cd dock-anything &amp;&amp; npm link</code>
             <table class="api-table">
               <thead><tr><th>Endpoint</th><th>Guna</th></tr></thead>
               <tbody>
-                <tr><td><span class="mono">POST /render</span></td><td>spec → docx · html · md · json</td></tr>
+                <tr><td><span class="mono">POST /render</span></td><td>spec → docx · html · md · json · pdf</td></tr>
                 <tr><td><span class="mono">POST /convert</span></td><td>md · csv · html · txt → dokumen</td></tr>
                 <tr><td><span class="mono">POST /batch</span></td><td>100 dokumen → satu .zip</td></tr>
                 <tr><td><span class="mono">GET /templates</span></td><td>8 template bawaan</td></tr>
@@ -587,6 +587,10 @@ cd dock-anything &amp;&amp; npm link</code>
           <p>Sisip 8×8, render tabel asli, teks berwarna, highlight, dan tautan dari file sumber.</p></div>
         <div class="card"><div class="num">06</div><h3>Track changes</h3>
           <p><span class="mono">w:ins</span> / <span class="mono">w:del</span> dengan penulis dan tanggal, plus terima/tolak.</p></div>
+        <div class="card"><div class="num">07</div><h3>Style Word asli</h3>
+          <p>Paket DOCX membawa <span class="mono">styles.xml</span> + rels, jadi Title, Heading 1–3, Quote tampil benar di Word.</p></div>
+        <div class="card"><div class="num">08</div><h3>Ekspor PDF</h3>
+          <p><span class="mono">dock pdf</span> dan <span class="mono">/api/v1/render?format=pdf</span> — render via Chromium lokal, tanpa dependensi npm.</p></div>
       </div>
     </div>
   </section>

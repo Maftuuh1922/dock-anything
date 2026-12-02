@@ -19,6 +19,7 @@
 
 const B = require('./blocks');
 const T = require('./templates');
+const PDF = require('./pdf');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -87,6 +88,11 @@ async function specTo(format, spec, opts) {
   if (fmt === 'html' || fmt === 'htm') return { type: TYPES.html, body: B.toHtml(spec, opts), ext: 'html' };
   if (fmt === 'md' || fmt === 'markdown') return { type: TYPES.md, body: B.toMarkdown(spec), ext: 'md' };
   if (fmt === 'json') return { type: TYPES.json, body: JSON.stringify(spec, null, 2), ext: 'json' };
+  if (fmt === 'pdf') {
+    const html = B.toHtml(spec, opts);
+    const bytes = await PDF.htmlToPdf(html);
+    return { type: 'application/pdf', body: Buffer.from(bytes), ext: 'pdf' };
+  }
   throw new Error('unsupported format: ' + format + ' (use docx, html, md, json)');
 }
 
@@ -118,7 +124,7 @@ const OPENAPI = {
     '/render': {
       post: {
         summary: 'Render a document spec to a file',
-        parameters: [{ name: 'format', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } }],
+        parameters: [{ name: 'format', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json', 'pdf'] } }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Document' } } } },
         responses: { 200: { description: 'Rendered file' }, 400: { description: 'Bad spec' } },
       },
@@ -156,13 +162,15 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'GET /api/v1/prompts', 'GET /api/v1/templates', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch'],
     });
     return true;
   }
 
   if (req.method === 'GET' && route === '/api/v1/health') {
-    json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats: ['docx', 'html', 'md', 'json'] });
+    const formats = ['docx', 'html', 'md', 'json'];
+    if (PDF.findChrome()) formats.push('pdf');
+    json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats, chrome: PDF.findChrome() || null });
     return true;
   }
 

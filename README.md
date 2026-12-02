@@ -198,7 +198,7 @@ dock serve 8000
 
 | Endpoint | What it does |
 |---|---|
-| `POST /api/v1/render?format=docx\|html\|md\|json` | Render a block spec to a file |
+| `POST /api/v1/render?format=docx\|html\|md\|json\|pdf` | Render a block spec to a file (PDF needs a local Chrome/Chromium) |
 | `POST /api/v1/convert?from=md\|csv\|html\|txt&to=docx` | Convert a document into DockAnything |
 | `POST /api/v1/batch` | Up to 100 documents → one `.zip` |
 | `GET /api/v1/templates` | The eight built-in templates |
@@ -223,6 +223,7 @@ dock template                 # list the 8 built-in templates
 dock template invoice out.docx --title "PT Senja"
 dock structure out.docx --json   # block ids + styles, for agents
 dock preview out.docx            # standalone HTML preview
+dock pdf out.docx                # PDF through local Chrome/Chromium
 dock verify out.docx --json      # empty cells, placeholders, page size → exit code
 dock kit .                       # AGENTS.md + .agent/skills/dock-anything/SKILL.md + .mcp.json
 ```
