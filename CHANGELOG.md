@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Universal import** (`lib/import.js`, `dock import`, MCP `dock_import`,
+  `POST /api/v1/import`, editor Open): PDF, DOCX, ODT, RTF, DOC (legacy),
+  TXT, MD, CSV, HTML → satu `.docx` yang bersih dan terverifikasi. Format
+  dikenali dari magic bytes; `md`/`txt`/`csv`/`html` diparse engine,
+  `docx` passthrough byte-identik, `pdf`/`odt`/`rtf`/`doc` lewat LibreOffice
+  headless (eksternal, opsional — core tetap zero-dependency). Output hanya
+  ditulis bila verify PASS; bila FAIL, tidak ada file dan laporan menyebut
+  check yang gagal (`--force` untuk tetap menulis). Tanpa LibreOffice,
+  import format tersebut gagal dengan pesan yang jelas (CLI exit 1, REST
+  501, MCP `isError`).
+- **Engine: `word/styles.xml` untuk dokumen buatan engine** (`engine/docx.js`
+  `ensureStyles`, dipanggil dari `server/blocks.js` `newDoc`): dokumen yang
+  dibangun engine kini mendefinisikan style yang dirujuknya (Normal, Title,
+  Heading1–3), sehingga Word/LibreOffice tidak lagi menjatuhkan heading ke
+  Normal saat round-trip. Rel styles memakai id stabil `rIdStyles` agar
+  tidak menggeser penomoran rel konten (`rId1`, `rId2`, …). Dokumen yang
+  diparse tidak berubah — serialize tidak pernah menambah part ini.
+- **Engine: teks di dalam text box terbaca** (`engine/docx.js`): paragraf
+  yang isinya hanya text box (`w:txbxContent`, seperti hasil import PDF
+  LibreOffice) kini menampilkan paragraf-paragraf box-nya, sekali saja
+  (Choice, bukan Choice + Fallback), tanpa paragraf kosong sisa wrapper-nya.
+
 ## 1.6.0 — 2026-12-02
 
 Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).
