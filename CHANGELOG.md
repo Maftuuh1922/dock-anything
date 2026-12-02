@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.6.1 — 2026-12-02
+
+### Added
+- **Browser PDF renderer as a fallback.** `dock export pdf` now uses LibreOffice when present and
+  automatically falls back to Chromium (Playwright or a local Chrome binary) when it is not.
+  `DOCK_PDF_BROWSER`/`DOCK_CHROME` are honoured; an explicitly pinned `--renderer` that is missing
+  still fails loudly instead of silently switching engines.
+- `/api/v1/render?format=pdf` through the same path, plus `chrome` in `/api/v1/health`.
+
+### Fixed
+- **Zoom step snapped to 5 %.** The slider used `min=25` with `step=10`, so `100 %` became `105 %`
+  and `200 %` became `195 %`. Step is now 5, so every requested zoom lands exactly.
+- Hero art is full-width on phones and tablets (bleeds to the viewport edges).
+- Platform section names every surface (CLI, MCP, REST, AI chat, SDK, prompt pack).
+- Removed the live GitHub star fetch that produced console 403s when the API was rate-limited.
+- `server/api.js` was missing the `PDF` import after the upstream merge, which made
+  `/api/v1/health` answer 500 and every API test time out.
+
+
 ## Unreleased
 
 ### Added

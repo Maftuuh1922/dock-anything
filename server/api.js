@@ -26,6 +26,7 @@
 
 const B = require('./blocks');
 const T = require('./templates');
+const PDF = require('./pdf');
 const CHAT = require('./chat');
 const AI = require('../lib/ai-providers');
 const GOAL = require('../lib/goal');

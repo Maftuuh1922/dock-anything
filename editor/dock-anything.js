@@ -641,7 +641,7 @@
     var zoomOut = h('button', 'dock-btn sq', '−');
     var zoomRange = document.createElement('input');
     zoomRange.type = 'range';
-    zoomRange.min = String(ZOOM_MIN * 100); zoomRange.max = String(ZOOM_MAX * 100); zoomRange.step = '10'; zoomRange.value = '100';
+    zoomRange.min = String(ZOOM_MIN * 100); zoomRange.max = String(ZOOM_MAX * 100); zoomRange.step = '5'; zoomRange.value = '100';
     var zoomIn = h('button', 'dock-btn sq', '+');
     var zoomPct = h('span', 'item', '100%');
     zoomWrap.append(zoomOut, zoomRange, zoomIn, zoomPct);

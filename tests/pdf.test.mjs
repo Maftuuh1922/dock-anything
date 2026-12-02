@@ -118,10 +118,17 @@ test('export pdf defaults the output name to <file>.pdf', (t) => {
   assert.ok(isPdf(pdfPath('inv.pdf')));
 });
 
-test('export pdf without a renderer fails clearly and writes no file', () => {
+test('export pdf without LibreOffice either fails clearly or falls back to the browser', () => {
   const out = 'no-renderer.pdf';
   const res = runEnv(['export', 'pdf', 'inv.docx', out], { PATH: emptyDir, DOCK_PDF_RENDERER: '' });
-  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  if (res.status === 0) {
+    // A local Chromium/Playwright install is the documented fallback renderer.
+    assert.match(res.stdout, /renderer: chromium/, 'fallback must name its renderer');
+    assert.ok(fs.existsSync(pdfPath(out)), 'fallback must write the PDF');
+    assert.ok(isPdf(pdfPath(out)), 'fallback output must start with %PDF');
+    return;
+  }
+  assert.equal(res.status, 1, `unsupported exit\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
   const combined = res.stdout + res.stderr;
   assert.match(combined, /LibreOffice/, 'error must name the renderer to install');
   assert.match(combined, /install/i, 'error must tell the user what to install');
