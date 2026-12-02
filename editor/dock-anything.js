@@ -45,6 +45,7 @@
       landscape: 'Landscape', letter: 'Letter', a4: 'A4', narrow: 'Narrow', wide: 'Wide',
       loading: 'Loading…', engineError: 'Failed to load document', shortcuts: 'Keyboard shortcuts',
       about: 'About DockAnything', insertTable: 'Insert table', ok: 'OK',
+      importing: 'Importing…', imported: 'Imported', importFailed: 'Import failed',
       helpBody: 'DockAnything renders and edits DOCX with its own engine — no Office, no wrapper. ' +
         'Shortcuts: Ctrl+B/I/U format, Ctrl+Z/Y undo/redo, Ctrl+F find, Ctrl+H replace, Ctrl+S save.',
       wordsCounted: 'Word count', pagesCounted: 'Pages', characters: 'Characters',
@@ -80,6 +81,7 @@
       landscape: 'Lanskap', letter: 'Letter', a4: 'A4', narrow: 'Sempit', wide: 'Lebar',
       loading: 'Memuat…', engineError: 'Gagal memuat dokumen', shortcuts: 'Pintasan papan tombol',
       about: 'Tentang DockAnything', insertTable: 'Sisipkan tabel', ok: 'OK',
+      importing: 'Mengimpor…', imported: 'Diimpor', importFailed: 'Impor gagal',
       helpBody: 'DockAnything menampilkan dan menyunting DOCX dengan engine sendiri — tanpa Office, ' +
         'tanpa wrapper. Pintasan: Ctrl+B/I/U format, Ctrl+Z/Y urungkan/ulangi, Ctrl+F cari, ' +
         'Ctrl+H ganti, Ctrl+S simpan.', wordsCounted: 'Jumlah kata', pagesCounted: 'Halaman',
@@ -356,6 +358,7 @@
       src: d.src || null,
       saveUrl: d.saveUrl || null,
       chatUrl: d.chatUrl || '/api/v1/chat',
+      importUrl: d.importUrl || '/api/v1/import',
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -1608,26 +1611,72 @@
 
     var fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.docx';
+    // .docx opens in the browser, like before; every other supported type
+    // goes through POST /api/v1/import (same pipeline as `dock import`),
+    // because PDF/ODT/RTF/DOC need the server-side converter.
+    fileInput.accept = '.docx,.pdf,.odt,.rtf,.doc,.txt,.md,.csv,.html,.htm';
     fileInput.hidden = true;
     el.appendChild(fileInput);
+    function openImportedDoc(doc, name, detail) {
+      state.doc = doc;
+      state.history.length = 0;
+      state.future.length = 0;
+      docname.textContent = name.replace(/\.(docx|pdf|odt|rtf|doc|txt|md|csv|html?|htm)$/i, '');
+      setDirty(false);
+      rerender();
+      dispatch(el, 'dock:open', detail);
+    }
     fileInput.addEventListener('change', function () {
       var f = fileInput.files && fileInput.files[0];
       if (!f) return;
-      f.arrayBuffer().then(function (buf) {
-        return DK.docx.parseDocx(new Uint8Array(buf));
-      }).then(function (doc) {
-        state.doc = doc;
-        state.history.length = 0;
-        state.future.length = 0;
-        docname.textContent = f.name.replace(/\.docx$/i, '');
-        setDirty(false);
-        rerender();
-        dispatch(el, 'dock:open', { name: f.name });
-      }).catch(function (err) {
-        dispatch(el, 'dock:error', { phase: 'open', error: err });
-      });
       fileInput.value = '';
+      if (/\.docx$/i.test(f.name)) {
+        f.arrayBuffer().then(function (buf) {
+          return DK.docx.parseDocx(new Uint8Array(buf));
+        }).then(function (doc) {
+          openImportedDoc(doc, f.name, { name: f.name });
+        }).catch(function (err) {
+          dispatch(el, 'dock:error', { phase: 'open', error: err });
+        });
+        return;
+      }
+      setStatusHint(t.importing);
+      f.arrayBuffer().then(function (buf) {
+        return fetch(cfg.importUrl + '?filename=' + encodeURIComponent(f.name), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          credentials: 'same-origin',
+          body: buf,
+        });
+      }).then(function (res) {
+        var report = {
+          format: res.headers.get('x-dock-import-format'),
+          via: res.headers.get('x-dock-import-via'),
+          verify: res.headers.get('x-dock-verify'),
+        };
+        if (!res.ok) {
+          return res.json().catch(function () { return {}; }).then(function (j) {
+            throw new Error(j.error || ('HTTP ' + res.status));
+          });
+        }
+        return res.arrayBuffer().then(function (buf) { return { buf: buf, report: report }; });
+      }).then(function (r) {
+        return DK.docx.parseDocx(new Uint8Array(r.buf)).then(function (doc) {
+          return { doc: doc, report: r.report };
+        });
+      }).then(function (r) {
+        setStatusHint(t.imported);
+        openImportedDoc(r.doc, f.name, {
+          name: f.name,
+          imported: true,
+          format: r.report.format,
+          via: r.report.via,
+          verify: r.report.verify,
+        });
+      }).catch(function (err) {
+        setStatusHint(t.importFailed);
+        dispatch(el, 'dock:error', { phase: 'import', error: err });
+      });
     });
 
     // --- quick access -----------------------------------------------------

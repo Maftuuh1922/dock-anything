@@ -472,6 +472,99 @@ if (headingEl) {
     tocAfter[0] ? tocAfter[0].textContent : 'no TOC');
 }
 
+// --- open: the file input accepts every importable type ----------------------
+// .docx opens in the browser, like before; any other supported type goes
+// through POST /api/v1/import (the server converts it) and opens the
+// returned docx. The file input is driven directly with fake File objects
+// and a stubbed fetch — no server, no real PDF bytes.
+const openedEvents = [];
+container.addEventListener('dock:open', (e) => openedEvents.push(e.detail));
+// The document input is the file input whose accept list holds .docx —
+// the picture input (Insert > Pictures) is a different one with image MIME types.
+const fileInput = container.querySelectorAll('input').find((i) => (i.accept || '').includes('.docx'));
+check('open: file input exists', !!fileInput);
+check('open: file input accepts every importable type',
+  !!fileInput && ['.docx', '.pdf', '.odt', '.rtf', '.doc', '.txt', '.md', '.csv', '.html']
+    .every((ext) => fileInput.accept.includes(ext)),
+  fileInput ? fileInput.accept : 'no input');
+
+const realFetch = globalThis.fetch;
+const fetchCalls = [];
+const importedDocxBytes = await BLOCKS.toDocx({
+  title: 'Laporan PDF',
+  blocks: [
+    { type: 'heading', level: 1, text: 'Ringkasan' },
+    { type: 'paragraph', text: 'Isi impor dari PDF.' },
+  ],
+});
+const fakePdfBytes = new TextEncoder().encode('%PDF-1.4 fake pdf for the editor test');
+
+globalThis.fetch = async (url, opts) => {
+  fetchCalls.push({ url, body: opts && opts.body });
+  return {
+    ok: true,
+    status: 200,
+    headers: {
+      get: (n) => ({
+        'x-dock-import-format': 'pdf',
+        'x-dock-import-via': 'libreoffice',
+        'x-dock-verify': 'PASS',
+      })[(n || '').toLowerCase()] || null,
+    },
+    arrayBuffer: async () => new Uint8Array(importedDocxBytes).buffer,
+  };
+};
+fileInput.files = [{ name: 'laporan.pdf', arrayBuffer: async () => new Uint8Array(fakePdfBytes).buffer }];
+fileInput.dispatchEvent(new CustomEventShim('change'));
+await waitFor(() => openedEvents.length > 0);
+check('open: pdf goes through POST /api/v1/import with the file bytes',
+  fetchCalls.length === 1 && fetchCalls[0].url.startsWith('/api/v1/import?filename=laporan.pdf') &&
+  fetchCalls[0].body instanceof ArrayBuffer && fetchCalls[0].body.byteLength === fakePdfBytes.length,
+  fetchCalls.map((c) => c.url).join(','));
+check('open: imported pdf opens in the editor with its text',
+  DK.ops.docText(api.document).includes('Ringkasan') &&
+  DK.ops.docText(api.document).includes('Isi impor dari PDF'),
+  DK.ops.docText(api.document).slice(0, 80));
+check('open: dock:open reports the import (format + verify)',
+  openedEvents.length > 0 && openedEvents[0].imported === true &&
+  openedEvents[0].format === 'pdf' && openedEvents[0].verify === 'PASS',
+  JSON.stringify(openedEvents[0] || {}));
+
+// .docx still opens in the browser without any fetch.
+const docxBytes = await BLOCKS.toDocx({
+  title: 'Dokumen DOCX',
+  blocks: [{ type: 'paragraph', text: 'Isi docx lokal.' }],
+});
+const callsBefore = fetchCalls.length;
+fileInput.files = [{ name: 'lokal.docx', arrayBuffer: async () => new Uint8Array(docxBytes).buffer }];
+fileInput.dispatchEvent(new CustomEventShim('change'));
+await waitFor(() => openedEvents.length > 1);
+check('open: docx still opens in the browser (no fetch)',
+  fetchCalls.length === callsBefore && DK.ops.docText(api.document).includes('Isi docx lokal'),
+  `fetch calls: ${fetchCalls.length}`);
+check('open: docx dock:open has no import flag',
+  openedEvents.length > 1 && openedEvents[1].imported === undefined &&
+  openedEvents[1].name === 'lokal.docx',
+  JSON.stringify(openedEvents[1] || {}));
+
+// A failed import (server says 422) reports dock:error phase 'import' and
+// leaves the current document untouched.
+globalThis.fetch = async () => ({
+  ok: false,
+  status: 422,
+  json: async () => ({ ok: false, error: 'import refused: the imported document does not verify PASS (no empty table cells: 1 kosong)' }),
+});
+const docBeforeError = api.document;
+const errorsBefore = events.length;
+fileInput.files = [{ name: 'rusak.pdf', arrayBuffer: async () => new Uint8Array(fakePdfBytes).buffer }];
+fileInput.dispatchEvent(new CustomEventShim('change'));
+await waitFor(() => events.length > errorsBefore);
+check('open: failed import dispatches dock:error phase import',
+  events.slice(errorsBefore).includes('error:import'), events.slice(errorsBefore).join(','));
+check('open: failed import leaves the current document untouched',
+  api.document === docBeforeError);
+globalThis.fetch = realFetch;
+
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);
 process.exit(failed.length ? 1 : 0);
