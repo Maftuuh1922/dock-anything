@@ -1,16 +1,17 @@
 # DockAnything
 
-**Own DOCX engine + Word-style web editor + MCP server for AI agents. Zero dependencies.**
+**A document editor in the browser, the Dock way — one package: CLI + MCP + REST + agent kit + AI chat + embeddable SDK + prompt pack. Zero dependencies.**
 
-![DockAnything editor](docs/screenshot.png)
+![DockAnything editor](site/assets/readme-editor.png)
 
-*A real .docx opened in the editor: Word 365 ribbon (File · Home · Insert · Layout ·
-Review · Help), Clipboard/Font/Paragraph/Styles/Editing groups, paginated A4/Letter
-pages with margins and shadows, and a Word status bar (page x of y, words, zoom).*
+*The editor (shown in Indonesian locale): Word-style ribbon (File · Home · Insert · Layout · Review · Help), AI Chat and Settings in the title bar, paginated A4 pages with margins and shadows, and a Word status bar (page x of y, words, zoom).*
 
 DockAnything reads, edits and writes Word (DOCX) files with its own ZIP parser, XML
-parser, OOXML model, serializer and renderer — no Office, no SuperDoc, no ProseMirror,
-no runtime dependencies.
+parser, OOXML model, serializer and renderer — no Office, no ProseMirror,
+no runtime dependencies. The concept is a Word editor in the browser; this is the
+Dock version of it: not just an editor, but one package — a CLI, an MCP server,
+a REST API, an agent kit, AI chat while you edit, an embeddable SDK for your
+own SaaS, and a prompt pack for AI agents.
 
 ```
 engine/zip.js             ZIP reader/writer (store + deflate, browser & Node)
@@ -18,30 +19,128 @@ engine/xml.js             XML parser/serializer for OOXML
 engine/docx.js            document.xml ⇄ model, numbering part, page setup
 engine/ops.js             text + Word-level operations
 editor/dock-anything.js   Word-style editor widget (ribbon, pages, status bar)
-server/mcp.js             MCP server (JSON-RPC over stdio, 14 tools)
+editor/embed.js           one-line embed: <dock-anything-editor> web component
+server/mcp.js             MCP server (JSON-RPC over stdio, 26 tools)
 server/http.js            reference HTTP server + demo
+lib/goal.js               goal loop: generate → verify → fix → verify
+lib/proof.js              proof chain: provenance for numbers and clauses
+lib/verify.js             verify is the gate: cross-consistency checks + evidence
+lib/bindings.js           live documents: bindings to JSON/CSV/URL/command
+lib/negotiate.js          multi-agent contract negotiation inside human bounds
+lib/board.js              editorial board: drafter, fact, legal, style
+lib/index.js              organisational memory: index of every document
+lib/precedent.js          precedent warnings + cross-document audit
+lib/tenant.js             per-tenant API keys + workspace isolation
+lib/pdf.js                optional PDF export via an external renderer
+server/chat.js            AI chat while editing (provider or local mode)
+examples/clients/         minimal API clients: JS, Python, PHP, Go, cURL
 demo/index.html           self-contained demo page
 ```
+
+## Install
+
+The fastest way — the package is live on npm:
+
+```bash
+npm install -g dock-anything
+dock --version            # dock-anything 1.6.0
+```
+
+Package page: <https://www.npmjs.com/package/dock-anything>
+
+Or from source:
+
+```bash
+git clone https://github.com/Maftuuh1922/dock-anything
+cd dock-anything
+npm link                      # registers `dock` (or: ln -s "$PWD/bin/dock.js" ~/.local/bin/dock)
+
+dock serve 8000               # demo editor → http://127.0.0.1:8000
+dock mcp ~/docs               # MCP server for AI agents
+dock build                    # landing page → docs/
+dock new notes.docx "Notes"   # create a document
+dock check notes.docx         # structure report
+dock replace notes.docx --find Draft --replace Final --all
+```
+
+Node 18+ is the only requirement — there are **no dependencies to install**.
+
+## What's new since v1.6.0
+
+Seven features, each finished and tested on its own branch:
+
+| Feature | What it is | Branch |
+|---|---|---|
+| **AI provider Settings** | One-click brain switching: click a provider card and Dock connects by itself — Hermes, Claude, OpenAI, OpenCode (via Bridge), Custom | `feat/ai-provider-settings` |
+| **Universal import** | `dock import` takes PDF, DOCX, ODT, RTF, DOC, TXT, MD, CSV and HTML → one clean, verified `.docx` | `feat/universal-import` |
+| **Responsive website** | The landing page fits phones to desktops: hamburger menu, demo editor fits the viewport, no horizontal overflow | `feat/responsive-website` |
+| **New file + Find/Replace** | File → New (blank + 8 templates), Ctrl+A select-all, Ctrl+F/Ctrl+H Find & Replace with highlights and counts | `feat/new-file-canvas` |
+| **Responsive editor** | The editor app fits phones and tablets: fit-to-width pages, reachable AI Chat toggle, dialogs that fit small screens | `feat/responsive-editor` |
+| **`dock update`** | One-command self-update with version check and rollback on failure | `feat/dock-update` |
+| **npm package** | `dock-anything@1.6.0` published on the npm registry | `feat/npm-publish` |
 
 ## Word-style editor
 
 | Ribbon tab | Groups | Controls |
 |---|---|---|
-| **File** | — | Open, Save, Download |
+| **File** | — | New, New from Template, Open, Save, Download |
 | **Home** | Clipboard | Paste, Cut, Copy, Format Painter |
 | | Font | Font family, size, grow/shrink, **B** *I* <u>U</u> ~~S~~, x₂, x², font color, highlight, clear formatting |
 | | Paragraph | Bullets, numbering, indent ±, align left/center/right/justify, line spacing, shading |
-| | Styles | Normal · No Spacing · Heading 1–3 · Title gallery |
+| | Styles | Normal · No Spacing · Heading 1–3 · Title · Subtitle gallery |
 | | Editing | Find, Replace, Select All |
 | **Insert** | Table / Pages / Symbol | 8×8 table picker, page break, date, symbol palette |
+| | References | Footnote, Link, Table of Contents (insert or update) |
 | **Layout** | Page Setup | Margins (Normal/Narrow/Wide), orientation, Letter/A4, indent |
 | **Review** | Changes | Track Changes, Accept All, Reject All, Word Count |
-| **Help** | — | About, keyboard shortcuts |
+| **Help** | — | About, keyboard shortcuts (the real list) |
 
 Also: title bar with quick access (save/undo/redo), search, Comments/Editing/Share,
 status bar with **Page x of y**, **word count**, language and **zoom slider (50–200 %)**,
-Ctrl+B/I/U, Ctrl+Z/Y, Ctrl+F, Ctrl+H, Ctrl+S, and pagination that measures content and
-splits A4/Letter pages with real margins from `sectPr`.
+Ctrl+B/I/U, Ctrl+Z/Y, Ctrl+F, Ctrl+H, Ctrl+S, Ctrl+A (select all), and pagination
+that measures content and splits A4/Letter pages with real margins from `sectPr`.
+
+### New file
+
+![File tab: New, New from Template, Open, Save, Download](site/assets/readme-file-tab.png)
+
+**File → New** opens a blank document; **File → New from Template** lists the
+eight built-in templates (invoice, surat, laporan, CV, proposal, notulen,
+kontrak, SOP) and renders the chosen one from the server
+(`GET /api/v1/templates`, `POST /api/v1/templates/<name>`). If the current
+document has unsaved changes, the editor asks first: **Save** (downloads the
+old document when no save URL is configured — and only replaces it once the
+save actually lands; a failed save keeps the old document), **Discard**, or
+**Cancel**.
+A new document resets the undo/redo stacks, the chat, the selection, the
+dirty flag and the
+title (`Untitled document`), and dispatches a `dock:new` event. The title of
+a template document comes from the server filename, which is the slug of the
+template title (invoice → `faktur.docx`). A blank document in the editor is a
+single empty paragraph (the CLI's blank has a Title plus two empty paragraphs).
+Widget API:
+`dock.newDocument()` (blank) or `dock.newDocument({ template: 'invoice' })`;
+`dock.newDocument({ force: true })` skips the dirty check. CLI:
+`dock new <file.docx> [title]` creates a valid blank `.docx` (`dock verify`
+PASS) and `dock template <name> [out.docx]` renders a template.
+
+### Find & Replace (Search)
+
+![Find & Replace: every match highlighted, position 1 / 6](site/assets/readme-find.png)
+
+Title-bar **Search** and Ctrl+F open Find; Ctrl+H opens Find + Replace.
+Find Next / Find Previous cycle through every match (wrapping around),
+**all matches are highlighted** in the canvas (the current one distinctly),
+the dialog shows the position as **n / N** (or `Not found`), typing the query
+re-highlights live, and typing in the document or closing the dialog clears
+the highlight. The highlight is visual only — saving never splits runs or
+changes text. **Replace** changes only the current match (then moves to the
+next; a replacement that contains the query is not re-found, and an empty
+replacement deletes the match); **Replace All** replaces every occurrence and
+reports how many (`Replaced N`). In Reviewing mode, Replace records the
+change as tracked: the insertion is marked and the replaced text is kept as
+a tracked deletion. Find covers body paragraphs (tables included); headers,
+footers and footnotes are not searched yet.
 
 ### Engine features behind it
 
@@ -59,22 +158,252 @@ splits A4/Letter pages with real margins from `sectPr`.
   tab and serialized back (orientation swaps width/height).
 - **Tracked changes**: `w:ins`/`w:del` with author + date, accept/reject flow.
 
-## Install
+## AI chat while editing
+
+The editor has an **AI Chat** sidebar, and the same chat is available from the
+CLI and the API:
 
 ```bash
-git clone https://github.com/Maftuuh1922/dock-anything
-cd dock-anything
-npm link                      # registers `dock` (or: ln -s "$PWD/bin/dock.js" ~/.local/bin/dock)
-
-dock serve 8000               # demo editor → http://127.0.0.1:8000
-dock mcp ~/docs               # MCP server for AI agents
-dock build                    # landing page → docs/
-dock new notes.docx "Notes"   # create a document
-dock check notes.docx         # structure report
-dock replace notes.docx --find Draft --replace Final --all
+dock chat out.docx -m "ringkas dokumen ini"   # one shot
+dock chat out.docx                              # interactive
 ```
 
-Node 18+ is the only requirement — there are **no dependencies to install**.
+```bash
+curl -X POST http://localhost:8000/api/v1/chat \
+  -H 'content-type: application/json' \
+  -d '{"file":"out.docx","message":"ganti \"apel\" dengan \"mangga\""}'
+```
+
+Chat uses an OpenAI-compatible provider (`DOCK_AI_API_KEY`,
+`DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`) — the key is never logged or committed.
+Without a provider it runs in **local mode**: deterministic document
+operations (summary, word count, structure, find, tracked replace/insert)
+via the engine. Suggestions from the AI are applied as tracked changes
+(`w:ins`/`w:del`) and verified before anything is saved; a document that
+fails verification is never written.
+
+## AI settings — connecting providers
+
+The provider is no longer env-vars-only. Open **Settings** (the gear in the
+title bar, or in the AI Chat panel header) → **AI**: every provider is a
+card — **click a card and it connects by itself**: Dock tests the provider
+first and switches the brain only when the test passes; a failed test
+leaves the old brain active and says why. If a provider still needs a key,
+the card asks for it once — paste it, press Enter, and it connects
+automatically, no extra click. If a local server isn't running (Hermes
+gateway, OpenCode Bridge), the card says the server is unreachable and
+shows the command to start it. The form below the cards edits the
+selected provider's base URL / model / API key — **Test connection** checks
+whatever the form shows without switching, and **Save** stores the form
+as-is; both stay as secondary options. Keys are stored per provider, so once a
+provider is set up, switching to it and back is truly one click with no
+retyping. The key is stored in `~/.config/dock-anything/config.json`
+(mode `0600`) and is never returned by the API, never logged, and never
+shown again — the key field is always empty when you reopen Settings;
+saving without a key keeps the stored one. The same settings live on the
+CLI (`dock ai status`, `dock ai providers`, `dock ai set --provider …`,
+`dock ai test`) and the REST API (`GET`/`POST /api/v1/settings/ai`,
+`POST /api/v1/settings/ai/test`). Environment variables:
+`DOCK_AI_PROVIDER` always selects the provider. For base URL, model
+and key, settings saved in Settings for that provider win over the
+matching env var (`DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
+`DOCK_AI_API_KEY`); env vars apply where nothing is saved for that
+provider. Settings shows which fields the environment actually
+determines — so a lingering `DOCK_AI_API_KEY` can no longer send the
+wrong provider's key after a one-click switch.
+
+![Provider cards: OpenAI, Hermes (active brain), OpenCode, Custom, Claude](site/assets/readme-ai-cards.png)
+
+![Claude connected as the active brain](site/assets/readme-ai-claude.png)
+
+### Hermes (Nous)
+
+1. Enable the Hermes API server: in `~/.hermes/.env` set
+   `API_SERVER_ENABLED=true` and `API_SERVER_KEY=<a key you choose>`,
+   then run `hermes gateway` — it listens on `127.0.0.1:8642`.
+2. In Dock Settings → AI click the **Hermes (Nous)** card. Base URL
+   `http://localhost:8642/v1` and model `hermes-agent` are prefilled.
+3. Paste the same key as the API key (it must match `API_SERVER_KEY`),
+   then press Enter — Dock tests the connection and makes Hermes the
+   brain by itself (it should list `hermes-agent`). If the gateway
+   isn't running, the card says the server is unreachable.
+
+Hermes answers in plain text (its API docs do not document JSON mode), so
+Dock does not send `response_format` for this preset and reads the reply
+leniently: a JSON envelope inside the reply is used when present,
+otherwise the text itself is the reply. Docs:
+<https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server>
+
+### OpenCode
+
+OpenCode's own `opencode serve` (port 4096) is **not** OpenAI-compatible —
+it speaks OpenCode's session API — so Dock talks to the community
+**OpenCode Bridge** instead, which exposes OpenCode models over OpenAI
+chat completions:
+
+1. Install [OpenCode Bridge](https://github.com/bcfnjxbtd/opencode-bridge-landing)
+   (needs Node.js 18+ and OpenCode v2). Run `opencode service start`,
+   then start the Bridge (`node src/server.js` — it listens on
+   `127.0.0.1:8080`).
+2. Set the model to one the Bridge lists at `GET /v1/models`
+   (e.g. `opencode/hy4-flash-free`).
+3. In Dock Settings → AI click the **OpenCode (via Bridge)** card —
+   no key is needed; Dock tests the Bridge and switches by itself.
+
+Like Hermes, the Bridge answers in plain text, so Dock parses its replies
+leniently and sends no `response_format`.
+
+### OpenAI
+
+Pick **OpenAI**, paste a key from
+<https://platform.openai.com/api-keys>, keep the prefilled base URL
+`https://api.openai.com/v1` and model `gpt-4o-mini` (or change the model),
+then press Enter — Dock tests the key and connects by itself.
+
+### Claude (Anthropic)
+
+Claude speaks Anthropic's own Messages API — **not** OpenAI-compatible —
+so Dock calls `POST https://api.anthropic.com/v1/messages` with
+`x-api-key` + `anthropic-version` headers (never a Bearer token) and
+reads the reply's text content blocks:
+
+1. Get a key at <https://console.anthropic.com/settings/keys>.
+2. In Dock Settings → AI click the **Claude (Anthropic)** card. Base URL
+   `https://api.anthropic.com/v1` and model `claude-sonnet-5-5` are
+   prefilled (Anthropic's docs, 2026-12-02: Sonnet 4.5 retired
+   2026-11-30, replaced by Sonnet 5.5; change the model to any current
+   Claude model, e.g. `claude-opus-5-5` or `claude-haiku-5-5`).
+3. Paste the key, then press Enter — Dock tests it (it should list the
+   Claude models) and connects by itself.
+
+After that, clicking a card tests that provider and switches only when
+the test passes; clicking Hermes switches back to Hermes, with each key
+kept per provider. Like Hermes, Claude has no JSON mode, so Dock asks for JSON
+in the system prompt and parses replies leniently.
+
+### Custom (OpenAI-compatible)
+
+Pick **Custom** for any server that speaks OpenAI chat completions —
+Ollama, vLLM, LiteLLM, LM Studio, … — paste its base URL (with `/v1`),
+model, and key if it needs one, then click the **Custom** card (or press
+Enter in the key field) — Dock tests it and connects by itself.
+
+## Import — semua jenis file
+
+Satu file apa pun masuk, satu `.docx` yang bersih dan terverifikasi keluar.
+`dock import` menerima PDF, DOCX, ODT, RTF, DOC (legacy), TXT, MD, CSV, dan
+HTML — lewat CLI, REST, MCP, maupun editor, semuanya lewat jalur yang sama
+(`lib/import.js`).
+
+```bash
+dock import laporan.pdf                 # -> laporan.docx
+dock import data.csv hasil.docx --json   # laporan JSON: format, verify, struktur
+dock import rusak.md out.docx --force    # tulis juga saat verify FAIL
+```
+
+| Format | Jalur | Syarat |
+|---|---|---|
+| `md`, `txt`, `csv`, `html` | Engine (tanpa converter) | — |
+| `docx` | Passthrough byte-identik | — |
+| `pdf`, `odt`, `rtf`, `doc` | LibreOffice headless → docx | LibreOffice terinstal |
+
+Format dikenali dari isi file (magic bytes), bukan cuma ekstensi — jadi
+`laporan` tanpa ekstensi yang isinya PDF tetap terbaca sebagai PDF. Untuk
+format teks (`md`/`txt`/`csv`/`html`) yang tidak punya magic bytes, nama
+file atau `--from` yang menentukan.
+
+**Hasilnya rapih, atau tidak ditulis sama sekali.** Setiap import
+melewati gerbang verify: struktur dipertahankan (heading, paragraf, list,
+tabel) dan output hanya ditulis bila verify PASS. Bila verify FAIL,
+tidak ada file yang dibuat — laporan menyebut check yang gagal, dan
+`--force` adalah satu-satunya jalan untuk tetap menulis.
+
+**Syarat LibreOffice** (hanya untuk `pdf`/`odt`/`rtf`/`doc`):
+
+```bash
+sudo apt install libreoffice-writer   # Debian/Ubuntu
+brew install --cask libreoffice       # macOS
+```
+
+Tanpa LibreOffice, import format tersebut gagal dengan pesan yang jelas
+menyebut apa yang kurang — tidak pernah diam-diam menghasilkan dokumen
+kosong. `DOCK_PDF_RENDERER` / `--renderer` menunjuk ke binary tertentu.
+
+**Lewat REST dan MCP:**
+
+```bash
+curl -X POST 'http://localhost:8000/api/v1/import?filename=laporan.pdf' \
+  --data-binary @laporan.pdf -o laporan.docx
+# Header respons: X-Dock-Verify: PASS, X-Dock-Import-Format: pdf,
+# X-Dock-Import-Via: libreoffice, X-Dock-Structure: {...}
+```
+
+MCP: tool `dock_import` (`{file, out?, from?, force?}`) — output-nya
+langsung terbuka untuk tool lain seperti dokumen hasil generate. Editor:
+tombol Open menerima semua jenis di atas; `.docx` dibuka di browser,
+sisanya diimpor lewat `POST /api/v1/import` dengan pesan progres dan
+error yang jelas.
+
+**Batasan yang jujur.** PDF tidak menyimpan struktur — heading, list, dan
+tabel dari PDF tidak bisa dipulihkan sebagai heading/list/tabel; yang
+dipertahankan adalah teksnya (urut bacaan) plus verify PASS. Posisi
+absolut dan tata letak halaman juga hilang: hasil import adalah dokumen
+yang rapi, bukan salinan tampilan PDF. PDF hasil scan (hanya gambar,
+tanpa teks) tidak bisa diimpor — tidak ada teks untuk dibaca, dan import
+menolaknya (dokumen kosong bukan hasil import; Dock tidak OCR).
+
+## Responsive website
+
+The landing page works from a phone to a desktop: the nav collapses into a
+hamburger menu at 1120px and below (a 44×44px toggle), the live demo editor
+fits the viewport width instead of overflowing it, and the layout tightens
+again at 620px and below — no horizontal overflow at 390px or 768px widths.
+
+![Landing page at 390px: hamburger menu, demo editor fits the width](site/assets/readme-site-mobile.png)
+
+See it live: <https://maftuuh1922.github.io/dock-anything/>
+
+## Responsive editor
+
+The editor app fits phones and tablets too. Pages use fit-to-width zoom —
+43% at 390px, 89% at 768px, 100% at desktop widths — and a manual zoom
+always wins over the fit (click the % label or resize to refit). The AI
+Chat toggle stays visible at 820px and below as a 44px icon button, the
+ribbon fades instead of clipping, touch targets are 44px at 820px and
+below, the Find dialog lives in the shell (not clipped by the canvas),
+and modals fit small screens with scrolling. On mobile the chat panel
+opens as an 88%-width drawer overlay, by design.
+
+![Editor at 390px: page fits the width at 43% zoom](site/assets/readme-editor-mobile.png)
+
+![Editor at 768px: page fits the width at 89% zoom](site/assets/readme-editor-tablet.png)
+
+## Update
+
+One command, from any terminal:
+
+```bash
+dock update --check   # only check: installed vs latest, changes nothing
+dock update           # update to the latest release automatically
+```
+
+A git checkout updates with `git pull --ff-only` (only from `master`/`main` — on a feature branch it refuses and tells you to switch first; no rebuild step is needed — the runtime is zero-dependency pure JS, `dock build` only builds the landing site); a global install updates from the latest release (the release `.tgz` asset when it has one, otherwise a shallow clone of the tag, packed and installed with `npm i -g`) into the same prefix the install came from, so a `PREFIX` install is updated in place. The new binary is verified (`--version`) before success is reported, and when verification fails after the install changed, the old install is rolled back (git: reset to the pre-pull HEAD on a clean tree; global: the pre-install directory is restored). User data — documents, `~/.config/dock-anything` — is never touched. When the install kind is not recognised, or an update step fails, the command says so and prints the manual equivalent. `dock update` needs network; without it, it fails clearly. A global npm install can also be updated with `npm update -g dock-anything`. Real sample outputs: [examples/update-sample.md](examples/update-sample.md).
+
+## What's in v1.6.0
+
+| Capability | One-liner |
+|---|---|
+| **Goal loop** | `dock goal "buatkan faktur untuk PT Senja, jatuh tempo 14 hari"` — generate → verify → fix → verify until PASS, with a final report naming what is still a placeholder |
+| **AI chat** | `dock chat out.docx -m "ringkas dokumen ini"` — chat with a document while editing; edits land as tracked changes and are verified before saving (works offline in local mode) |
+| **Proof chain** | Numbers cite their source, clauses cite their reference; `dock verify` cross-checks totals, dates, party names and reference numbers, and every check cites its evidence |
+| **Live documents** | `dock bind out.docx dk3/r1c1 --csv-file data.csv --row 1 --column Harga` + `dock refresh out.docx` (or `dock refresh --all` for the whole workspace) — change the source, the document updates and re-verifies |
+| **Negotiation** | `dock negotiate a.docx b.docx --bounds bounds.json` — two agents redline toward the middle inside human-set bounds; you approve the final diff with `dock review` |
+| **Editorial board** | `dock board out.docx` — drafter, fact, legal and style review one document; safe fixes are tracked changes |
+| **Organisational memory** | `dock index` + `dock precedent` — "a contract like this had trouble in clause 7 last year" |
+| **Full OOXML** | Images, headers/footers, footnotes, table of contents and comments as first-class model content; `dock export pdf` via LibreOffice (optional) |
+| **Embeddable SDK** | `dock embed --api https://docs.contoh.com --file kontrak.docx` — one line puts the editor in your SaaS (see [docs/embed.md](docs/embed.md)) |
+| **Per-tenant keys** | `dock keys create acme --workspace /srv/docs/acme` — one key per tenant, separately revocable; a tenant key never reads another tenant's workspace |
+| **OpenAPI + clients** | `GET /api/v1/openapi.json` + minimal clients in [examples/clients/](examples/clients/) (JS, Python, PHP, Go, cURL) |
 
 ## Landing page
 
@@ -153,10 +482,11 @@ Any MCP client (Claude Code, opencode, Cursor):
     "env": { "DOCK_WORKSPACE": "/path/to/docs" } } } }
 ```
 
-### Tools (15)
+### Tools (27 — 26 in v1.6.0 plus `dock_import` from universal import)
 
 | Tool | Purpose |
 |---|---|
+| `dock_generate` | create a document from a block spec — or from a `goal` (goal loop) |
 | `dock_list` | list `.docx` files in the workspace |
 | `dock_open` | open a file, return structure summary + document id |
 | `dock_read` | full text, or one paragraph by id |
@@ -168,8 +498,17 @@ Any MCP client (Claude Code, opencode, Cursor):
 | `dock_set_paragraph` | alignment, style, indent, line spacing, shading |
 | `dock_set_list` | bullet / numbered list / remove list |
 | `dock_insert_table` | insert a rows×cols table |
+| `dock_image_insert` | insert a picture as a real OOXML image |
+| `dock_header_set` / `dock_footer_set` | set header/footer text (footer: real PAGE field) |
+| `dock_footnote_add` / `dock_comment_add` | footnote / comment anchored to a paragraph |
+| `dock_toc_update` | rebuild the table of contents from headings |
 | `dock_set_page` | margins, orientation, Letter/A4 |
 | `dock_review` | accept or reject tracked changes |
+| `dock_chat` | AI chat with an open document |
+| `dock_negotiate` | two agents redline two drafts inside human bounds |
+| `dock_board` | editorial board review (drafter, fact, legal, style) |
+| `dock_bind` / `dock_refresh` | bind a block to a data source / refresh + re-verify |
+| `dock_import` | import any supported file → one clean, verified `.docx` |
 | `dock_save` | write the document back to disk |
 
 Paths are confined to `DOCK_WORKSPACE` (`../../etc/passwd` is rejected); edits stay in
@@ -200,10 +539,23 @@ dock serve 8000
 |---|---|
 | `POST /api/v1/render?format=docx\|html\|md\|json\|pdf` | Render a block spec to a file (PDF needs a local Chrome/Chromium) |
 | `POST /api/v1/convert?from=md\|csv\|html\|txt&to=docx` | Convert a document into DockAnything |
+| `POST /api/v1/import?filename=<name>` | Import any supported file → one clean, verified `.docx` |
 | `POST /api/v1/batch` | Up to 100 documents → one `.zip` |
+| `GET /api/v1/chat` · `POST /api/v1/chat` | AI chat with a document (probe · chat + edit) |
+| `POST /api/v1/goal` | Goal loop: generate → verify → fix → verify + report |
+| `POST /api/v1/bind` · `POST /api/v1/refresh` | Bind a block to a data source · refresh + re-verify |
+| `GET /api/v1/settings/ai` · `POST /api/v1/settings/ai` | Read / save the AI provider settings |
+| `POST /api/v1/settings/ai/test` | Test a provider connection without switching |
 | `GET /api/v1/templates` | The eight built-in templates |
 | `POST /api/v1/templates/<name>` | Render one template |
+| `GET /api/v1/prompts` · `GET /api/v1/prompts/<name>` | Ready-to-use agent prompts |
 | `GET /api/v1/schema` · `GET /api/v1/openapi.json` | Machine-readable contract |
+
+When tenant keys exist, send one per request as `Authorization: Bearer <key>`
+or `X-API-Key: <key>` (`dock keys create <tenant>`). `GET /api/v1/health` and
+`GET /api/v1/openapi.json` stay public. Minimal clients in every language live
+in [examples/clients/](examples/clients/) — JS, Python, PHP, Go, cURL — each
+one rendering a document with a single request.
 
 ```bash
 curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
@@ -215,6 +567,26 @@ curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
 
 Block types: `title`, `subtitle`, `heading {level}`, `paragraph {align,bold}`,
 `list {ordered,items}`, `table {header,rows}`, `pagebreak`, `spacer`.
+
+## Embed in your SaaS
+
+One line puts the editor in your own product — see
+[docs/embed.md](docs/embed.md) ("Pasang di SaaS kamu"):
+
+```bash
+dock embed --api https://docs.contoh.com --file kontrak.docx
+# <script src="https://docs.contoh.com/dock-anything.embed.js"></script><dock-anything-editor api="https://docs.contoh.com" file="kontrak.docx"></dock-anything-editor>
+```
+
+Or the iframe form, isolated from your page's CSS/JS:
+
+```html
+<iframe src="https://docs.contoh.com/?file=kontrak.docx" width="100%" height="600" frameborder="0"></iframe>
+```
+
+Per-tenant keys keep customers apart: `dock keys create acme --workspace
+/srv/docs/acme`, then `dock embed … --key dk_acme_…`. A revoked key is
+rejected on every surface (embed, REST, MCP).
 
 ## Templates and the agent kit
 
@@ -231,21 +603,87 @@ dock kit .                       # AGENTS.md + .agent/skills/dock-anything/SKILL
 `dock kit` is the "make this repo agent-native" switch: one command writes the agent
 notes, a SKILL.md for Hermes/Claude/OpenCode, and the MCP server entry.
 
-## Tests
+### PDF export (optional — needs LibreOffice)
 
 ```bash
-node tests/engine.test.mjs   # 31 checks — round-trip, fonts, spacing, lists, tables, page setup
-node tests/mcp.test.mjs      # 24 checks — real JSON-RPC, 14 tools, persisted Word edits
-node tests/e2e.test.mjs      # 22 checks — Chromium: ribbon, typing, bold, fonts, lists,
-                             #             table insert, find/replace, undo/redo, zoom, save
-node tests/resume-agent.test.mjs  # 8 checks — agent opens/edits/saves a CV through MCP
-node tests/site.test.mjs     # 10 checks — landing page: meta keywords, sections, demo editor, tabs
-node tests/live.test.mjs     # 5 checks — the published GitHub Pages site loads and runs
-node tests/visual.test.mjs   # screenshots of every ribbon tab
+dock export pdf out.docx              # → out.pdf (same name, .pdf extension)
+dock export pdf out.docx faktur.pdf   # explicit output
+dock export pdf out.docx --json       # { file, out, bytes, pages, renderer }
 ```
 
-Every save path is cross-checked with Python: `zipfile.testzip()`, XML well-formedness
-and the presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
+PDF is a render of the same document model, produced by an external
+renderer — LibreOffice headless — so the core stays zero-dependency and
+`package.json` gains no dependency. Without LibreOffice the command
+fails with a clear error naming what to install, and writes no file:
+
+```bash
+sudo apt install libreoffice-writer                 # Debian/Ubuntu
+brew install --cask libreoffice                     # macOS
+winget install TheDocumentFoundation.LibreOffice    # Windows
+```
+
+If LibreOffice lives outside PATH, point at it with
+`DOCK_PDF_RENDERER=/path/to/soffice` or `dock export pdf … --renderer <bin>`.
+
+## Tests
+
+Run the suite with `npm test` (exit 0), or one suite with
+`node tests/<suite>.test.mjs`. Counts below are from the full `npm test`
+run on the merged tree (2 December 2026) — **1127 passing, 0 failing**,
+e2e SKIP (no Playwright/Chromium in this environment). Real numbers,
+not copied from an older README.
+
+| Suite | Checks | What it covers |
+|---|---|---|
+| engine | 79/79 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace, marker preservation, Find/Replace-All agreement) |
+| import | 27/27 | universal import: pdf/docx/odt/rtf/doc/txt/md/csv/html, format sniffing, verify gate, no file on FAIL |
+| MCP | 82/82 | real JSON-RPC, 27 tools, persisted Word edits |
+| API (REST) | 35/35 | render/convert/batch/chat/goal/bind/refresh/import/settings + tenant auth |
+| CLI | 19/19 | generate/verify/goal/board/keys/embed/import/ai/update and friends |
+| goal | 14/14 | goal loop: generate → verify → fix → verify |
+| negotiation | 16/16 | two agents redline inside human bounds |
+| board | 14/14 | editorial board (drafter, fact, legal, style) |
+| proof | 39/39 | provenance + round-trip-stable block identity |
+| bindings | 12/12 | bind/refresh against JSON/CSV/URL/command, incl. `refresh --all` |
+| evidence-report | 17/17 | every verify check cites block + source |
+| index | 8/8 | organisational memory index |
+| embed | 7/7 | bundle + web component + iframe + `dock embed` |
+| tenant | 9/9 | per-tenant keys, cross-tenant rejection, revoked keys |
+| openapi | 6/6 | OpenAPI validity + all five client examples render |
+| pdf | 9/9 | optional PDF export via LibreOffice (2 skip without a renderer) |
+| precedent | 22/22 | precedent warnings + cross-document audit |
+| editor | 266/266 | editor widget in a DOM shim (ribbon, TOC, footnotes, New file, Search, comments, footnote/link/TOC, tracked replace, highlight offsets, backdrop dismiss, template cache, all-buttons-wired audit) |
+| images | 62/62 | OOXML images as first-class model content |
+| ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
+| fidelity | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
+| chat | 25/25 | AI chat: local intents, provider envelope, verify-before-save |
+| ai-settings | 50/50 | AI provider settings: one-click brain switching, presets, per-provider keys |
+| site-assets | 16/16 | landing-page art + assets |
+| update | 30/30 | `dock update`: git + npm-global paths, version verify, rollback |
+| npm-package | 4/4 | tarball contains every runtime file, excludes junk |
+| e2e | SKIP | no Playwright/Chromium in this environment |
+
+**Total: 1127 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
+save path is cross-checked: ZIP integrity, XML well-formedness, and the
+presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
+
+### Per-branch full runs (post-v1.6.0 features)
+
+Each feature branch ran its own full `npm test` (2 December 2026, exit 0,
+e2e SKIP everywhere). These are per-branch totals — do not add them up:
+every branch total includes the shared base suites, so a sum would
+double-count. The merged total comes from the merged tree's own run.
+
+| Branch | Full `npm test` |
+|---|---|
+| master v1.6.0 (`de6b902`) | 708 passing, 0 failing |
+| `feat/ai-provider-settings` | 804 passing, 0 failing |
+| `feat/universal-import` | 787 passing, 0 failing |
+| `feat/responsive-website` | 727 passing, 0 failing |
+| `feat/new-file-canvas` | 870 passing, 0 failing |
+| `feat/responsive-editor` | 735 passing, 0 failing |
+| `feat/dock-update` | 740 passing, 0 failing |
+| `feat/npm-publish` | 712 passing, 0 failing |
 
 ## Design notes
 
@@ -256,6 +694,35 @@ and the presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
 - **Lists** are written as genuine OOXML numbering, not fake “•” characters: the label
   is rendered for display, the document stores `w:numPr` pointing at injected
   `abstractNum` definitions.
+
+## Publishing to npm (owner only)
+
+Publishing is done by the owner only — never by an agent, and never
+without the owner's go-ahead. The package is live:
+`dock-anything@1.6.0` on the npm registry —
+<https://www.npmjs.com/package/dock-anything> — installable with
+`npm install -g dock-anything`.
+
+```bash
+npm login                     # owner npm account, once per machine
+npm run build:embed           # refresh dist/dock-anything.embed.js
+npm test                      # includes tests/npm-package.test.mjs:
+                              # the tarball must contain every runtime file
+npm publish --dry-run         # inspect the tarball; prepublishOnly runs
+                              # the packaging test first and aborts on failure
+npm publish                   # publishes the version in package.json
+```
+
+Version rules: bump `version` in `package.json` for every publish, add a
+`CHANGELOG.md` entry, and tag the release on GitHub (`vX.Y.Z`) per the
+repo release flow. Never publish a version that is already on the
+registry — npm rejects re-publishing the same version. Never store npm
+credentials in the repo or in any config file; `npm login` keeps the
+token in the user's own `~/.npmrc`.
+
+Note: direct publishing with a granular token that bypasses 2FA ends in
+January 2027. After that, use trusted publishing (OIDC via GitHub
+Actions) or staged publishing with a maintainer approval.
 
 ## License
 

@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="id" data-theme="red">
+<html lang="en" data-theme="red">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>DockAnything — editor DOCX Word-style, engine OOXML sendiri, MCP untuk AI agent</title>
-<meta name="description" content="DockAnything: editor DOCX mirip Word di browser dengan engine OOXML buatan sendiri (ZIP + XML + DOCX parser), 15 tool MCP untuk Hermes, Claude Code dan opencode, plus REST API (docx/pdf/html/md), 8 template, dan agent prompt pack. Zero dependencies, MIT." />
-<meta name="keywords" content="docx editor, word editor, ooxml, docx parser, mcp server, model context protocol, ai agent tools, hermes, claude code, opencode, web editor, embed dokumen, zero dependencies, self-hosted" />
+<title>DockAnything — DOCX editor in the browser, the Dock way | CLI + MCP + REST + AI chat</title>
+<meta name="description" content="DockAnything is a Word-style DOCX editor that runs in the browser, with its own OOXML engine. One package: CLI, MCP server, REST API, agent kit, AI chat, embeddable SDK, and prompt pack. Zero dependencies, MIT." />
+<meta name="keywords" content="docx editor, word editor, ooxml, docx parser, mcp server, model context protocol, ai agent tools, hermes, claude code, opencode, web editor, embed documents, zero dependencies, self-hosted" />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="DockAnything — DOCX editor + MCP server" />
-<meta property="og:description" content="Edit DOCX di web tanpa Office. Engine OOXML sendiri, ribbon ala Word, 15 tool MCP untuk AI agent." />
-<meta property="og:image" content="screenshot.png" />
+<meta property="og:title" content="DockAnything — DOCX editor in the browser + MCP for AI agents" />
+<meta property="og:description" content="Edit DOCX on the web without Office. Your own OOXML engine, a Word-style ribbon, 26 MCP tools for AI agents." />
+<meta property="og:image" content="assets/hero-art.jpg" />
 <link rel="icon" href="art/logo.svg" type="image/svg+xml" />
 <script type="application/ld+json">
 {
@@ -84,7 +84,7 @@
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--rule);
   }
-  .nav { display: flex; align-items: center; gap: 30px; height: 62px; }
+  .nav { display: flex; align-items: center; gap: 30px; height: 62px; position: relative; }
   .brand { display: flex; align-items: center; gap: 10px; }
   .mark { display: block; width: 24px; height: 24px; }
   .brand b { font-family: var(--display); font-weight: 400; font-size: 19px; letter-spacing: .01em; }
@@ -92,6 +92,11 @@
   .nav nav a { color: rgba(242,242,242,.82); }
   .nav nav a:hover { color: #fff; }
   .nav .sp { flex: 1; }
+  .nav-toggle { display: none; width: 44px; height: 44px; flex: 0 0 auto; flex-direction: column;
+    align-items: center; justify-content: center; gap: 5px; background: transparent;
+    border: 1px solid rgba(242,242,242,.45); border-radius: 6px; cursor: pointer; padding: 0; }
+  .nav-toggle span { display: block; width: 18px; height: 2px; background: #f2f2f2; border-radius: 1px;
+    transition: transform .18s ease, opacity .18s ease; }
 
   .btn {
     display: inline-flex; align-items: center; gap: 8px;
@@ -117,7 +122,7 @@
   }
   .hero > .wrap { position: relative; z-index: 3; }
   .hero .grid { display: grid; grid-template-columns: 1.06fr .94fr; gap: clamp(24px, 4vw, 60px);
-    padding: clamp(52px, 7vw, 96px) 0 clamp(40px, 5vw, 64px); position: relative; z-index: 2; }
+    padding: clamp(52px, 7vw, 96px) var(--pad) clamp(40px, 5vw, 64px); position: relative; z-index: 2; }
   .eyebrow { display: flex; align-items: center; gap: 12px; color: rgba(242,242,242,.78); margin-bottom: 22px; }
   .eyebrow .dash { width: 34px; height: 1px; background: currentColor; }
   .hero h1 { max-width: 15ch; }
@@ -141,13 +146,10 @@
     padding: 6px 9px; cursor: pointer; }
   .term-body .copy:hover { color: #fff; border-color: #fff; }
 
-  /* hero art */
-  .art { position: relative; align-self: stretch; min-height: 420px; }
-  .art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .art .halo {
-    position: absolute; inset: 8% 6%; border: 1px solid rgba(242,242,242,.16); border-radius: 50%;
-  }
-  .art .halo.two { inset: 18% 16%; border-style: dashed; opacity: .6; }
+  /* hero art: GPT portrait 2:3, large and full */
+  .art { position: relative; align-self: stretch; min-height: 560px; }
+  .art-img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover;
+    border: 1px solid rgba(242,242,242,.28); border-radius: var(--r); }
 
   /* ---------- stats strip ---------- */
   .strip { background: var(--red-body); border-bottom: 1px solid var(--rule); }
@@ -186,16 +188,38 @@
   .frame-bar .right { margin-left: auto; font-family: var(--mono); font-size: 11px; color: #8a8a8a; }
   #editor { height: 640px; overflow: hidden; }
 
-  /* features */
+  /* features: art on top, title + text below */
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--rule);
     border-left: 1px solid var(--rule); margin-bottom: clamp(44px, 6vw, 80px); }
-  .card { padding: 26px 24px 30px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .card { padding: 0; overflow: hidden; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .card img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; display: block; }
+  .card-body { padding: 22px 24px 28px; }
   .card .num { font-family: var(--mono); font-size: 11.5px; opacity: .65; }
   .card h3 { margin: 14px 0 8px; }
   .card p { margin: 0; font-size: 13.5px; line-height: 1.6; color: rgba(242,242,242,.78); }
   .paper .card p { color: rgba(138,0,0,.85); }
   .paper .cards { border-color: var(--rule-ink); }
   .paper .card { border-color: var(--rule-ink); }
+
+  /* platform: screenshot beside the package list */
+  .shot { margin: clamp(26px, 3vw, 40px) 0 clamp(44px, 6vw, 76px); }
+  .shot img { width: 100%; height: auto; border: 1px solid rgba(138,0,0,.4); border-radius: var(--r); }
+  .shot figcaption { margin-top: 10px; font-size: 13px; color: rgba(138,0,0,.72); }
+  .pkg { list-style: none; margin: clamp(26px, 3vw, 40px) 0 clamp(44px, 6vw, 76px); padding: 0;
+    border-top: 1px solid var(--rule-ink); }
+  .pkg li { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 13px 0;
+    border-bottom: 1px solid var(--rule-ink); font-size: 14px; line-height: 1.55; }
+  .pkg li b { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .pkg li span { opacity: .85; }
+
+  /* how it works: three steps, each with its own art */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 2.5vw, 32px);
+    margin-bottom: clamp(44px, 6vw, 80px); }
+  .step img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; display: block;
+    border: 1px solid rgba(242,242,242,.28); border-radius: var(--r); }
+  .step .num { font-family: var(--mono); font-size: 11.5px; opacity: .65; margin-top: 18px; }
+  .step h3 { margin: 10px 0 8px; }
+  .step p { margin: 0; font-size: 13.5px; line-height: 1.6; color: rgba(242,242,242,.78); }
 
   /* install / code panes */
   .panes { margin: clamp(24px, 3vw, 36px) 0 clamp(44px, 6vw, 76px); }
@@ -237,8 +261,6 @@
     line-height: .95; letter-spacing: -.02em; opacity: .95; }
   .foot .meta { text-align: right; color: rgba(242,242,242,.7); }
   .foot .meta a { text-decoration: underline; text-underline-offset: 3px; }
-
-
 
   /* ---------- api ---------- */
   .api-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
@@ -291,8 +313,6 @@
   .star-actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .star-actions .btn.line { border-color: rgba(242,242,242,.45); }
 
-  .art-img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; }
-
   .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .split > *, .panes > *, .cards > * { min-width: 0; }
   pre, pre.win { max-width: 100%; overflow-x: auto; }
@@ -306,28 +326,36 @@
     .card, .btn, .tab, .ttab, .nav a { transition: color .18s ease, border-color .18s ease,
       background-color .18s ease, transform .18s ease; }
     .btn:hover { transform: translateY(-1px); }
-    .art-img { animation: artFloat 11s ease-in-out infinite; }
-    @keyframes artFloat {
-      0%, 100% { transform: translateY(-4px) scale(1); }
-      50% { transform: translateY(6px) scale(1.012); }
-    }
   }
 
   @media (max-width: 1120px) {
     .hero .grid { grid-template-columns: 1fr; }
-    .art { min-height: 380px; max-height: 440px; order: -1; }
-    .art-img { height: 100%; }
+    .art { order: 2; min-height: 0; aspect-ratio: 2 / 3; }
     .hero h1 { max-width: 20ch; }
+    .nav { gap: 16px; }
+    .nav nav { display: none; }
+    .nav-toggle { display: inline-flex; }
+    /* Dropdown rules live inside this breakpoint on purpose: if the menu is
+       open and the viewport grows past 1120px, the nav must return to its
+       inline row instead of floating as a dropdown. */
+    .nav.open .nav-toggle span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .nav.open .nav-toggle span:nth-child(2) { opacity: 0; }
+    .nav.open .nav-toggle span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+    .nav.open nav { display: flex; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column;
+      gap: 0; background: var(--red-deep); border-bottom: 1px solid var(--rule);
+      padding: 6px var(--pad) 10px; }
+    .nav.open nav a { padding: 12px 2px; border-bottom: 1px solid rgba(242,242,242,.12); }
+    .nav.open nav a:last-child { border-bottom: 0; }
   }
 
   @media (max-width: 980px) {
     .hero .grid { grid-template-columns: 1fr; }
-    .art { min-height: 300px; order: -1; }
     .cards { grid-template-columns: 1fr 1fr; }
+    .steps { grid-template-columns: 1fr; }
     .split { grid-template-columns: 1fr; }
     .strip .row { grid-template-columns: 1fr 1fr; }
-    .nav nav { display: none; }
     #editor { height: 520px; }
+    .pkg li { grid-template-columns: 1fr; gap: 2px; }
   }
   @media (max-width: 720px) {
     .sec-head { flex-direction: column; align-items: flex-start; gap: 14px; }
@@ -352,8 +380,10 @@
     #editor { height: 460px; }
     .frame-bar .right { display: none; }
     .hero .grid { padding-top: 34px; }
-    .art { min-height: 300px; max-height: 340px; }
+    .art { order: 2; min-height: 0; aspect-ratio: 2 / 3; }
     .strip .k { font-size: 28px; }
+    .btn { padding: 13px 18px; min-height: 44px; }
+    .nav-install { display: none; }
   }
 </style>
 </head>
@@ -362,22 +392,22 @@
 <header>
   <div class="wrap nav">
     <a class="brand" href="#top"><img class="mark" src="art/logo.svg" alt="" width="24" height="24" /><b>DockAnything</b></a>
-    <nav>
-      <a class="micro" href="#fitur">Fitur</a>
-      <a class="micro" href="#demo">Demo</a>
-      <a class="micro" href="#buat">Buat</a>
+    <nav id="site-nav">
+      <a class="micro" href="#fitur">Features</a>
+      <a class="micro" href="#platform">Platform</a>
+      <a class="micro" href="#how">How it works</a>
+      <a class="micro" href="#demo">Live demo</a>
       <a class="micro" href="#api">API</a>
-      <a class="micro" href="#install">Instalasi</a>
+      <a class="micro" href="#install">Install</a>
       <a class="micro" href="#mcp">AI / MCP</a>
-      <a class="micro" href="#build">Build</a>
-      <a class="micro" href="#bintang">Bintang</a>
     </nav>
     <div class="sp"></div>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span><span></span></button>
     <a class="btn line small star-btn" href="https://github.com/Maftuuh1922/dock-anything"
-       target="_blank" rel="noopener" title="Beri bintang di GitHub">
+       target="_blank" rel="noopener" title="Star on GitHub">
       <span class="star">★</span><span class="js-stars">—</span>
     </a>
-    <a class="btn line small" href="#install">Pasang</a>
+    <a class="btn line small nav-install" href="#install">Install</a>
   </div>
 </header>
 
@@ -387,16 +417,16 @@
   <section class="hero">
     <div class="wrap grid">
       <div>
-        <div class="eyebrow micro"><span class="dash"></span> Open source · MIT · zero dependency</div>
-        <h1>Editor DOCX yang tumbuh bersama dokumenmu.</h1>
+        <div class="eyebrow micro"><span class="dash"></span> Open source · MIT · zero dependencies</div>
+        <h1>The browser document editor, <em>the Dock way.</em></h1>
         <p class="lead">
-          Engine OOXML sendiri — parser ZIP, parser XML, model dokumen, serializer, renderer —
-          dan ribbon yang mengikuti Microsoft Word. Dokumen yang sama bisa dibaca dan disunting
-          AI lewat MCP.
+          DockAnything is a Word-style DOCX editor that runs in the browser — with its own
+          OOXML engine, no Office needed. One package: CLI + MCP + REST + agent kit + AI chat
+          + embeddable SDK + prompt pack.
         </p>
         <div class="cta">
-          <a class="btn solid" href="#install">Install via terminal</a>
-          <a class="btn line" href="#demo">Coba demo</a>
+          <a class="btn solid" href="#install">Install from the terminal</a>
+          <a class="btn line" href="#demo">Try the live demo</a>
         </div>
 
         <div class="term">
@@ -405,7 +435,7 @@
 cd dock-anything &amp;&amp; npm link">Linux / macOS</button>
             <button class="ttab" role="tab" aria-selected="false" data-cmd="git clone https://github.com/Maftuuh1922/dock-anything
 cd dock-anything; npm link">Windows</button>
-            <button class="ttab" role="tab" aria-selected="false" data-cmd="node bin/dock.js serve 8000">tanpa install</button>
+            <button class="ttab" role="tab" aria-selected="false" data-cmd="node bin/dock.js serve 8000">No install</button>
           </div>
           <div class="term-body">
             <code id="termcmd">git clone https://github.com/Maftuuh1922/dock-anything
@@ -416,10 +446,7 @@ cd dock-anything &amp;&amp; npm link</code>
       </div>
 
       <div class="art">
-        <div class="halo"></div>
-        <div class="halo two"></div>
-        <img class="art-img" src="art/hero.svg" alt="Ilustrasi dokumen di dalam cincin orbit" />
-
+        <img class="art-img" src="assets/hero-art.jpg" alt="A writer at a desk, documents and light — the DockAnything editor at work" width="1200" height="1800" />
       </div>
     </div>
   </section>
@@ -427,23 +454,112 @@ cd dock-anything &amp;&amp; npm link</code>
   <!-- STATS -->
   <div class="strip">
     <div class="wrap row">
-      <div class="cell"><div class="k">100</div><div class="l micro">cek lulus</div></div>
-      <div class="cell"><div class="k">14</div><div class="l micro">tool MCP</div></div>
-      <div class="cell"><div class="k">0</div><div class="l micro">dependency</div></div>
-      <div class="cell"><div class="k">2</div><div class="l micro">endpoint backend</div></div>
+      <div class="cell"><div class="k">708</div><div class="l micro">automated checks passing</div></div>
+      <div class="cell"><div class="k">26</div><div class="l micro">MCP tools</div></div>
+      <div class="cell"><div class="k">0</div><div class="l micro">dependencies</div></div>
+      <div class="cell"><div class="k">15</div><div class="l micro">REST endpoints</div></div>
     </div>
   </div>
+
+  <!-- FEATURES -->
+  <section id="fitur" class="red">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">01 — Features</div>
+          <h2>Everything that actually runs.</h2>
+        </div>
+        <p>Every button writes real OOXML that Word, LibreOffice, or Google Docs can open.</p>
+      </div>
+      <div class="cards">
+        <article class="card"><img src="assets/feature-01.jpg" alt="" width="760" height="507" />
+          <div class="card-body"><div class="num">01</div><h3>Word-style ribbon</h3>
+          <p>Home, Insert, Layout, Review — Clipboard, Font, Paragraph, Styles, and Editing groups.</p></div></article>
+        <article class="card"><img src="assets/feature-02.jpg" alt="" width="760" height="507" />
+          <div class="card-body"><div class="num">02</div><h3>Character formatting</h3>
+          <p>Bold, italic, underline, strikethrough, sub/superscript, color, highlight, size, and per-run fonts.</p></div></article>
+        <article class="card"><img src="assets/feature-03.jpg" alt="" width="760" height="507" />
+          <div class="card-body"><div class="num">03</div><h3>Real OOXML lists</h3>
+          <p><span class="mono">w:numPr</span> with a <span class="mono">numbering.xml</span> injected automatically when it is missing.</p></div></article>
+        <article class="card"><img src="assets/feature-04.jpg" alt="" width="760" height="507" />
+          <div class="card-body"><div class="num">04</div><h3>Pages &amp; margins</h3>
+          <p>Pagination measures real heights; margins come from <span class="mono">sectPr</span>; Letter/A4, portrait and landscape.</p></div></article>
+        <article class="card"><img src="assets/feature-05.jpg" alt="" width="760" height="507" />
+          <div class="card-body"><div class="num">05</div><h3>Tables</h3>
+          <p>Insert up to 8×8, real table rendering, colored text, highlights, and links from the source file.</p></div></article>
+        <article class="card"><img src="assets/feature-06.jpg" alt="" width="760" height="507" />
+          <div class="card-body"><div class="num">06</div><h3>Track changes</h3>
+          <p><span class="mono">w:ins</span> / <span class="mono">w:del</span> with author and date, plus accept and reject.</p></div></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLATFORM -->
+  <section id="platform" class="paper">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">02 — Platform</div>
+          <h2>One package, every surface.</h2>
+        </div>
+        <p>The same document model serves the editor, the terminal, and your agents. Pick the
+          surface that fits the job — the document stays one model.</p>
+      </div>
+      <div class="split">
+        <ul class="pkg">
+          <li><b>CLI</b><span><span class="mono">dock generate</span>, <span class="mono">serve</span>, <span class="mono">mcp</span>, <span class="mono">build</span>, <span class="mono">check</span> — scriptable from any shell.</span></li>
+          <li><b>MCP server</b><span>16 tools: open, read, replace, format, review, and save DOCX from any agent.</span></li>
+          <li><b>REST API</b><span>Render, convert, and batch over HTTP, with an OpenAPI contract.</span></li>
+          <li><b>Agent kit</b><span><span class="mono">dock kit</span> scaffolds AGENTS.md, a skill, and <span class="mono">.mcp.json</span> into any project.</span></li>
+          <li><b>AI chat</b><span>Chat with the document in the editor; the chat calls the same tools.</span></li>
+          <li><b>Embeddable SDK</b><span>Drop the editor into any page or SaaS with one snippet.</span></li>
+          <li><b>Prompt pack</b><span>Copy-ready prompts for agents, shipped in <span class="mono">prompts/</span>.</span></li>
+        </ul>
+        <figure class="shot">
+          <img src="assets/editor-ui.jpg" alt="The DockAnything editor: Word-style ribbon above a real document page" width="1200" height="750" />
+          <figcaption>The real editor — ribbon, pages, tables, track changes. No mockup.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="how" class="red">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="idx micro">03 — How it works</div>
+          <h2>From an idea to a document in three steps.</h2>
+        </div>
+        <p>No account, no upload, no Office. The document is yours from the first keystroke.</p>
+      </div>
+      <div class="steps">
+        <div class="step"><img src="assets/feature-01.jpg" alt="" width="760" height="507" />
+          <div class="num">Step 01</div><h3>Describe it</h3>
+          <p>Type what you need — an invoice, a letter, a report — or pick a template.
+            DockAnything builds a real document model, not a picture of one.</p></div>
+        <div class="step"><img src="assets/editor-ui.jpg" alt="The DockAnything editor open on a document" width="1200" height="750" />
+          <div class="num">Step 02</div><h3>Edit it in the browser</h3>
+          <p>The Word-style editor opens your document: ribbon, pages, tables, and track
+            changes, with every keystroke writing OOXML.</p></div>
+        <div class="step"><img src="assets/feature-05.jpg" alt="" width="760" height="507" />
+          <div class="num">Step 03</div><h3>Verify and export</h3>
+          <p>Check the document, accept the tracked changes, and export DOCX, HTML, or
+            Markdown — or hand it to an agent over MCP and REST.</p></div>
+      </div>
+    </div>
+  </section>
 
   <!-- DEMO -->
   <section id="demo" class="paper">
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">01 — Demo</div>
-          <h2>Dokumen asli, editor asli.</h2>
+          <div class="idx micro">04 — Live demo</div>
+          <h2>A real document, a real editor.</h2>
         </div>
-        <p>Editor di bawah memuat <span class="mono">sample.docx</span> dari repo. Ketik, tebalkan teks,
-          buat daftar, sisip tabel — semuanya menulis OOXML.</p>
+        <p>The editor below loads <span class="mono">sample.docx</span> from the repo. Type, bold text,
+          make a list, insert a table — everything writes OOXML.</p>
       </div>
       <div class="frame">
         <div class="frame-bar">
@@ -456,7 +572,7 @@ cd dock-anything &amp;&amp; npm link</code>
              data-src="sample.docx"
              data-locale="id"
              data-file-name="sample.docx"
-             data-user-name="Pengunjung"></div>
+             data-user-name="Visitor"></div>
       </div>
     </div>
   </section>
@@ -466,32 +582,32 @@ cd dock-anything &amp;&amp; npm link</code>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">02 — Buat apa saja</div>
-          <h2>Ketik apa pun. Jadi dokumen.</h2>
+          <div class="idx micro">05 — Make anything</div>
+          <h2>Type anything. Get a document.</h2>
         </div>
-        <p>Satu kotak untuk semua: faktur, surat, laporan, CV, proposal, notulen, kontrak, SOP.
-          Ditulis langsung ke OOXML dan dimuat ke editor di atas — bukan pratinjau gambar.</p>
+        <p>One box for everything: invoice, letter, report, CV, proposal, minutes, contract, SOP.
+          Written straight to OOXML and loaded into the editor above — not an image preview.</p>
       </div>
 
       <form class="maker" id="makerForm" autocomplete="off">
-        <label class="maker-label micro" for="makerInput">Mau bikin apa?</label>
+        <label class="maker-label micro" for="makerInput">What do you want to make?</label>
         <div class="maker-row">
           <input id="makerInput" type="text"
-                 placeholder="contoh: invoice kopi susu 3 item untuk PT Senja / surat izin sakit / laporan minggu 49" />
-          <button class="btn solid" type="submit">Buat dokumen</button>
+                 placeholder="e.g. invoice for 3 coffees for PT Senja / sick-leave letter / week 49 report" />
+          <button class="btn solid" type="submit">Make document</button>
         </div>
         <div class="chips" id="makerChips">
           <button type="button" class="chip" data-tpl="invoice">Invoice</button>
-          <button type="button" class="chip" data-tpl="surat">Surat resmi</button>
-          <button type="button" class="chip" data-tpl="laporan">Laporan</button>
+          <button type="button" class="chip" data-tpl="surat">Formal letter</button>
+          <button type="button" class="chip" data-tpl="laporan">Report</button>
           <button type="button" class="chip" data-tpl="cv">CV</button>
           <button type="button" class="chip" data-tpl="proposal">Proposal</button>
-          <button type="button" class="chip" data-tpl="notulen">Notulen</button>
-          <button type="button" class="chip" data-tpl="kontrak">Kontrak</button>
+          <button type="button" class="chip" data-tpl="notulen">Minutes</button>
+          <button type="button" class="chip" data-tpl="kontrak">Contract</button>
           <button type="button" class="chip" data-tpl="sop">SOP</button>
         </div>
         <p class="maker-status micro" id="makerStatus" role="status" aria-live="polite">
-          8 template siap. Pilih chip atau ketik bebas.
+          8 templates ready. Pick a chip or type freely.
         </p>
       </form>
     </div>
@@ -502,11 +618,11 @@ cd dock-anything &amp;&amp; npm link</code>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">03 — API</div>
-          <h2>REST untuk dokumen.</h2>
+          <div class="idx micro">06 — API</div>
+          <h2>REST for documents.</h2>
         </div>
-        <p>Satu JSON masuk, keluar DOCX, PDF, HTML, Markdown, atau JSON. Jalankan <span class="mono">dock serve</span>
-          lalu panggil dari mana saja — curl, Python, Node, n8n, agent apa pun.</p>
+        <p>One JSON in, DOCX, HTML, Markdown, or JSON out. Run <span class="mono">dock serve</span>
+          and call it from anywhere — curl, Python, Node, n8n, any agent.</p>
       </div>
 
       <div class="split">
@@ -521,22 +637,22 @@ cd dock-anything &amp;&amp; npm link</code>
               <div class="term-body">
                 <code id="api-docx">curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
   -H 'content-type: application/json' \
-  -d '{"title":"Faktur","blocks":[
+  -d '{"title":"Invoice","blocks":[
        {"type":"table","header":["Item","Qty"],
-        "rows":[["Kopi","3"]]}]}' \
-  -o faktur.docx</code>
+        "rows":[["Coffee","3"]]}]}' \
+  -o invoice.docx</code>
                 <code id="api-md" hidden>curl -X POST 'http://localhost:8000/api/v1/render?format=md' \
   -H 'content-type: application/json' \
-  -d '{"title":"Catatan","blocks":[
-       {"type":"list","items":["satu","dua"]}]}'</code>
+  -d '{"title":"Notes","blocks":[
+       {"type":"list","items":["one","two"]}]}'</code>
                 <code id="api-convert" hidden>curl -X POST 'http://localhost:8000/api/v1/convert?from=md&to=docx' \
-  --data-binary @catatan.md -o catatan.docx</code>
+  --data-binary @notes.md -o notes.docx</code>
               </div>
             </div>
             <div class="api-actions">
               <a class="btn line" href="http://localhost:8000/api/v1/openapi.json">openapi.json</a>
               <a class="btn line" href="http://localhost:8000/api/v1/schema">schema</a>
-              <a class="btn line" href="https://github.com/Maftuuh1922/dock-anything/tree/master/prompts">prompt agent</a>
+              <a class="btn line" href="https://github.com/Maftuuh1922/dock-anything/tree/master/prompts">agent prompts</a>
             </div>
           </div>
         </div>
@@ -544,17 +660,20 @@ cd dock-anything &amp;&amp; npm link</code>
         <div class="panes">
           <div class="pane on">
             <table class="api-table">
-              <thead><tr><th>Endpoint</th><th>Guna</th></tr></thead>
+              <thead><tr><th>Endpoint</th><th>Use</th></tr></thead>
               <tbody>
-                <tr><td><span class="mono">POST /render</span></td><td>spec → docx · html · md · json · pdf</td></tr>
-                <tr><td><span class="mono">POST /convert</span></td><td>md · csv · html · txt → dokumen</td></tr>
-                <tr><td><span class="mono">POST /batch</span></td><td>100 dokumen → satu .zip</td></tr>
-                <tr><td><span class="mono">GET /templates</span></td><td>8 template bawaan</td></tr>
-                <tr><td><span class="mono">GET /schema</span></td><td>JSON Schema blok</td></tr>
+                <tr><td><span class="mono">POST /render</span></td><td>spec → docx · html · md · json</td></tr>
+                <tr><td><span class="mono">POST /convert</span></td><td>md · csv · html · txt → document</td></tr>
+                <tr><td><span class="mono">POST /batch</span></td><td>100 documents → one .zip</td></tr>
+                <tr><td><span class="mono">POST /chat</span></td><td>chat with a document</td></tr>
+                <tr><td><span class="mono">GET /templates</span></td><td>8 built-in templates</td></tr>
+                <tr><td><span class="mono">GET /prompts</span></td><td>agent prompt pack</td></tr>
+                <tr><td><span class="mono">GET /schema</span></td><td>block JSON Schema</td></tr>
+                <tr><td><span class="mono">GET /openapi.json</span></td><td>OpenAPI 3.1 contract</td></tr>
               </tbody>
             </table>
             <div class="api-kit">
-              <div class="micro">Untuk agent</div>
+              <div class="micro">For agents</div>
               <pre class="win small"><button class="copy" data-target="kitcmd">copy</button><code id="kitcmd">dock kit .
 # AGENTS.md · .agent/skills/dock-anything/SKILL.md · .mcp.json</code></pre>
             </div>
@@ -564,71 +683,40 @@ cd dock-anything &amp;&amp; npm link</code>
     </div>
   </section>
 
-  <!-- FEATURES -->
-  <section id="fitur" class="red">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="idx micro">04 — Fitur</div>
-          <h2>Yang benar-benar jalan.</h2>
-        </div>
-        <p>Setiap tombol menulis OOXML asli yang bisa dibuka Word, LibreOffice, atau Google Docs.</p>
-      </div>
-      <div class="cards">
-        <div class="card"><div class="num">01</div><h3>Ribbon ala Word</h3>
-          <p>Beranda, Sisipkan, Tata Letak, Tinjau — grup Papan Klip, Font, Paragraf, Gaya, Pengeditan.</p></div>
-        <div class="card"><div class="num">02</div><h3>Format karakter</h3>
-          <p>Tebal, miring, garis bawah, coret, sub/superskrip, warna, sorot, ukuran, jenis font per-run.</p></div>
-        <div class="card"><div class="num">03</div><h3>Daftar OOXML asli</h3>
-          <p><span class="mono">w:numPr</span> dengan <span class="mono">numbering.xml</span> yang diinjeksi otomatis bila belum ada.</p></div>
-        <div class="card"><div class="num">04</div><h3>Halaman &amp; margin</h3>
-          <p>Paginasi mengukur tinggi nyata, margin dari <span class="mono">sectPr</span>, orientasi dan ukuran Letter/A4.</p></div>
-        <div class="card"><div class="num">05</div><h3>Tabel</h3>
-          <p>Sisip 8×8, render tabel asli, teks berwarna, highlight, dan tautan dari file sumber.</p></div>
-        <div class="card"><div class="num">06</div><h3>Track changes</h3>
-          <p><span class="mono">w:ins</span> / <span class="mono">w:del</span> dengan penulis dan tanggal, plus terima/tolak.</p></div>
-        <div class="card"><div class="num">07</div><h3>Style Word asli</h3>
-          <p>Paket DOCX membawa <span class="mono">styles.xml</span> + rels, jadi Title, Heading 1–3, Quote tampil benar di Word.</p></div>
-        <div class="card"><div class="num">08</div><h3>Ekspor PDF</h3>
-          <p><span class="mono">dock pdf</span> dan <span class="mono">/api/v1/render?format=pdf</span> — render via Chromium lokal, tanpa dependensi npm.</p></div>
-      </div>
-    </div>
-  </section>
-
   <!-- INSTALL -->
   <section id="install" class="paper">
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">05 — Install</div>
-          <h2>Tiga cara, satu perintah.</h2>
+          <div class="idx micro">07 — Install</div>
+          <h2>Three ways, one command.</h2>
         </div>
-        <p>Node 18+ saja. Tidak ada dependency yang perlu di-install — clone lalu jalankan.</p>
+        <p>Node 18+ is all you need. No dependencies to install — clone and run.</p>
       </div>
       <div class="panes">
         <div class="tabs" role="tablist">
-          <button class="tab" role="tab" aria-selected="true" data-pane="p1">CLI global</button>
-          <button class="tab" role="tab" aria-selected="false" data-pane="p2">Clone &amp; jalankan</button>
-          <button class="tab" role="tab" aria-selected="false" data-pane="p3">Pasang di web</button>
+          <button class="tab" role="tab" aria-selected="true" data-pane="p1">Global CLI</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="p2">Clone &amp; run</button>
+          <button class="tab" role="tab" aria-selected="false" data-pane="p3">Embed on the web</button>
         </div>
 
         <div class="pane" id="p1">
 <pre class="win"><button class="copy" data-target="c1">copy</button><code id="c1">git clone https://github.com/Maftuuh1922/dock-anything
 cd dock-anything
-npm link            # daftarkan perintah `dock`
+npm link            # register the `dock` command
 
 dock serve 8000     # http://127.0.0.1:8000
-dock mcp ~/docs     # server MCP untuk AI agent
-dock build          # build halaman ini
+dock mcp ~/docs     # MCP server for AI agents
+dock build          # build this page
 dock check file.docx</code></pre>
         </div>
 
         <div class="pane" id="p2" hidden>
 <pre class="win"><button class="copy" data-target="c2">copy</button><code id="c2">git clone https://github.com/Maftuuh1922/dock-anything
 cd dock-anything
-node server/http.js 8000     # demo + 2 endpoint
+node server/http.js 8000     # demo + 2 endpoints
 node server/mcp.js           # MCP (stdio)
-node tests/engine.test.mjs   # 31 cek</code></pre>
+node tests/engine.test.mjs   # 31 checks</code></pre>
         </div>
 
         <div class="pane" id="p3" hidden>
@@ -641,8 +729,8 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
 &lt;script src="engine/docx.js"&gt;&lt;/script&gt;
 &lt;script src="engine/ops.js"&gt;&lt;/script&gt;
 &lt;script src="editor/dock-anything.js"&gt;&lt;/script&gt;</code></pre>
-          <p class="note">Backend cukup dua endpoint: <span class="mono">GET /doc</span> mengirim byte
-            <span class="mono">.docx</span>, <span class="mono">POST /save</span> menerimanya kembali.</p>
+          <p class="note">The backend needs just two endpoints: <span class="mono">GET /doc</span> sends
+            <span class="mono">.docx</span> bytes, <span class="mono">POST /save</span> takes them back.</p>
         </div>
       </div>
     </div>
@@ -653,11 +741,11 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">06 — AI / MCP</div>
-          <h2>Agent yang menyunting dokumen.</h2>
+          <div class="idx micro">08 — AI / MCP</div>
+          <h2>Agents that edit documents.</h2>
         </div>
-        <p>Satu server MCP: Hermes, Claude Code, opencode, atau Cursor bisa membaca dan menulis DOCX
-          dengan struktur asli.</p>
+        <p>One MCP server: Hermes, Claude Code, opencode, or Cursor can read and write DOCX
+          with its native structure.</p>
       </div>
 
       <div class="split">
@@ -671,23 +759,30 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
     }
   }
 }</code></pre>
-          <p class="note">Path dikurung di dalam <span class="mono">DOCK_WORKSPACE</span>;
-            <span class="mono">../../etc/passwd</span> ditolak. Perubahan baru ditulis saat
+          <p class="note">Paths are confined to <span class="mono">DOCK_WORKSPACE</span>;
+            <span class="mono">../../etc/passwd</span> is rejected. Changes are only written on
             <span class="mono">dock_save</span>.</p>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Tool</th><th>Kegunaan</th></tr></thead>
+            <thead><tr><th>Tool</th><th>Use</th></tr></thead>
             <tbody>
-              <tr><td><code>dock_open</code></td><td>buka file, ringkasan struktur</td></tr>
-              <tr><td><code>dock_read</code></td><td>teks penuh atau satu paragraf</td></tr>
-              <tr><td><code>dock_structure</code></td><td>blok + id + gaya + teks</td></tr>
-              <tr><td><code>dock_replace</code></td><td>cari &amp; ganti, bisa tracked</td></tr>
-              <tr><td><code>dock_set_paragraph</code></td><td>rata, gaya, inden, spasi</td></tr>
-              <tr><td><code>dock_set_list</code></td><td>bullet / nomor / hapus</td></tr>
-              <tr><td><code>dock_insert_table</code></td><td>tabel baris × kolom</td></tr>
-              <tr><td><code>dock_set_page</code></td><td>margin, orientasi, kertas</td></tr>
-              <tr><td><code>dock_save</code></td><td>tulis kembali ke .docx</td></tr>
+              <tr><td><code>dock_generate</code></td><td>build a document from a spec</td></tr>
+              <tr><td><code>dock_open</code></td><td>open a file, structure summary</td></tr>
+              <tr><td><code>dock_read</code></td><td>full text or one paragraph</td></tr>
+              <tr><td><code>dock_structure</code></td><td>blocks + ids + styles + text</td></tr>
+              <tr><td><code>dock_replace</code></td><td>find &amp; replace, can be tracked</td></tr>
+              <tr><td><code>dock_insert_paragraph</code></td><td>insert a paragraph</td></tr>
+              <tr><td><code>dock_delete_block</code></td><td>delete a block</td></tr>
+              <tr><td><code>dock_format</code></td><td>character and paragraph format</td></tr>
+              <tr><td><code>dock_review</code></td><td>accept / reject tracked changes</td></tr>
+              <tr><td><code>dock_save</code></td><td>write back to .docx</td></tr>
+              <tr><td><code>dock_list</code></td><td>list documents in the workspace</td></tr>
+              <tr><td><code>dock_set_paragraph</code></td><td>align, style, indent, spacing</td></tr>
+              <tr><td><code>dock_set_list</code></td><td>bullets / numbers / remove</td></tr>
+              <tr><td><code>dock_insert_table</code></td><td>rows × columns table</td></tr>
+              <tr><td><code>dock_set_page</code></td><td>margins, orientation, paper</td></tr>
+              <tr><td><code>dock_chat</code></td><td>chat with the document</td></tr>
             </tbody>
           </table>
         </div>
@@ -701,19 +796,19 @@ node tests/engine.test.mjs   # 31 cek</code></pre>
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="idx micro">07 — Build</div>
-          <h2>Halaman ini hasil build.</h2>
+          <div class="idx micro">09 — Build</div>
+          <h2>This page is a build result.</h2>
         </div>
-        <p>Skrip build menstempel versi dan ukuran engine, lalu menyalin engine + editor ke
-          <span class="mono">docs/</span> supaya bisa disajikan dari satu folder.</p>
+        <p>The build script stamps the version and the engine size, then copies the engine and
+          the editor into <span class="mono">docs/</span> so the whole site serves from one folder.</p>
       </div>
       <div class="panes">
 <pre class="win"><button class="copy" data-target="c5">copy</button><code id="c5">npm run build            # → docs/index.html + engine + editor
-npm test                 # engine · mcp · e2e
-npx serve docs           # pratinjau lokal</code></pre>
+npm test                 # engine · mcp · api · cli · e2e
+npx serve docs           # local preview</code></pre>
       </div>
-      <p class="note">Siap dipasang di GitHub Pages (branch <span class="mono">master</span>, folder
-        <span class="mono">/docs</span>), Netlify, Vercel, atau server statis apa pun.</p>
+      <p class="note">Ready for GitHub Pages (<span class="mono">master</span> branch,
+        <span class="mono">/docs</span> folder), Netlify, Vercel, or any static host.</p>
     </div>
   </section>
 </main>
@@ -721,17 +816,17 @@ npx serve docs           # pratinjau lokal</code></pre>
 <section id="bintang" class="starband">
   <div class="wrap starrow">
     <div>
-      <div class="micro star-kicker">Dukung proyek ini</div>
-      <div class="star-title">Beri bintang di GitHub.</div>
+      <div class="micro star-kicker">Support this project</div>
+      <div class="star-title">Give it a star on GitHub.</div>
     </div>
     <div class="star-actions">
       <a class="btn solid" href="https://github.com/Maftuuh1922/dock-anything"
          target="_blank" rel="noopener">
-        <span class="star">★</span> Beri bintang
+        <span class="star">★</span> Give it a star
       </a>
       <a class="btn line" href="https://github.com/Maftuuh1922/dock-anything/stargazers"
          target="_blank" rel="noopener">
-        <span class="js-stars">—</span> bintang
+        <span class="js-stars">—</span> stars
       </a>
     </div>
   </div>
@@ -741,13 +836,29 @@ npx serve docs           # pratinjau lokal</code></pre>
   <div class="wrap foot">
     <div class="wordmark">DockAnything</div>
     <div class="meta micro">
-      MIT · v{{VERSION}} · zero dependency<br />
+      MIT · v{{VERSION}} · zero dependencies<br />
       <a href="https://github.com/Maftuuh1922/dock-anything">github.com/Maftuuh1922/dock-anything</a>
     </div>
   </div>
 </footer>
 
 <script>
+  // mobile nav: hamburger toggles the section links as a dropdown panel
+  var navToggle = document.querySelector('.nav-toggle');
+  var navBar = document.querySelector('.wrap.nav');
+  if (navToggle && navBar) {
+    navToggle.addEventListener('click', function () {
+      var open = navBar.classList.toggle('open');
+      navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    navBar.querySelectorAll('nav a').forEach(function (a) {
+      a.addEventListener('click', function () {
+        navBar.classList.remove('open');
+        navToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+  }
+
   // install tabs (hero terminal + install panes)
   document.querySelectorAll('.ttab').forEach(function (t) {
     t.addEventListener('click', function () {
@@ -777,7 +888,7 @@ npx serve docs           # pratinjau lokal</code></pre>
   }).catch(function () {});
 
   // scroll reveal
-  var revealables = document.querySelectorAll('.sec-head, .card, .frame, .panes, .split, .strip .cell');
+  var revealables = document.querySelectorAll('.sec-head, .card, .step, .shot, .frame, .panes, .split, .strip .cell');
   if ('IntersectionObserver' in window) {
     revealables.forEach(function (el) { el.classList.add('reveal'); });
     var io = new IntersectionObserver(function (entries) {

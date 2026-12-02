@@ -1,10 +1,11 @@
 /*
  * Web E2E: Word-style editor in real Chromium.
  * Run: node tests/e2e.test.mjs
+ * Skips cleanly (exit 0) when Playwright / the Chromium binary is absent.
  */
-import { chromium } from '/data/home/flower-web/node_modules/playwright-core/index.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,17 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = 8293;
 const BASE = `http://127.0.0.1:${PORT}`;
 const CHROME = '/data/home/.hermes/tools/chromium-1208/chrome-linux64/chrome';
+
+let chromium = null;
+try {
+  ({ chromium } = await import('/data/home/flower-web/node_modules/playwright-core/index.mjs'));
+} catch {
+  chromium = null;
+}
+if (!chromium || !fs.existsSync(CHROME)) {
+  console.log('SKIP web e2e: playwright/chromium not available in this environment');
+  process.exit(0);
+}
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -125,6 +137,36 @@ try {
   check('Insert table adds a table', afterTables === beforeTables + 1,
     `${beforeTables} → ${afterTables}`);
 
+  // 7b. insert picture via Insert tab (same op as CLI `dock image insert`)
+  const pngPath = path.join(os.tmpdir(), 'dock-e2e-1x1.png');
+  fs.writeFileSync(pngPath, Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+    'base64'));
+  await page.click('.dock-tab[data-tab="insert"]');
+  await page.setInputFiles('input[type="file"][accept*="image"]', pngPath);
+  const imgShown = await page.waitForSelector('.dock-p img.dock-img', { timeout: 5000 })
+    .then(() => true).catch(() => false);
+  check('Insert picture renders an image', imgShown);
+
+  // 7c. typing, then a DOM→model flush (Ctrl+A), keeps the picture in the model
+  await page.click('.dock-p');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' KEEP-IMG');
+  await page.keyboard.press('Control+A');
+  const kept = await page.evaluate(() => {
+    const doc = document.getElementById('editor').__dock.document;
+    let n = 0, typed = false;
+    const walk = (blocks) => blocks.forEach((b) => {
+      if (b.type === 'paragraph') {
+        (b.runs || []).forEach((r) => { if (r.image) n++; });
+        if ((b.runs || []).map((r) => r.text || '').join('').includes('KEEP-IMG')) typed = true;
+      } else if (b.type === 'table') b.rows.forEach((row) => row.forEach((c) => walk(c.blocks)));
+    });
+    walk(doc.blocks);
+    return { n, typed };
+  });
+  check('Typing + flush keeps the picture in the model', kept.n === 1 && kept.typed, JSON.stringify(kept));
+
   // 8. find & replace
   await page.click('.dock-tab[data-tab="home"]');
   await page.evaluate(() => {
@@ -197,6 +239,8 @@ assert z.testzip() is None
 d = z.read('word/document.xml').decode('utf-8')
 xml.dom.minidom.parseString(d)
 assert 'DOCK-REPLACED' in d or 'DOCK-E2E' in d, 'typed text missing'
+assert d.count('<w:drawing') == 1, 'inserted drawing lost on save'
+assert 'word/media/image1.png' in z.namelist(), 'image media lost on save'
 num = 'word/numbering.xml' in z.namelist()
 print('valid docx, entries=%d, numbering=%s' % (len(z.namelist()), num))
 `, savedFile], { encoding: 'utf8' }).trim();

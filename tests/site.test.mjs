@@ -2,8 +2,8 @@
  * Landing page test: build output renders, demo editor mounts, tabs/copy work.
  * Run: node tests/site.test.mjs
  */
-import { chromium } from '/data/home/flower-web/node_modules/playwright-core/index.mjs';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,17 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = 8301;
 const BASE = `http://127.0.0.1:${PORT}`;
 const CHROME = '/data/home/.hermes/tools/chromium-1208/chrome-linux64/chrome';
+
+let chromium = null;
+try {
+  ({ chromium } = await import('/data/home/flower-web/node_modules/playwright-core/index.mjs'));
+} catch {
+  chromium = null;
+}
+if (!chromium || !fs.existsSync(CHROME)) {
+  console.log('SKIP site test: playwright/chromium not available in this environment');
+  process.exit(0);
+}
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -59,10 +70,74 @@ try {
     `${meta.description.length} chars, ${meta.keywords.split(',').length} keywords`);
   check('schema.org JSON-LD present', meta.ld);
   check('all sections render',
-    ['fitur', 'demo', 'install', 'mcp', 'build'].every((s) => meta.sections.includes(s)),
+    ['fitur', 'demo', 'install', 'mcp', 'build', 'platform', 'how'].every((s) => meta.sections.includes(s)),
     meta.sections.join(','));
   check('version stamped (not a placeholder)',
     /v\d+\.\d+\.\d+/.test(meta.version), meta.version.trim());
+
+  // ticket #19: Hermes hero — two-column grid, GPT portrait art 1200x1800
+  const hero = await page.evaluate(() => {
+    const img = document.querySelector('.hero .art-img');
+    const grid = document.querySelector('.hero .grid');
+    return {
+      src: img ? img.getAttribute('src') : '',
+      natural: img ? [img.naturalWidth, img.naturalHeight] : [0, 0],
+      complete: !!img && img.complete && img.naturalWidth > 0,
+      cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      lang: document.documentElement.lang,
+    };
+  });
+  check('hero uses the GPT portrait art (1200x1800)',
+    hero.complete && hero.natural[0] === 1200 && hero.natural[1] === 1800,
+    `${hero.src} ${hero.natural.join('x')}`);
+  check('hero is two columns on desktop', hero.cols === 2, `${hero.cols} columns`);
+  check('page copy is English', hero.lang === 'en', `lang=${hero.lang}`);
+
+  // ticket #19: six feature cards, each with its own landscape art 760x507
+  const feats = await page.evaluate(() => Array.from(document.querySelectorAll('#fitur .card')).map((c) => {
+    const img = c.querySelector('img');
+    return {
+      src: img ? img.getAttribute('src') : '',
+      natural: img ? [img.naturalWidth, img.naturalHeight] : [0, 0],
+      ok: !!img && img.complete && img.naturalWidth > 0,
+      title: (c.querySelector('h3') || {}).textContent || '',
+    };
+  }));
+  check('six feature cards, each with its own art',
+    feats.length === 6 && feats.every((f) => f.ok && f.natural[0] === 760 && f.natural[1] === 507),
+    feats.map((f) => `${f.src.split('/').pop()} ${f.natural.join('x')}`).join(', '));
+  check('feature art is distinct per card',
+    new Set(feats.map((f) => f.src)).size === 6, feats.map((f) => f.src).join(','));
+
+  // ticket #19: Platform section shows a screenshot of the real editor UI
+  const platform = await page.evaluate(() => {
+    const img = document.querySelector('#platform img');
+    return {
+      src: img ? img.getAttribute('src') : '',
+      ok: !!img && img.complete && img.naturalWidth >= 1000,
+      natural: img ? [img.naturalWidth, img.naturalHeight] : [0, 0],
+      copy: (document.querySelector('#platform') || {}).innerText || '',
+    };
+  });
+  check('platform section shows a real editor screenshot',
+    platform.ok && /editor-ui\.jpg/.test(platform.src),
+    `${platform.src} ${platform.natural.join('x')}`);
+  check('platform names the one package',
+    /CLI/.test(platform.copy) && /MCP/.test(platform.copy) && /REST/.test(platform.copy) &&
+    /AI chat/.test(platform.copy) && /SDK/.test(platform.copy) && /prompt pack/.test(platform.copy),
+    platform.copy.slice(0, 120).replace(/\n/g, ' '));
+
+  // ticket #19: three how-it-works steps, each with art or a screenshot
+  const steps = await page.evaluate(() => Array.from(document.querySelectorAll('#how .step')).map((s) => {
+    const img = s.querySelector('img');
+    return {
+      ok: !!img && img.complete && img.naturalWidth > 0,
+      title: (s.querySelector('h3') || {}).textContent || '',
+    };
+  }));
+  check('three how-it-works steps, each with art',
+    steps.length === 3 && steps.every((s) => s.ok),
+    steps.map((s) => s.title).join(' / '));
 
   // demo editor inside the page
   const ready = await page.waitForSelector('#editor[data-dock-state="ready"]', { timeout: 30000 })
@@ -153,18 +228,29 @@ try {
     await sleep(300);
     const m = await p2.evaluate(() => {
       const img = document.querySelector('.art-img');
+      const art = document.querySelector('.hero .art');
+      const h1 = document.querySelector('.hero h1');
+      const ar = art.getBoundingClientRect(), hr = h1.getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth - window.innerWidth,
         artOk: !!img && img.complete && img.naturalWidth > 0,
         navHidden: getComputedStyle(document.querySelector('.nav nav')).display === 'none',
         h1: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize),
         tableScroll: getComputedStyle(document.querySelector('.table-wrap')).overflowX,
+        // ticket #19: on narrow screens the art sits below the headline, full-width
+        artBelow: ar.top >= hr.bottom - 1,
+        artWidth: Math.round(ar.width),
+        viewport: window.innerWidth,
       };
     });
     check(`${vp.name}: no horizontal overflow`, m.overflow <= 1, `${m.overflow}px`);
     check(`${vp.name}: hero art loads`, m.artOk);
     check(`${vp.name}: layout adapts`, m.h1 < 70 && m.tableScroll === 'auto',
       `h1 ${m.h1}px`);
+    check(`${vp.name}: hero art below the headline`, m.artBelow,
+      `art top vs h1 bottom`);
+    check(`${vp.name}: hero art is full-width`, m.artWidth >= m.viewport - 44,
+      `${m.artWidth}px of ${m.viewport}px`);
     await p2.screenshot({ path: path.join(ROOT, 'tests', `site-${vp.name}.png`) });
     await p2.close();
   }
