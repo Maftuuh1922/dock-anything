@@ -28,6 +28,7 @@ const B = require('./blocks');
 const T = require('./templates');
 const PDF = require('./pdf');
 const ACC = require('../lib/accounts');
+const COMPARE = require('../lib/compare');
 
 let ACCOUNTS = null;
 function accounts() {
@@ -784,6 +785,17 @@ async function handle(req, res, url) {
       'Cache-Control': 'no-store',
     });
     res.end(result.docBytes);
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/compare') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!body.a || !body.b) return fail(res, 400, 'body needs { a, b } file paths'), true;
+    try {
+      const report = await COMPARE.compareFiles(path.resolve(CWD, body.a), path.resolve(CWD, body.b));
+      json(res, 200, Object.assign({ ok: true }, report));
+    } catch (e) { return fail(res, 404, e.message), true; }
     return true;
   }
 
