@@ -39,7 +39,9 @@ after(async () => {
 test('a signed-in account writes a comment that survives a reload', async (t) => {
   if (!pw || !fs.existsSync(chrome)) { t.skip('playwright/chromium not available'); return; }
   browser = await pw.chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-  page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 },
+    permissions: ['clipboard-read', 'clipboard-write'] });
+  page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
@@ -61,6 +63,17 @@ test('a signed-in account writes a comment that survives a reload', async (t) =>
   await page.press('.dock-cloud-row .dock-auth-input', 'Enter');
   await page.waitForSelector('.dock-cloud-item', { timeout: 10000 });
   assert.match(await page.textContent('.dock-cloud-item'), /UI Tester/);
+
+  // Share: creates a real token through the API and puts the link on the clipboard
+  // (or in the fallback modal when the clipboard is blocked).
+  await page.click('.dock-tbtn:has-text("Bagikan")');
+  await page.waitForTimeout(900);
+  const share = await page.evaluate(async () => {
+    try { const t = await navigator.clipboard.readText(); if (t && t.includes('share=')) return t; } catch {}
+    const modal = document.querySelector('.dock-modal');
+    return (modal && modal.innerText) || '';
+  });
+  assert.match(share, /share=/, 'share link surfaced');
 
   // Reload: the session cookie persists and the comment comes back from SQLite.
   await page.reload({ waitUntil: 'load' });

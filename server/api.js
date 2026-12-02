@@ -396,6 +396,93 @@ async function handle(req, res, url) {
     return true;
   }
 
+
+  // --- share links ----------------------------------------------------
+  const shareCreate = /^\/api\/v1\/docs\/([^/]+)\/shares$/.exec(route);
+  if (shareCreate && req.method === 'POST') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in to share', { code: 'UNAUTHENTICATED' }), true;
+    const out = accounts().createShare(decodeURIComponent(shareCreate[1]), u);
+    json(res, 201, { ok: true, share: out });
+    return true;
+  }
+
+  const shareRevoke = /^\/api\/v1\/docs\/([^/]+)\/shares\/([^/]+)$/.exec(route);
+  if (shareRevoke && req.method === 'DELETE') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
+    const ok = accounts().revokeShare(shareRevoke[2], u);
+    if (!ok) return fail(res, 404, 'share not found or not yours'), true;
+    json(res, 200, { ok: true, revoked: shareRevoke[2] });
+    return true;
+  }
+
+  const shareRead = /^\/api\/v1\/shares\/([^/]+)$/.exec(route);
+  if (shareRead && req.method === 'GET') {
+    const share = accounts().shareByToken(shareRead[1]);
+    if (!share) return fail(res, 404, 'share link is invalid or revoked'), true;
+    const comments = accounts().listComments(share.docId);
+    json(res, 200, { ok: true, doc: share.docId, owner: share.owner, readOnly: true,
+      comments: comments.map((c) => ({ id: c.id, author: c.author, body: c.body, resolved: c.resolved, createdAt: c.createdAt })) });
+    return true;
+  }
+
+  // --- version history ------------------------------------------------
+  const versionsRoute = /^\/api\/v1\/docs\/([^/]+)\/versions$/.exec(route);
+  if (versionsRoute && req.method === 'GET') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
+    json(res, 200, { ok: true, doc: versionsRoute[1], versions: accounts().listVersions(versionsRoute[1]) });
+    return true;
+  }
+
+  if (versionsRoute && req.method === 'POST') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
+    let raw;
+    try { raw = await readBody(req); } catch (e) { return fail(res, 413, e.message), true; }
+    try {
+      const out = accounts().addVersion({ docId: versionsRoute[1], user: u, bytes: raw,
+        label: req.headers['x-label'] || req.headers['x-version-label'], filename: req.headers['x-filename'] });
+      json(res, 201, { ok: true, version: out });
+    } catch (e) { return fail(res, 400, e.message, { code: e.code }), true; }
+    return true;
+  }
+
+  const versionOne = /^\/api\/v1\/docs\/([^/]+)\/versions\/(\d+)$/.exec(route);
+  if (versionOne && req.method === 'GET') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
+    const v = accounts().getVersion(versionOne[1], versionOne[2]);
+    if (!v) return fail(res, 404, 'version not found'), true;
+    const body = Buffer.from(v.bytes);
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Content-Length': body.length,
+      'Content-Disposition': 'inline; filename="' + (v.filename || 'version-' + v.id + '.docx').replace(/"/g, '') + '"',
+      'X-Version-Id': String(v.id),
+    });
+    res.end(body);
+    return true;
+  }
+
+  const versionRestore = /^\/api\/v1\/docs\/([^/]+)\/versions\/(\d+)\/restore$/.exec(route);
+  if (versionRestore && req.method === 'POST') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
+    const v = accounts().getVersion(versionRestore[1], versionRestore[2]);
+    if (!v) return fail(res, 404, 'version not found'), true;
+    const body = Buffer.from(v.bytes);
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Content-Length': body.length,
+      'Content-Disposition': 'inline; filename="restored.docx"',
+      'X-Restored-From': String(v.id),
+    });
+    res.end(body);
+    return true;
+  }
+
   // --- per-account comments -------------------------------------------
   if (route === '/api/v1/comments' && req.method === 'GET') {
     const u = currentUser(req);

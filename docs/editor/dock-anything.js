@@ -727,6 +727,22 @@
     // the link so it can be copied by hand.
     shareBtn.addEventListener('click', function () {
       var url = (typeof location !== 'undefined' && location.href) ? location.href : '';
+      if (cloud) {
+        cloudJson('/docs/' + encodeURIComponent(cloud.doc) + '/shares', { method: 'POST' })
+          .then(function (out) {
+            var base = cfg.shareBase || ((typeof location !== 'undefined') ? location.origin + location.pathname : '');
+            var link = base + (base.indexOf('?') === -1 ? '?' : '&') + 'share=' + out.share.token;
+            if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(link).then(function () { setStatusHint(t.linkCopied); },
+                function () { showModal(t.share, link); });
+            } else showModal(t.share, link);
+          })
+          .catch(function (e) {
+            if (e.status === 401) setStatusHint('Masuk dulu untuk membuat tautan');
+            else showModal(t.share, e.message);
+          });
+        return;
+      }
       if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(function () {
           setStatusHint(t.linkCopied);

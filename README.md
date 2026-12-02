@@ -662,6 +662,25 @@ The editor picks this up with two attributes, so the same build works on a comme
 CORS reflects the caller's origin and allows credentials, so an embedded editor on another
 domain can talk to your server.
 
+## Share links and version history
+
+```bash
+# read-only link anyone can open (revoked by the owner)
+curl -X POST localhost:8000/api/v1/docs/kontrak/shares -H "authorization: Bearer ***"
+# → { "share": { "token": "...", "url": "/api/v1/shares/<token>" } }
+curl localhost:8000/api/v1/shares/<token>          # doc, owner, comments, readOnly
+
+# snapshots (raw .docx in the body)
+curl -X POST localhost:8000/api/v1/docs/kontrak/versions \
+  -H "authorization: Bearer ***" -H 'x-label: sebelum edit' \
+  -H 'content-type: application/octet-stream' --data-binary @kontrak.docx
+curl localhost:8000/api/v1/docs/kontrak/versions -H "authorization: Bearer ***"
+curl -X POST localhost:8000/api/v1/docs/kontrak/versions/1/restore -H "authorization: Bearer ***"
+```
+
+The editor's **Bagikan** button creates the share link and copies it (falling back to a modal);
+`data-share-base` overrides where the link points on a commercial site.
+
 ## Tests
 
 Run the suite with `npm test` (exit 0), or one suite with
