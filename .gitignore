@@ -2,3 +2,7 @@ node_modules/
 server/saved/
 .npm/
 dist/*.tgz
+tests/*.png
+!tests/resume-editor.png
+data/
+.server/
