@@ -47,6 +47,133 @@
   }
 
   /**
+   * Runs that carry a reference or field (image, footnote/comment marker,
+   * fldChar/instrText) never merge with their neighbours and must never be
+   * dropped by a replace: the marker is the only link between the body and
+   * the footnote/comment it points at. Mirrors readParagraphEl's isAtomic
+   * in the editor.
+   */
+  function isAtomicRun(r) {
+    return !!(r.image ||
+      (r.footnoteId !== null && r.footnoteId !== undefined) ||
+      (r.commentId !== null && r.commentId !== undefined) ||
+      r.fldChar ||
+      (r.instrText !== null && r.instrText !== undefined));
+  }
+
+  // Marker fields must never ride along onto a replacement run: the
+  // inserted text is new text, not the reference the marker points at.
+  function stripMarkerFields(r) {
+    var c = Object.assign({}, r);
+    delete c.footnoteId; delete c.commentId; delete c.fldChar; delete c.instrText;
+    return c;
+  }
+
+  /**
+   * Visible text of a paragraph as a flat string plus a map from each
+   * character to its run ({ri, i}). Tracked deletions are not visible
+   * text, so they are skipped; tracked insertions are visible and kept.
+   * `skipRuns` (an array of run objects) additionally hides runs the
+   * caller just inserted, so Replace All never re-finds its own
+   * replacement. Find, Replace-one and Replace-all all share this one
+   * definition, so a found range always maps to the same run offsets.
+   */
+  function visibleFlat(p, skipRuns) {
+    var flat = '';
+    var map = [];
+    p.runs.forEach(function (r, ri) {
+      if (r.delAuthor) return;
+      if (skipRuns && skipRuns.indexOf(r) !== -1) return;
+      var t = r.text || '';
+      for (var i = 0; i < t.length; i++) { flat += t[i]; map.push({ ri: ri, i: i }); }
+    });
+    return { flat: flat, map: map };
+  }
+
+  /**
+   * Split runs around [start, end) in visible-flat coordinates and splice
+   * in the replacement. Shared by replaceInParagraph (searched offsets)
+   * and replaceRange (explicit offsets). Returns { runs, inserted } where
+   * `inserted` is the new run holding the replacement text, or null when
+   * the replacement is empty. Atomic runs (images, footnote/comment
+   * markers, field runs) between the split points are preserved, never
+   * consumed.
+   */
+  function spliceReplacement(runs, map, flat, start, end, replacement, opts) {
+    opts = opts || {};
+    var startRun = map[start].ri, startIdx = map[start].i;
+    var endRef = map[end - 1], endRun = endRef.ri, endIdx = endRef.i;
+    var find = flat.slice(start, end);
+    // Split the tail of the end run; the head of the start run is
+    // truncated in place below.
+    var tail = null;
+    var endRunObj = runs[endRun];
+    if (endIdx + 1 < (endRunObj.text || '').length) {
+      tail = Object.assign({}, endRunObj, { text: endRunObj.text.slice(endIdx + 1) });
+    }
+    var headText = runs[startRun].text.slice(0, startIdx);
+    runs[startRun].text = headText;
+    // A marker on a split run belongs to the tail (it sat at the end of
+    // the run's text); strip it from the head so it is not rendered twice.
+    if (tail && startRun === endRun) {
+      delete runs[startRun].footnoteId; delete runs[startRun].commentId;
+      delete runs[startRun].fldChar; delete runs[startRun].instrText;
+    }
+
+    var inserted = null;
+    if (replacement !== '') {
+      // Carry formatting of the first replaced run, but never its marker
+      // fields: the replacement is new text, not the old reference.
+      inserted = stripMarkerFields(runs[startRun]);
+      inserted.text = replacement;
+      delete inserted.insAuthor; delete inserted.delAuthor;
+      if (opts.trackInsert) {
+        inserted.insAuthor = opts.author || 'DockAnything';
+        inserted.insDate = opts.date || new Date().toISOString();
+      }
+    }
+
+    var newRuns = [];
+    for (var k = 0; k < runs.length; k++) {
+      if (k === startRun) {
+        newRuns.push(runs[k]);
+        if (inserted) newRuns.push(inserted);
+        if (opts.trackDelete && find !== '') {
+          var delRun = stripMarkerFields(runs[startRun]);
+          delRun.text = find;
+          delRun.insAuthor = null;
+          delRun.delAuthor = opts.author || 'DockAnything';
+          delRun.delDate = opts.date || new Date().toISOString();
+          // Place the deletion before the insertion for review-flow readability.
+          newRuns.splice(newRuns.length - (inserted ? 1 : 0), 0, delRun);
+        }
+        // Match inside a single run: the end-run branch below never runs
+        // for k === startRun, so the tail after the match must go here
+        // (otherwise the rest of the paragraph was silently dropped).
+        if (k === endRun && tail) newRuns.push(tail);
+        continue;
+      }
+      if (k === endRun) {
+        if (tail) newRuns.push(tail);
+        continue;
+      }
+      if (k > startRun && k < endRun) {
+        // An atomic run holds no matched text, so a match spanning it must
+        // not consume it (it sits between the two text runs in the model).
+        if (isAtomicRun(runs[k])) newRuns.push(runs[k]);
+        continue; // consumed
+      }
+      newRuns.push(runs[k]);
+    }
+    return {
+      runs: newRuns.filter(function (r) {
+        return r.text !== '' || isAtomicRun(r) || r.insAuthor || r.delAuthor;
+      }),
+      inserted: inserted,
+    };
+  }
+
+  /**
    * Replace text inside a paragraph, splitting runs so formatting is preserved.
    * Returns number of replacements made.
    */
@@ -55,99 +182,23 @@
     if (!find) return 0;
     var count = 0;
     var needle = opts.caseSensitive ? find : find.toLowerCase();
-
-    function matches(hay) {
-      return opts.caseSensitive ? hay.indexOf(needle) !== -1 : hay.toLowerCase().indexOf(needle) !== -1;
-    }
-
+    // Runs created by this call: never re-searched, so a replacement that
+    // contains the query cannot loop (the old code re-found its own
+    // replacement until the guard).
+    var insertedRuns = [];
     var guard = 0;
     while (guard++ < 1000) {
-      // Build flattened text with run offsets. Tracked runs are skipped:
-      // a w:del run still carries the old text and a w:ins run the new text,
-      // so searching them would re-find text that was already replaced
-      // (with trackDelete + all:true this looped until the guard).
-      var flat = '';
-      var map = []; // for each char: {run, idx}
-      p.runs.forEach(function (r, ri) {
-        if (r.delAuthor || r.insAuthor) return;
-        var t = r.text || '';
-        for (var i = 0; i < t.length; i++) { flat += t[i]; map.push({ ri: ri, i: i }); }
-      });
-      var pos = matches(flat) ? (opts.caseSensitive ? flat.indexOf(needle) : flat.toLowerCase().indexOf(needle)) : -1;
+      var vf = visibleFlat(p, insertedRuns);
+      var flat = vf.flat, map = vf.map;
+      var pos = opts.caseSensitive ? flat.indexOf(needle) : flat.toLowerCase().indexOf(needle);
       if (pos === -1) break;
-
-      var end = pos + find.length;
-      var startRun = map[pos].ri, startIdx = map[pos].i;
-      var endRef = map[end - 1], endRun = endRef.ri, endIdx = endRef.i;
-
-      // Split the tail of the end run, the head of the start run, then splice.
-      var runs = p.runs;
-      var tail = null;
-      var endRunObj = runs[endRun];
-      if (endIdx + 1 < (endRunObj.text || '').length) {
-        tail = Object.assign({}, endRunObj, { text: endRunObj.text.slice(endIdx + 1) });
-      }
-      var headText = runs[startRun].text.slice(0, startIdx);
-      runs[startRun].text = headText;
-
-      var inserted;
-      if (replace === '') {
-        inserted = [];
-      } else {
-        // Carry formatting of the first replaced run.
-        var proto = runs[startRun];
-        inserted = [Object.assign({}, proto, { text: replace })];
-        delete inserted[0].insAuthor; delete inserted[0].delAuthor;
-        if (opts.trackInsert) {
-          inserted[0].insAuthor = opts.author || 'DockAnything';
-          inserted[0].insDate = opts.date || new Date().toISOString();
-        }
-      }
-
-      // Runs strictly between startRun..endRun get emptied.
-      for (var ri = startRun + 1; ri < endRun; ri++) runs[ri].text = '';
-
-      var newRuns = [];
-      for (var k = 0; k < runs.length; k++) {
-        if (k === startRun) {
-          newRuns.push(runs[k]);
-          inserted.forEach(function (r) { newRuns.push(r); });
-          if (opts.trackDelete && find !== '') {
-            var delRun = Object.assign({}, protoOf(runs, startRun, find), { text: find });
-            delRun.insAuthor = null;
-            delRun.delAuthor = opts.author || 'DockAnything';
-            delRun.delDate = opts.date || new Date().toISOString();
-            // place deletion before insertion for review flow readability
-            newRuns.splice(newRuns.length - inserted.length, 0, delRun);
-          }
-          // Match inside a single run: the end-run branch below never runs
-          // for k === startRun, so the tail after the match must go here
-          // (otherwise the rest of the paragraph was silently dropped).
-          if (k === endRun && tail) newRuns.push(tail);
-          continue;
-        }
-        if (k === endRun) {
-          if (tail) newRuns.push(tail);
-          continue;
-        }
-        if (k > startRun && k < endRun) {
-          // An image run holds no matched text, so a match spanning it must
-          // not consume it (it sits between the two text runs in the model).
-          if (runs[k].image) newRuns.push(runs[k]);
-          continue; // consumed
-        }
-        newRuns.push(runs[k]);
-      }
-      p.runs = newRuns.filter(function (r) { return r.text !== '' || r.image || r.insAuthor || r.delAuthor; });
+      var spliced = spliceReplacement(p.runs, map, flat, pos, pos + find.length, replace, opts);
+      p.runs = spliced.runs;
+      if (spliced.inserted) insertedRuns.push(spliced.inserted);
       count++;
       if (!opts.all) break;
     }
     return count;
-
-    function protoOf(runs, idx, sample) {
-      void sample;
-      return Object.assign({}, runs[idx]);
-    }
   }
 
   function replaceInDoc(doc, find, replace, opts) {
@@ -159,6 +210,65 @@
       if (!opts.all && total > 0) break; // first hit only
     }
     return total;
+  }
+
+  /**
+   * Visible text of a paragraph for Find: tracked deletions are not visible
+   * text, so they are skipped; tracked insertions are visible and kept.
+   * findInDoc + replaceRange + replaceInParagraph share this one
+   * definition (visibleFlat), so a found range always maps to the same
+   * run offsets the replace uses.
+   */
+  function searchableText(p) {
+    return visibleFlat(p).flat;
+  }
+
+  /**
+   * Find every occurrence of query in the document (body paragraphs, in
+   * document order). Case-insensitive unless opts.caseSensitive. Returns
+   * [{blockId, start, end, pos}] — start/end are offsets in the paragraph's
+   * searchable text, pos is the global offset (paragraph lengths + 1
+   * separator each) so next/prev can anchor across edits. Matches are
+   * sequential (the scan advances past each match, as in Word), so
+   * overlapping occurrences are not reported.
+   */
+  function findInDoc(doc, query, opts) {
+    opts = opts || {};
+    if (!query) return [];
+    var q = opts.caseSensitive ? query : query.toLowerCase();
+    var out = [];
+    var pos = 0;
+    allParagraphs(doc).forEach(function (entry) {
+      var text = searchableText(entry.block);
+      var low = opts.caseSensitive ? text : text.toLowerCase();
+      var from = 0;
+      while (from <= low.length - q.length) {
+        var idx = low.indexOf(q, from);
+        if (idx === -1) break;
+        out.push({ blockId: entry.block.id, start: idx, end: idx + query.length, pos: pos + idx });
+        from = idx + query.length;
+      }
+      pos += text.length + 1;
+    });
+    return out;
+  }
+
+  /**
+   * Replace one position-based range inside a single paragraph (the "replace
+   * current match" behind Find). Shares the run-splitting with
+   * replaceInParagraph (spliceReplacement), but takes explicit start/end
+   * offsets instead of searching. Returns true on success.
+   */
+  function replaceRange(doc, blockId, start, end, replacement, opts) {
+    opts = opts || {};
+    var b = findBlockDeep(doc, blockId);
+    if (!b || b.type !== 'paragraph') return false;
+    var vf = visibleFlat(b);
+    var flat = vf.flat, map = vf.map;
+    if (start < 0 || end > flat.length || start >= end) return false;
+    var spliced = spliceReplacement(b.runs, map, flat, start, end, replacement, opts);
+    b.runs = spliced.runs;
+    return true;
   }
 
   /** Accept tracked insertions, drop tracked deletions (review flow). */
@@ -1018,6 +1128,8 @@
     allParagraphs: allParagraphs,
     replaceInDoc: replaceInDoc,
     replaceInParagraph: replaceInParagraph,
+    findInDoc: findInDoc,
+    replaceRange: replaceRange,
     acceptChanges: acceptChanges,
     rejectChanges: rejectChanges,
     insertParagraph: insertParagraph,

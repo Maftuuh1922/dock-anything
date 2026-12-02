@@ -272,6 +272,19 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 globalThis.window = globalThis;
 globalThis.document = documentShim;
+// Minimal window event registry: the editor listens for window resize, and
+// the test drives it (Node's globalThis has no addEventListener).
+const windowListeners = {};
+globalThis.addEventListener = (type, fn) => { (windowListeners[type] = windowListeners[type] || []).push(fn); };
+globalThis.removeEventListener = (type, fn) => {
+  const arr = windowListeners[type] || [];
+  const i = arr.indexOf(fn);
+  if (i >= 0) arr.splice(i, 1);
+};
+globalThis.dispatchEvent = (ev) => {
+  (windowListeners[ev.type] || []).slice().forEach((fn) => fn(ev));
+  return true;
+};
 globalThis.CustomEvent = CustomEventShim;
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
 globalThis.getSelection = () => ({
@@ -279,9 +292,13 @@ globalThis.getSelection = () => ({
   removeAllRanges() {}, addRange() {}, toString() { return ''; },
 });
 globalThis.fetch = async () => { throw new Error('fetch must not be called in this test'); };
+// The stub mirrors the editor CSS: gutters are 24px/side on desktop and
+// 8px/side at <=820px. An explicit _padL/_padR on the element wins; without
+// one, a narrow element (the mobile canvas) gets the narrow gutters, so a
+// fit computed from the stub matches a real narrow browser.
 globalThis.getComputedStyle = (el) => ({
-  paddingLeft: (el && el._padL) || '24px',
-  paddingRight: (el && el._padR) || '24px',
+  paddingLeft: (el && el._padL) || ((el && el.clientWidth && el.clientWidth <= 820) ? '8px' : '24px'),
+  paddingRight: (el && el._padR) || ((el && el.clientWidth && el.clientWidth <= 820) ? '8px' : '24px'),
   display: 'block',
   overflowX: 'auto',
   overflowY: 'auto',
@@ -1903,6 +1920,103 @@ api.find();
 check('responsive: find dialog positions below the ribbon when opened',
   dialogEl.classList.contains('on') && dialogEl.style.top === '212px',
   'top=' + dialogEl.style.top);
+
+// --- fit-to-width: a narrow canvas scales the page down on load ------------
+const containerW2 = new El('div');
+containerW2.dataset = {};
+const apiW2 = Editor.mount(containerW2, { locale: 'en', fileName: 'fit.docx' });
+const canvasW2 = containerW2.querySelector('.dock-canvas');
+canvasW2.clientWidth = 350; // a phone-width editor: Letter page (816px) cannot fit at 100%
+canvasW2.scrollWidth = 855; // layout width of the scaled pages wrapper: (100/0.41)% of 350
+apiW2.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Halaman sempit.' }] }));
+const pagesW2 = containerW2.querySelector('.dock-pages');
+const zoomPctW2 = containerW2.querySelector('.dock-zoom .item');
+check('fit-to-width: narrow canvas scales the page down on load',
+  /^scale\(0\.4\d*\)$/.test(pagesW2.style.transform || ''),
+  pagesW2.style.transform || 'no transform');
+check('fit-to-width: canvas is centred on the fitted page (not shifted right)',
+  canvasW2.scrollLeft === (canvasW2.scrollWidth - canvasW2.clientWidth) / 2,
+  `scrollLeft=${canvasW2.scrollLeft}`);
+check('fit-to-width: zoom label shows the fitted percentage',
+  zoomPctW2 && zoomPctW2.textContent === '41%',
+  zoomPctW2 ? zoomPctW2.textContent : 'no zoom label');
+check('fit-to-width: manual zoom is not overridden by a refit',
+  (() => { apiW2.setZoom(1); apiW2.fitZoom(); return (pagesW2.style.transform || '') === ''; })(),
+  pagesW2.style.transform || 'no transform');
+
+// --- fit-to-width: wide canvas stays 100%, refit follows a resize -----------
+const containerW3 = new El('div');
+containerW3.dataset = {};
+const apiW3 = Editor.mount(containerW3, { locale: 'en', fileName: 'fit3.docx' });
+const canvasW3 = containerW3.querySelector('.dock-canvas');
+canvasW3.clientWidth = 1200;
+apiW3.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Lebar dulu.' }] }));
+const pagesW3 = containerW3.querySelector('.dock-pages');
+check('fit-to-width: wide canvas keeps zoom 100%',
+  (pagesW3.style.transform || '') === '', pagesW3.style.transform || 'no transform');
+canvasW3.clientWidth = 350;
+canvasW3.scrollWidth = 855;
+apiW3.fitZoom();
+check('fit-to-width: refit after narrowing re-applies the fit',
+  /^scale\(0\.4\d*\)$/.test(pagesW3.style.transform || ''),
+  pagesW3.style.transform || 'no transform');
+check('fit-to-width: refit centres the canvas on the fitted page',
+  canvasW3.scrollLeft === (canvasW3.scrollWidth - canvasW3.clientWidth) / 2,
+  `scrollLeft=${canvasW3.scrollLeft}`);
+
+// --- fit-to-width: unmeasurable canvas (no layout) keeps zoom 100% ----------
+const container4 = new El('div');
+container4.dataset = {};
+const api4 = Editor.mount(container4, { locale: 'en', fileName: 'fit4.docx' });
+api4.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Tanpa ukuran.' }] }));
+const pages4 = container4.querySelector('.dock-pages');
+check('fit-to-width: unmeasurable canvas keeps zoom 100%',
+  (pages4.style.transform || '') === '', pages4.style.transform || 'no transform');
+
+// --- ribbon scroll fade: clipped ribbon groups advertise the scroll --------
+const editorSrcText = fs.readFileSync(path.join(ROOT, 'editor', 'dock-anything.js'), 'utf8');
+check('ribbon fade: CSS masks the ribbon right edge when more groups hide off-screen',
+  editorSrcText.includes('.dock-ribbon.more') && editorSrcText.includes('mask-image'),
+  'mask rule ' + (editorSrcText.includes('.dock-ribbon.more') ? 'present' : 'missing'));
+check('ribbon fade: scroll/resize updates the fade class',
+  typeof api.updateRibbonFade === 'function', 'typeof updateRibbonFade: ' + typeof api.updateRibbonFade);
+if (typeof api.updateRibbonFade === 'function') {
+  const container5 = new El('div');
+  container5.dataset = {};
+  const api5 = Editor.mount(container5, { locale: 'en', fileName: 'fade.docx' });
+  const ribbon5 = container5.querySelector('.dock-ribbon');
+  ribbon5.scrollWidth = 800; ribbon5.clientWidth = 350; ribbon5.scrollLeft = 0;
+  api5.updateRibbonFade();
+  check('ribbon fade: fade shows while more groups hide off-screen',
+    ribbon5.classList.contains('more'), 'more=' + ribbon5.classList.contains('more'));
+  ribbon5.scrollLeft = 450; // scrolled to the end: nothing more to the right
+  api5.updateRibbonFade();
+  check('ribbon fade: fade clears at the end of the scroll',
+    !ribbon5.classList.contains('more'), 'more=' + ribbon5.classList.contains('more'));
+}
+
+// --- resize: narrowing the window refits; destroy removes the listener -----
+const container6 = new El('div');
+container6.dataset = {};
+const api6 = Editor.mount(container6, { locale: 'en', fileName: 'resize.docx' });
+const canvas6 = container6.querySelector('.dock-canvas');
+canvas6.clientWidth = 1200;
+api6.loadDoc(BLOCKS.build({ blocks: [{ type: 'paragraph', text: 'Resize.' }] }));
+const pages6 = container6.querySelector('.dock-pages');
+check('resize: wide canvas keeps zoom 100%',
+  (pages6.style.transform || '') === '', pages6.style.transform || 'no transform');
+canvas6.clientWidth = 350;
+canvas6.scrollWidth = 855;
+globalThis.dispatchEvent(new Event('resize'));
+check('resize: narrowing the window refits the page without an explicit call',
+  /^scale\(0\.4\d*\)$/.test(pages6.style.transform || ''),
+  pages6.style.transform || 'no transform');
+api6.destroy();
+canvas6.clientWidth = 1200;
+globalThis.dispatchEvent(new Event('resize'));
+check('resize: destroyed editor no longer refits (listener removed)',
+  /^scale\(0\.4\d*\)$/.test(pages6.style.transform || ''),
+  pages6.style.transform || 'no transform');
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);

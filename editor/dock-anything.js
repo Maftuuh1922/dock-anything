@@ -19,6 +19,7 @@
   if (!DK) throw new Error('DockAnything engine not loaded (engine/*.js first)');
 
   var TWIP_PX = 96 / 72 / 20; // twips → CSS px at 96dpi
+  var ZOOM_MIN = 0.25, ZOOM_MAX = 2; // zoom range, shared by slider, setZoom and fitZoom
 
   var I18N = {
     en: {
@@ -258,6 +259,8 @@
 .dock-tab.file:hover{background:#12458f}
 .dock-ribbon{background:#fff;border-bottom:1px solid var(--dk-line);padding:5px 6px 0;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;position:relative}
 .dock-ribbon.has-more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%)}
+
+.dock-ribbon.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%)}
 .dock-panel{display:none;align-items:stretch;min-height:80px}
 .dock-panel.on{display:flex}
 .dock-group{display:flex;flex-direction:column;justify-content:space-between;padding:0 7px;border-right:1px solid #e6e8eb;flex:0 0 auto}
@@ -354,6 +357,12 @@
 .dock-modal h3{margin:0 0 8px;font-size:15px}
 .dock-modal p{margin:0;font-size:12.5px;line-height:1.5;color:#3c4043;white-space:pre-line;max-height:220px;overflow:auto}
 .dock-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.dock-settings-modal{position:absolute;inset:0;z-index:80;display:none;place-items:center;background:rgba(15,20,25,.28)}
+.dock-settings-modal.on{display:grid}
+.dock-settings-modal .card{background:#fff;border-radius:8px;padding:16px 18px;width:min(420px,calc(100% - 32px));min-width:min(280px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;box-sizing:border-box;box-shadow:0 18px 44px rgba(0,0,0,.24)}
+.dock-settings-modal h3{margin:0 0 8px;font-size:15px}
+.dock-settings-modal p{margin:0;font-size:12.5px;line-height:1.5;color:#3c4043;white-space:pre-line;max-height:220px;overflow:auto}
+.dock-settings-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .dock-settings .card{max-width:480px;width:92%}
 .dock-settings h4{margin:12px 0 4px;font-size:12.5px;font-weight:600}
 .dock-settings label{display:block;font-size:11.5px;color:var(--dk-muted);margin:8px 0 2px}
@@ -632,7 +641,7 @@
     var zoomOut = h('button', 'dock-btn sq', '−');
     var zoomRange = document.createElement('input');
     zoomRange.type = 'range';
-    zoomRange.min = '25'; zoomRange.max = '200'; zoomRange.step = '10'; zoomRange.value = '100';
+    zoomRange.min = String(ZOOM_MIN * 100); zoomRange.max = String(ZOOM_MAX * 100); zoomRange.step = '10'; zoomRange.value = '100';
     var zoomIn = h('button', 'dock-btn sq', '+');
     var zoomPct = h('span', 'item', '100%');
     zoomWrap.append(zoomOut, zoomRange, zoomIn, zoomPct);
@@ -800,7 +809,11 @@
     // stored in localStorage and never returned by the server — the key
     // field is always empty on open, and it is sent only when the user typed
     // a new one (save without a key keeps the stored one).
-    var settingsModal = h('div', 'dock-modal dock-settings');
+    // The settings modal is its own overlay class (dock-settings-modal),
+    // not dock-modal: the confirm modal owns .dock-modal, and the two
+    // must stay distinguishable by querySelector. The styling is the
+    // same modal styling, duplicated for the new class below.
+    var settingsModal = h('div', 'dock-settings-modal dock-settings');
     var settingsCard = h('div', 'card');
     var settingsTitle = h('h3', null, t.settings);
     var settingsAiHead = h('h4', null, t.aiSection);
@@ -1519,6 +1532,18 @@
       return state.zoom;
     }
 
+    // fitZoom (website-era API, kept): like fitToWidth but never overrides
+    // a zoom the user set by hand — a refit after a resize leaves a manual
+    // zoom alone. Shares computeFitZoom so both paths agree on the value.
+    function fitZoom() {
+      if (state.zoomManual || !state.doc) return state.zoom;
+      state.zoom = computeFitZoom();
+      applyZoom();
+      if (state.zoom < 1 && canvas.scrollWidth > canvas.clientWidth) {
+        canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+      }
+      return state.zoom;
+    }
     function applyZoom() {
       pages.style.transform = state.zoom === 1 ? '' : 'scale(' + state.zoom + ')';
       pages.style.width = state.zoom === 1 ? '100%' : (100 / state.zoom) + '%';
@@ -1534,7 +1559,10 @@
       if (!ribbon || typeof ribbon.scrollWidth !== 'number' || typeof ribbon.clientWidth !== 'number') return;
       var more = ribbon.scrollWidth > ribbon.clientWidth + 1 &&
         ribbon.scrollLeft < ribbon.scrollWidth - ribbon.clientWidth - 1;
+      // Both class names are kept: the website branch used `more`, the
+      // editor branch renamed it `has-more`; the CSS defines both rules.
       ribbon.classList.toggle('has-more', more);
+      ribbon.classList.toggle('more', more);
     }
     ribbon.addEventListener('scroll', updateRibbonFade);
 
@@ -2993,7 +3021,7 @@
 
     function setZoom(z) {
       state.zoomManual = true;
-      state.zoom = Math.max(0.25, Math.min(2, z));
+      state.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
       applyZoom();
     }
     zoomRange.addEventListener('input', function () {
@@ -3028,6 +3056,15 @@
       }
       updateStatus();
     });
+
+    // Named so destroy() can remove it: an anonymous handler would leak one
+    // listener (and its whole editor closure) per mount.
+    function onResize() { fitZoom(); updateRibbonFade(); }
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', onResize);
+    }
+    ribbon.addEventListener('scroll', updateRibbonFade);
+    updateRibbonFade(); // fade the default panel if it already overflows
 
     // --- modal ------------------------------------------------------------
 
@@ -3414,6 +3451,9 @@
       },
       setZoom: setZoom,
       fitToWidth: fitToWidth,
+
+      fitZoom: fitZoom,
+      updateRibbonFade: updateRibbonFade,
       find: openFind,
       replace: openFindReplace,
       reload: load,
@@ -3438,6 +3478,9 @@
         if (onWindowResize && typeof window !== 'undefined' && window.removeEventListener) {
           window.removeEventListener('resize', onWindowResize);
           onWindowResize = null;
+        }
+        if (typeof window !== 'undefined' && window.removeEventListener) {
+          window.removeEventListener('resize', onResize);
         }
         delete el.__dock;
         el.innerHTML = '';
