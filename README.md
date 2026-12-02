@@ -625,6 +625,43 @@ winget install TheDocumentFoundation.LibreOffice    # Windows
 If LibreOffice lives outside PATH, point at it with
 `DOCK_PDF_RENDERER=/path/to/soffice` or `dock export pdf … --renderer <bin>`.
 
+## Accounts and per-account comments
+
+Documents get real identity: sign up, sign in, and leave comments tied to an account.
+Storage is SQLite (Node's built-in `node:sqlite`), passwords use scrypt, sessions are
+HttpOnly cookies or `Authorization: Bearer <token>`.
+
+```bash
+curl -s -X POST localhost:8000/api/v1/auth/signup \
+  -H 'content-type: application/json' \
+  -d '{"email":"ror@example.com","password":"rahasia123","name":"Ror"}'
+# → { "user": {...}, "token": "..." }
+
+curl -s -X POST localhost:8000/api/v1/comments \
+  -H 'authorization: Bearer <token>' -H 'content-type: application/json' \
+  -d '{"doc":"kontrak-2026","blockId":"dk7","body":"Cek pasal 4"}'
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/auth/signup` · `/login` · `/logout` | account lifecycle |
+| `GET /api/v1/auth/me` | current account (401 when signed out) |
+| `GET /api/v1/comments?doc=<id>` | thread for one document |
+| `POST /api/v1/comments` | add `{doc, blockId, body}` |
+| `PATCH /api/v1/comments/<id>` | resolve / edit (author only) |
+| `DELETE /api/v1/comments/<id>` | delete (author only) |
+
+The editor picks this up with two attributes, so the same build works on a commercial site:
+
+```html
+<div data-dock-anything data-src="/doc"
+     data-comments-api="/api/v1" data-doc-id="kontrak-2026"></div>
+```
+
+`DOCK_ACCOUNTS_DB` points the database at a writable path (default `./data/accounts.db`);
+CORS reflects the caller's origin and allows credentials, so an embedded editor on another
+domain can talk to your server.
+
 ## Tests
 
 Run the suite with `npm test` (exit 0), or one suite with

@@ -27,6 +27,27 @@
 const B = require('./blocks');
 const T = require('./templates');
 const PDF = require('./pdf');
+const ACC = require('../lib/accounts');
+
+let ACCOUNTS = null;
+function accounts() {
+  if (!ACCOUNTS) ACCOUNTS = new ACC.Accounts(process.env.DOCK_ACCOUNTS_DB || undefined);
+  return ACCOUNTS;
+}
+
+function bearer(req) {
+  const h = String(req.headers.authorization || '');
+  const m = /^Bearer\s+(.+)$/i.exec(h);
+  return m ? m[1].trim() : null;
+}
+
+function sessionToken(req) {
+  return bearer(req) || ACC.parseCookie(req.headers.cookie, 'dock_session');
+}
+
+function currentUser(req) {
+  try { return accounts().me(sessionToken(req)); } catch (e) { return null; }
+}
 const CHAT = require('./chat');
 const AI = require('../lib/ai-providers');
 const GOAL = require('../lib/goal');
@@ -51,9 +72,11 @@ const TYPES = {
   zip: 'application/zip',
 };
 
-function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+function cors(res, req) {
+  const origin = req && req.headers ? req.headers.origin : null;
+  res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  if (origin) res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization');
   res.setHeader('Access-Control-Max-Age', '86400');
 }
@@ -329,9 +352,92 @@ async function handle(req, res, url) {
   const p = url.pathname;
   if (!p.startsWith('/api/')) return false;
 
-  cors(res);
+  cors(res, req);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
   const route = p.replace(/\/+$/, '');
+
+  // --- accounts -------------------------------------------------------
+  // Sessions are cookies (HttpOnly) or `Authorization: Bearer <token>`,
+  // so a commercial embed can call the API from its own origin.
+  if (route === '/api/v1/auth/signup' && req.method === 'POST') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    try {
+      const out = accounts().signup({ email: body.email, password: body.password, name: body.name });
+      res.setHeader('Set-Cookie', ACC.sessionCookie(out.token, out.expires));
+      json(res, 201, { ok: true, user: out.user, token: out.token, expires: out.expires });
+    } catch (e) { return fail(res, e.code === 'EMAIL_TAKEN' ? 409 : 400, e.message, { code: e.code }), true; }
+    return true;
+  }
+
+  if (route === '/api/v1/auth/login' && req.method === 'POST') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    try {
+      const out = accounts().login({ email: body.email, password: body.password });
+      res.setHeader('Set-Cookie', ACC.sessionCookie(out.token, out.expires));
+      json(res, 200, { ok: true, user: out.user, token: out.token, expires: out.expires });
+    } catch (e) { return fail(res, 401, e.message, { code: e.code }), true; }
+    return true;
+  }
+
+  if (route === '/api/v1/auth/logout' && req.method === 'POST') {
+    accounts().logout(sessionToken(req));
+    res.setHeader('Set-Cookie', ACC.clearCookie());
+    json(res, 200, { ok: true });
+    return true;
+  }
+
+  if (route === '/api/v1/auth/me' && req.method === 'GET') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'not signed in', { code: 'UNAUTHENTICATED' }), true;
+    json(res, 200, { ok: true, user: u });
+    return true;
+  }
+
+  // --- per-account comments -------------------------------------------
+  if (route === '/api/v1/comments' && req.method === 'GET') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in to read comments', { code: 'UNAUTHENTICATED' }), true;
+    const docId = url.searchParams.get('doc');
+    if (!docId) return fail(res, 400, 'doc query parameter is required'), true;
+    const list = accounts().listComments(docId).map((c) => Object.assign(c, { mine: c.userId === u.id }));
+    json(res, 200, { ok: true, doc: docId, comments: list, user: u });
+    return true;
+  }
+
+  if (route === '/api/v1/comments' && req.method === 'POST') {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in to comment', { code: 'UNAUTHENTICATED' }), true;
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    try {
+      const c = accounts().addComment({ docId: body.doc || body.docId, blockId: body.blockId || body.block,
+        body: body.body || body.text, user: u });
+      json(res, 201, { ok: true, comment: Object.assign(c, { resolved: !!c.resolved, mine: true }) });
+    } catch (e) { return fail(res, 400, e.message, { code: e.code }), true; }
+    return true;
+  }
+
+  const commentMatch = /^\/api\/v1\/comments\/(\d+)$/.exec(route);
+  if (commentMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
+    const id = commentMatch[1];
+    if (req.method === 'DELETE') {
+      const ok = accounts().deleteComment(id, u);
+      if (!ok) return fail(res, 404, 'comment not found or not yours'), true;
+      json(res, 200, { ok: true, deleted: Number(id) });
+      return true;
+    }
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const updated = accounts().updateComment(id, u, body);
+    if (!updated) return fail(res, 404, 'comment not found or not yours'), true;
+    json(res, 200, { ok: true, comment: Object.assign(updated, { resolved: !!updated.resolved, mine: true }) });
+    return true;
+  }
+
 
   // Per-tenant API keys (ticket #17): enforcement is on when the key
   // store holds at least one active key. Health, the OpenAPI document

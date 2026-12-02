@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.7.0 — 2026-12-02
+
+### Added
+- **Accounts** (`lib/accounts.js`, `node:sqlite`, no new dependencies): signup, login, logout,
+  `GET /auth/me`. Passwords use scrypt with a per-user salt; sessions are HttpOnly cookies or
+  `Authorization: Bearer` tokens, 30 days, stored as SHA-256 hashes.
+- **Per-account comments**: `GET/POST /api/v1/comments`, `PATCH/DELETE /api/v1/comments/<id>`.
+  Only the author can resolve, edit or delete a comment; `mine` marks ownership per request.
+- **Editor cloud comments**: with `data-comments-api` + `data-doc-id`, the Komentar panel shows a
+  sign-in form, the document thread, resolve/delete for your own comments, and a compose box.
+  Without those attributes it keeps the offline OOXML comment behaviour.
+- CORS now reflects the caller's origin and sets `Access-Control-Allow-Credentials`, so an
+  embedded editor on a commercial domain can talk to your DockAnything server.
+
+### Notes
+- Storage lives at `DOCK_ACCOUNTS_DB` (default `./data/accounts.db`); the `data/` directory is
+  runtime state and is not shipped in the package.
+
+
 ## 1.6.4 — 2026-12-02
 
 ### Fixed

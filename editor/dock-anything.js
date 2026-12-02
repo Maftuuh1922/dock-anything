@@ -382,6 +382,23 @@
 .dock-provider-card:disabled{opacity:.55;cursor:default}
 .dock-badge{position:absolute;right:12px;top:10px;background:#fce8e6;color:#b3261e;border-radius:10px;font-size:10.5px;padding:2px 8px;display:none;z-index:5}
 .dock-badge.on{display:block}
+.dock-cloud{display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:320px}
+.dock-cloud-title{font-weight:600;font-size:13px;margin-bottom:2px}
+.dock-auth{display:flex;flex-direction:column;gap:6px}
+.dock-auth-input{height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text}
+.dock-cloud-row{display:flex;gap:6px;align-items:center;margin-top:4px}
+.dock-cloud-row .dock-auth-input{flex:1}
+.dock-cloud-msg{font-size:11.5px;color:var(--dk-muted);padding:2px 0}
+.dock-cloud-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.dock-cloud-who{font-weight:600}
+.dock-cloud-list{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+.dock-cloud-item{border:1px solid #eceff2;border-radius:4px;padding:6px 8px;background:#fafbfc}
+.dock-cloud-item.resolved{opacity:.6}
+.dock-cloud-meta{font-size:10.5px;color:var(--dk-muted);margin-bottom:2px}
+.dock-cloud-body{font-size:12.5px;color:var(--dk-ink);white-space:pre-wrap;word-break:break-word}
+.dock-cloud-actions{display:flex;gap:6px;margin-top:4px}
+.dock-cloud-actions .dock-btn{height:22px;padding:0 8px;font-size:11px}
+
 @media (max-width:820px){
   .dock{min-width:0}
   .dock-search,.dock-avatar{display:none}
@@ -475,6 +492,8 @@
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
       trackChanges: d.track === '1',
+      commentsApi: d.commentsApi || null,
+      docId: d.docId || null,
     }, options || {});
     var t = I18N[cfg.locale] || I18N.en;
 
@@ -507,7 +526,140 @@
 
     // Comments panel: list the document's comments, jump to one, add a new
     // comment at the current paragraph (last paragraph when no caret).
+    var cloud = cfg.commentsApi
+      ? { base: String(cfg.commentsApi).replace(/\/$/, ''), doc: cfg.docId || cfg.fileName || 'document' }
+      : null;
+    var cloudUser = null;
+    var cloudList = [];
+    var cloudMsg = '';
+
+    function cloudJson(path, opts) {
+      return fetch(cloud.base + path, Object.assign({
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+      }, opts || {})).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (body) {
+          if (!r.ok) { var err = new Error(body.error || ('HTTP ' + r.status)); err.status = r.status; err.body = body; throw err; }
+          return body;
+        });
+      });
+    }
+
+    function cloudRender(pop) {
+      pop.innerHTML = '';
+      var box = h('div', 'dock-cloud');
+      pop.appendChild(box);
+
+      if (!cloudUser) {
+        var form = h('form', 'dock-auth');
+        var title = h('div', 'dock-cloud-title', t.comments);
+        var email = h('input', 'dock-auth-input'); email.type = 'email'; email.placeholder = 'email@domain.com'; email.required = true;
+        var pass = h('input', 'dock-auth-input'); pass.type = 'password'; pass.placeholder = 'password (min. 8)'; pass.required = true;
+        var name = h('input', 'dock-auth-input'); name.type = 'text'; name.placeholder = 'nama tampilan (untuk daftar)';
+        var row = h('div', 'dock-cloud-row');
+        var loginBtn = h('button', 'dock-btn primary', 'Masuk'); loginBtn.type = 'submit';
+        var signupBtn = h('button', 'dock-btn', 'Daftar'); signupBtn.type = 'button';
+        var msg = h('div', 'dock-cloud-msg', cloudMsg || '');
+        row.append(loginBtn, signupBtn);
+        form.append(title, email, pass, name, row, msg);
+        function submit(mode) {
+          msg.textContent = 'Memproses…';
+          var payload = { email: email.value, password: pass.value, name: name.value };
+          cloudJson('/auth/' + mode, { method: 'POST', body: JSON.stringify(payload) })
+            .then(function (out) {
+              cloudUser = out.user;
+              cloudMsg = '';
+              cloudLoad(pop);
+            })
+            .catch(function (e) { msg.textContent = e.message; });
+        }
+        form.addEventListener('submit', function (e) { e.preventDefault(); submit('login'); });
+        signupBtn.addEventListener('click', function (e) { e.preventDefault(); submit('signup'); });
+        box.appendChild(form);
+        return;
+      }
+
+      var head = h('div', 'dock-cloud-head');
+      var who = h('span', 'dock-cloud-who', cloudUser.name);
+      var out = h('button', 'dock-btn', 'Keluar'); out.type = 'button';
+      out.addEventListener('click', function () {
+        cloudJson('/auth/logout', { method: 'POST' }).catch(function () {});
+        cloudUser = null; cloudList = []; cloudRender(pop);
+      });
+      head.append(who, out);
+      box.appendChild(head);
+
+      var list = h('div', 'dock-cloud-list');
+      if (!cloudList.length) {
+        var empty = h('div', 'dock-cloud-msg', t.noComments);
+        list.appendChild(empty);
+      }
+      cloudList.forEach(function (c) {
+        var item = h('div', 'dock-cloud-item' + (c.resolved ? ' resolved' : ''));
+        var meta = h('div', 'dock-cloud-meta',
+          (c.author || '?') + ' · ' + new Date(c.createdAt).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }));
+        var body = h('div', 'dock-cloud-body', c.body);
+        item.append(meta, body);
+        if (c.mine) {
+          var acts = h('div', 'dock-cloud-actions');
+          var toggle = h('button', 'dock-btn', c.resolved ? 'Buka lagi' : 'Selesai'); toggle.type = 'button';
+          toggle.addEventListener('click', function () {
+            cloudJson('/comments/' + c.id, { method: 'PATCH', body: JSON.stringify({ resolved: !c.resolved }) })
+              .then(function () { cloudLoad(pop); }).catch(function (e) { cloudMsg = e.message; cloudRender(pop); });
+          });
+          var del = h('button', 'dock-btn', 'Hapus'); del.type = 'button';
+          del.addEventListener('click', function () {
+            cloudJson('/comments/' + c.id, { method: 'DELETE' })
+              .then(function () { cloudLoad(pop); }).catch(function (e) { cloudMsg = e.message; cloudRender(pop); });
+          });
+          acts.append(toggle, del);
+          item.appendChild(acts);
+        }
+        list.appendChild(item);
+      });
+      box.appendChild(list);
+
+      var addRow = h('form', 'dock-cloud-row');
+      var addInput = h('input', 'dock-auth-input');
+      addInput.type = 'text';
+      addInput.placeholder = t.addComment;
+      var addBtn = h('button', 'dock-btn primary', t.add);
+      addBtn.type = 'submit';
+      addRow.append(addInput, addBtn);
+      addRow.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = (addInput.value || '').trim();
+        if (!text) return;
+        var block = selectedBlock();
+        var blockId = block ? block.id : null;
+        cloudJson('/comments', { method: 'POST', body: JSON.stringify({ doc: cloud.doc, blockId: blockId, body: text }) })
+          .then(function () { addInput.value = ''; cloudLoad(pop); })
+          .catch(function (err) { cloudMsg = err.message; cloudRender(pop); });
+      });
+      box.appendChild(addRow);
+
+      if (cloudMsg) {
+        var err = h('div', 'dock-cloud-msg', cloudMsg);
+        box.appendChild(err);
+      }
+    }
+
+    function cloudLoad(pop) {
+      cloudJson('/auth/me').then(function (out) {
+        cloudUser = out.user;
+        return cloudJson('/comments?doc=' + encodeURIComponent(cloud.doc));
+      }).then(function (out) {
+        cloudList = out.comments || [];
+        cloudRender(pop);
+      }).catch(function (e) {
+        if (e.status === 401) { cloudUser = null; cloudRender(pop); return; }
+        cloudMsg = e.message;
+        cloudRender(pop);
+      });
+    }
+
     var commentsPop = popover(function (pop) {
+      if (cloud) { cloudRender(pop); cloudLoad(pop); return; }
       var list = h('div', 'dock-menu');
       var comments = state.doc ? (state.doc.comments || []) : [];
       if (!comments.length) {
