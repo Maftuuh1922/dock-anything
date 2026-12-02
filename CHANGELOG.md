@@ -167,6 +167,36 @@
   drawingML chart model or chart renderer; images are supported, charts are
   not). Unmodeled OOXML is preserved byte-for-byte on round-trip (fidelity
   gate still 121/121).
+### Fixed — responsive editor app (`editor/dock-anything.js`, `demo/index.html`)
+- **Fit-to-width**: the page scales down so its full width is visible on narrow
+  screens (43% at 390px, 89% at 768px) instead of showing only the middle slice;
+  the canvas is centred on the fitted page. A manual zoom (slider, +/−, `dock`
+  `setZoom`) always wins; clicking the zoom % label fits again. Zoom range is now
+  25–200% (`api.fitToWidth` is public; re-fits on canvas resize via ResizeObserver).
+- **AI Chat reachable on mobile**: the ≤820px media query hid every title-bar
+  button, including the chat toggle — it now stays visible as an icon-only button.
+- **Ribbon scroll hint**: the ribbon's right edge fades (mask) while groups hide
+  off-screen, refreshed on scroll, tab switch, and resize.
+- **44px touch targets at ≤820px**: ribbon/title-bar/status-bar buttons, selects,
+  tabs, style chips, menu rows, and chat/dialog inputs (one `--dk-touch` variable);
+  title-bar grows to 48px, status-bar to 44px min, zoom slider shrinks to 64px so
+  it still fits. Dense picker grids (colour swatches and table cells, 28px) get a
+  smaller bump — 44px cells would make the 8×8 table picker wider than a 390px
+  viewport.
+- **Find dialog**: inputs no longer stick out 12px (border-box) and the dialog
+  moved from the scrolling canvas to the editor shell, so fit-to-width's canvas
+  scroll no longer pushes it off-screen; its top tracks the canvas below the ribbon.
+- **Modal card**: `width:min(420px, calc(100% - 32px))` with a 280px minimum and a
+  `max-height:calc(100% - 32px)` scroll cap, so a short modal no longer renders as
+  a 127px sliver on a phone.
+- **Demo page**: `.wrap` padding 12px → 8px at ≤820px.
+
+Measured with headless Firefox + an audit harness (before → after): page left
+edge −213px → +20px at 390px (page fully visible, 351px wide at 43%) and −24px →
++21px at 768px (726px at 89%); 100% at 1024/1440; page `overflowX` 0 and elements
+out of viewport 0 at all four widths. (The fitted page keeps a layout
+`scrollWidth` of 825px vs a 364px canvas — the (100/zoom)% wrapper the scale
+needs — so the canvas is centred on it; that is by design, not overflow.)
 
 ## 1.6.0 — 2026-12-02
 
