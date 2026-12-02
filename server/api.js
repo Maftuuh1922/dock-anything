@@ -184,15 +184,16 @@ const OPENAPI = {
         security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         parameters: [
           { name: 'filename', in: 'query', description: 'Original filename; its extension is the format fallback for text formats (md/txt/csv/html), which carry no magic bytes', schema: { type: 'string' } },
-          { name: 'from', in: 'query', description: 'Explicit format, overrides sniffing', schema: { enum: ['pdf', 'docx', 'odt', 'rtf', 'doc', 'txt', 'md', 'csv', 'html'] } },
+          { name: 'from', in: 'query', description: 'Explicit format, overrides sniffing', schema: { enum: IMPORT.SUPPORTED_FORMATS } },
           { name: 'force', in: 'query', description: 'Write the docx even when verify FAILs (default: refuse with 422)', schema: { type: 'boolean' } },
         ],
         requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
         responses: {
           200: { description: 'The imported .docx; verify + structure in X-Dock-Verify / X-Dock-Import-Format / X-Dock-Import-Via / X-Dock-Structure headers' },
-          400: { description: 'Empty body or unsupported format' },
+          400: { description: 'Empty body, unsupported format, or no extractable text' },
+          413: { description: 'Body over the 8 MB limit' },
           422: { description: 'Verify failed — nothing written (unless ?force=1)' },
-          501: { description: 'No converter installed (LibreOffice) for pdf/odt/rtf/doc' },
+          501: { description: 'No converter installed (LibreOffice) for pdf/odt/rtf/doc — install libreoffice-writer or set DOCK_PDF_RENDERER to a soffice binary' },
         },
       },
     },
@@ -547,7 +548,7 @@ async function handle(req, res, url) {
       return fail(res, String(e.message).includes('too large') ? 413 : 400, e.message), true;
     }
     if (!raw.length) return fail(res, 400, 'empty body: POST the file bytes'), true;
-    const filename = url.searchParams.get('filename') || 'upload.bin';
+    const filename = url.searchParams.get('filename') || IMPORT.DEFAULT_FILENAME;
     const from = url.searchParams.get('from') || undefined;
     const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
     let result;
@@ -561,7 +562,12 @@ async function handle(req, res, url) {
           verify: e.verify ? { ok: e.verify.ok, checks: e.verify.checks } : null,
         }), true;
       }
-      return fail(res, 400, (e && e.message) || 'import failed'), true;
+      // 400 only for a client error (the import itself failed — bad file,
+      // unsupported format, no extractable text). Anything else is a
+      // server bug or an environment failure, and must not masquerade
+      // as the client's fault.
+      if (e && e.code === 'IMPORT_FAILED') return fail(res, 400, e.message, { code: e.code }), true;
+      return fail(res, 500, (e && e.message) || 'import failed'), true;
     }
     const base = path.basename(filename, path.extname(filename)) || 'imported';
     res.writeHead(200, {

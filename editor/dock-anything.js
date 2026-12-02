@@ -1613,7 +1613,9 @@
     fileInput.type = 'file';
     // .docx opens in the browser, like before; every other supported type
     // goes through POST /api/v1/import (same pipeline as `dock import`),
-    // because PDF/ODT/RTF/DOC need the server-side converter.
+    // because PDF/ODT/RTF/DOC need the server-side converter. Keep this
+    // list in sync with lib/import.js SUPPORTED_FORMATS (this file cannot
+    // import that module — it runs in the browser).
     fileInput.accept = '.docx,.pdf,.odt,.rtf,.doc,.txt,.md,.csv,.html,.htm';
     fileInput.hidden = true;
     el.appendChild(fileInput);
@@ -1621,7 +1623,7 @@
       state.doc = doc;
       state.history.length = 0;
       state.future.length = 0;
-      docname.textContent = name.replace(/\.(docx|pdf|odt|rtf|doc|txt|md|csv|html?|htm)$/i, '');
+      docname.textContent = name.replace(/\.(docx|pdf|odt|rtf|doc|txt|md|csv|html?)$/i, '');
       setDirty(false);
       rerender();
       dispatch(el, 'dock:open', detail);
@@ -1665,7 +1667,9 @@
           return { doc: doc, report: r.report };
         });
       }).then(function (r) {
-        setStatusHint(t.imported);
+        // Hint after openImportedDoc: it rerenders, and rerender rewrites
+        // the word count into the same status slot — a hint set before it
+        // would be invisible.
         openImportedDoc(r.doc, f.name, {
           name: f.name,
           imported: true,
@@ -1673,6 +1677,7 @@
           via: r.report.via,
           verify: r.report.verify,
         });
+        setStatusHint(t.imported);
       }).catch(function (err) {
         setStatusHint(t.importFailed);
         dispatch(el, 'dock:error', { phase: 'import', error: err });

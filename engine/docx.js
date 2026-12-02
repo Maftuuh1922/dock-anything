@@ -554,13 +554,13 @@
   // becomes a positioned text box. When a paragraph has no text or image of
   // its own, surface the box paragraphs instead, in document order. Choice
   // and Fallback of an mc:AlternateContent carry the same text — take the
-  // Choice when present, the Fallback otherwise, never both. The absolute
-  // position is lost (the boxes become plain paragraphs); the text is not.
+  // Choice when it holds a box, the Fallback otherwise, never both. The
+  // absolute position is lost (the boxes become plain paragraphs); the
+  // text is not.
   function textboxContents(p) {
-    var found = [];
-    var seen = new Set();
     function collect(node) {
-      if (!node || !node.children) return;
+      var found = [];
+      if (!node || !node.children) return found;
       for (var i = 0; i < node.children.length; i++) {
         var ch = node.children[i];
         if (ch.type !== 'el') continue;
@@ -571,26 +571,29 @@
             if (sub.type === 'el' && sub.name === 'mc:Choice') choice = sub;
             if (sub.type === 'el' && sub.name === 'mc:Fallback') fallback = sub;
           }
-          collect(choice || fallback);
+          var choiceBoxes = choice ? collect(choice) : [];
+          var boxes = choiceBoxes.length ? choiceBoxes : (fallback ? collect(fallback) : []);
+          found.push.apply(found, boxes);
           continue;
         }
         if (ch.name === W + 'txbxContent') {
-          if (!seen.has(ch)) { seen.add(ch); found.push(ch); }
+          found.push(ch);
           continue;
         }
-        collect(ch);
+        found.push.apply(found, collect(ch));
       }
+      return found;
     }
-    collect(p);
-    return found;
+    return collect(p);
   }
 
-  function extractTextboxParagraphs(p, doc) {
+  function extractTextboxParagraphs(p, doc, sdtStack) {
     var blocks = [];
     textboxContents(p).forEach(function (tx) {
-      (tx.children || []).forEach(function (ch) {
-        if (ch.type === 'el' && ch.name === W + 'p') blocks.push(parseParagraph(ch, undefined, doc));
-      });
+      // parseBlockChildren, not just the direct w:p children: a text box
+      // can hold a table too, and a box nested inside one recurses through
+      // the same paragraph rule.
+      blocks.push.apply(blocks, parseBlockChildren(tx.children, sdtStack, null, doc));
     });
     return blocks;
   }
@@ -612,9 +615,10 @@
       if (c.name === W + 'p') {
         var pb = parseParagraph(c, undefined, doc);
         // parseInlineList creates an empty run for a w:r whose children are
-        // all unmodelled (e.g. a drawing), so "has runs" does not mean "has
-        // content": only text or an image counts.
-        var hasContent = pb.runs.some(function (r) { return (r.text && r.text.length) || r.image; });
+        // all unmodelled (e.g. a drawing), and a whitespace-only run is no
+        // content either — so "has runs" does not mean "has content": only
+        // real text or an image counts.
+        var hasContent = pb.runs.some(function (r) { return (r.text && r.text.trim().length) || r.image; });
         if (hasContent) {
           tagSdt(pb, sdtStack);
           blocks.push(pb);
@@ -622,7 +626,7 @@
           // No content of its own: the paragraph may be a wrapper around a
           // text box (PDF import). Surface the box paragraphs; if there
           // are none, keep the empty paragraph as before.
-          var txbx = extractTextboxParagraphs(c, doc);
+          var txbx = extractTextboxParagraphs(c, doc, sdtStack);
           if (txbx.length) {
             txbx.forEach(function (b) { tagSdt(b, sdtStack); blocks.push(b); });
           } else {

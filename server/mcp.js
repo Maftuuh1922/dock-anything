@@ -156,13 +156,13 @@ const TOOLS = [
   },
   {
     name: 'dock_import',
-    description: 'Import any supported file from the workspace into one clean, verified .docx — the same universal import as `dock import` and POST /api/v1/import. Accepts pdf, docx, odt, rtf, doc, txt, md, csv, html. PDF/ODT/RTF/DOC go through LibreOffice headless (install it, or the tool fails with a clear error naming it); md/csv/html/txt are parsed by the engine; docx passes through byte-identical. The output is written only when verify passes (or force is set), and it opens for further tools like a generated document. Returns the document id plus format, converter, verify report and structure.',
+    description: 'Import any supported file from the workspace into one clean, verified .docx — the same universal import as `dock import` and POST /api/v1/import. Accepts ' + IMPORT.SUPPORTED_FORMATS.join(', ') + '. PDF/ODT/RTF/DOC go through LibreOffice headless (install it, or the tool fails with a clear error naming it); md/csv/html/txt are parsed by the engine; docx passes through byte-identical. The output is written only when verify passes (or force is set), and it opens for further tools like a generated document. Returns the document id plus format, converter, verify report and structure.',
     inputSchema: {
       type: 'object',
       properties: {
         file: { type: 'string', description: 'Source file path relative to the workspace' },
         out: { type: 'string', description: 'Output .docx path relative to the workspace (default: same name as .docx, or <base>-imported.docx for a .docx source)' },
-        from: { type: 'string', description: 'Explicit format, overrides sniffing (pdf, docx, odt, rtf, doc, txt, md, csv, html)' },
+        from: { type: 'string', description: 'Explicit format, overrides sniffing (' + IMPORT.SUPPORTED_FORMATS.join(', ') + ')' },
         force: { type: 'boolean', description: 'Write the output even when verify FAILs (default false)' },
       },
       required: ['file'],

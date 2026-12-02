@@ -31,7 +31,15 @@ before(async () => {
   srv = spawn(process.execPath, [path.join(ROOT, 'server', 'http.js'), String(PORT)],
     { stdio: 'ignore', cwd: tmp, env: cleanEnv });
   for (let i = 0; i < 60; i++) {
-    try { const r = await fetch(BASE + '/api/v1/health'); if (r.ok) return; } catch {}
+    try {
+      const r = await fetch(BASE + '/api/v1/health');
+      if (r.ok) {
+        // Fixtures for the import tests below (ordering-dependent tests
+        // are fragile — build them in setup, not in a placeholder test).
+        await buildImportFixtures();
+        return;
+      }
+    } catch {}
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error('server did not start');
@@ -587,12 +595,6 @@ async function buildImportFixtures() {
     importHasConverter = true;
   }
 }
-
-test('import fixtures: build the PDF fixture when a converter exists', async () => {
-  await buildImportFixtures();
-  // Always passes: it only records whether the converter tests below run.
-  assert.ok(true, importHasConverter ? 'converter present' : 'no converter — PDF REST tests skip');
-});
 
 test('openapi and index list POST /api/v1/import', async () => {
   const j = await (await fetch(BASE + '/api/v1/openapi.json')).json();

@@ -329,8 +329,8 @@ tabel dari PDF tidak bisa dipulihkan sebagai heading/list/tabel; yang
 dipertahankan adalah teksnya (urut bacaan) plus verify PASS. Posisi
 absolut dan tata letak halaman juga hilang: hasil import adalah dokumen
 yang rapi, bukan salinan tampilan PDF. PDF hasil scan (hanya gambar,
-tanpa teks) tidak bisa diimpor — tidak ada teks untuk dibaca, dan verify
-akan menolaknya.
+tanpa teks) tidak bisa diimpor — tidak ada teks untuk dibaca, dan import
+menolaknya (dokumen kosong bukan hasil import; Dock tidak OCR).
 
 ## AI chat while editing
 
@@ -443,6 +443,12 @@ copied from an older README.
 | chat | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
 | editor | 36/36 | editor widget in a DOM shim (ribbon, TOC, footnotes) |
 | images | 62/62 | OOXML images as first-class model content |
+
+Universal import (branch `feat/universal-import`, full `npm test` run
+2 December 2026, exit 0 — **787 passing, 0 failing**, e2e SKIP): import
+27/27 · engine 50/50 · API 35/35 · MCP 82/82 · editor 48/48 · CLI 17/17 ·
+pdf 9/9. Every claimed format has a real import test with verify PASS —
+see `examples/import-sample.md` for a PDF and an ODT import from a real run.
 | ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
 
 **Total: 708 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every

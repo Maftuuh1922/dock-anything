@@ -33,6 +33,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DOCK = path.join(ROOT, 'bin', 'dock.js');
 const require = createRequire(import.meta.url);
 const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
+const DK = globalThis.DockAnything;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-import-'));
 const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-import-empty-'));
@@ -71,7 +72,7 @@ before(async () => {
   await buildFixtureDocx();
   const verify = ok(run('verify', 'clean.docx'), 'fixture must verify PASS');
   assert.match(verify, /PASS/, 'fixture clean.docx must verify PASS before import tests run');
-  buildConverterFixtures();
+  await buildConverterFixtures();
 });
 
 // --- slice 4: real converter fixtures (LibreOffice) --------------------------
@@ -83,7 +84,28 @@ const { findRenderer } = require(path.join(ROOT, 'lib', 'pdf.js'));
 const { pathToFileURL } = require('node:url');
 
 let hasConverter = false;
-function buildConverterFixtures() {
+// 1x1 PNG (same test image as tests/cli.test.mjs) for the image-only
+// "scanned" PDF fixture: a document with a picture and no text at all.
+const SCAN_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+  'base64',
+);
+async function buildScanPdf(profileDir) {
+  const scanDoc = BLOCKS.build({ blocks: [{ type: 'paragraph', text: '' }] });
+  DK.ops.insertImage(scanDoc, scanDoc.blocks[0].id, {
+    bytes: new Uint8Array(SCAN_PNG), name: 'scan.png', alt: 'hasil scan',
+  });
+  fs.writeFileSync(path.join(tmp, 'scan.docx'), Buffer.from(await BLOCKS.toDocx(scanDoc)));
+  const renderer = findRenderer();
+  const res = spawnSync(renderer.command, [
+    `-env:UserInstallation=${pathToFileURL(profileDir).href}`,
+    '--headless', '--convert-to', 'pdf', '--outdir', tmp,
+    path.join(tmp, 'scan.docx'),
+  ], { encoding: 'utf8', timeout: 120000 });
+  assert.equal(res.status, 0, `LibreOffice must convert scan.docx to pdf\n${res.stdout}\n${res.stderr}`);
+  assert.ok(fs.existsSync(path.join(tmp, 'scan.pdf')), 'scan.pdf fixture must exist');
+}
+async function buildConverterFixtures() {
   const renderer = findRenderer();
   if (!renderer) return;
   const profileDir = path.join(tmp, 'lo-profile');
@@ -97,6 +119,7 @@ function buildConverterFixtures() {
     assert.equal(res.status, 0, `LibreOffice must convert clean.docx to ${fmt}\n${res.stdout}\n${res.stderr}`);
     assert.ok(fs.existsSync(path.join(tmp, `clean.${fmt}`)), `clean.${fmt} fixture must exist`);
   }
+  await buildScanPdf(profileDir);
   hasConverter = true;
 }
 
@@ -116,10 +139,34 @@ test('import .pdf keeps the text and verifies PASS', (t) => {
   assert.equal(j.via, 'libreoffice');
   assert.equal(j.renderer, 'LibreOffice');
   assert.equal(j.verify.ok, true);
+  // A PDF carries no structure: the text survives, but no headings —
+  // the documented limitation, pinned so a regression cannot quietly
+  // claim headings that do not exist.
+  assert.deepEqual(j.structure.headings, { 1: 0, 2: 0, 3: 0 }, 'a PDF import has no headings');
+  assert.ok(j.structure.paragraphs > 0, 'a PDF import keeps paragraphs');
   const text = ok(run('text', 'clean-pdf.docx'), 'text of imported pdf');
   for (const s of ['Laporan Uji Import', 'Ringkasan', 'Satu', 'Kopi', 'Penutup yang rapi']) {
     assert.match(text, new RegExp(s), `imported PDF must keep the text ${JSON.stringify(s)}`);
   }
+});
+
+test('import sniffs magic bytes, not a misleading extension', (t) => {
+  if (skipNoConverter(t)) return;
+  fs.copyFileSync(path.join(tmp, 'clean.pdf'), path.join(tmp, 'fake.txt'));
+  const j = importJson('fake.txt', 'fake-txt.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'pdf', 'PDF bytes in a .txt file are a PDF');
+  assert.equal(j.verify.ok, true);
+  assert.match(ok(run('text', 'fake-txt.docx'), 'text of sniffed pdf'), /Laporan Uji Import/);
+});
+
+test('import of a scanned (image-only) PDF is refused, not an empty document', (t) => {
+  if (skipNoConverter(t)) return;
+  const res = run('import', 'scan.pdf', 'scan-out.docx');
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /no extractable text/i, 'error must say there is no text to import');
+  assert.match(res.stdout + res.stderr, /OCR/i, 'error must say Dock does not OCR');
+  assert.ok(!fs.existsSync(outPath('scan-out.docx')), 'no output file may be created for a scanned PDF');
 });
 
 test('import .odt keeps headings, list and table, verify PASS', (t) => {
@@ -213,6 +260,43 @@ test('import --json reports file, format, bytes and verify', () => {
   assert.equal(json.out, path.resolve(tmp, 'clean-json.docx'));
   assert.equal(json.bytes, fs.statSync(outPath('clean-json.docx')).size);
   assert.equal(json.verify.ok, true);
+});
+
+test('import --from reads an extensionless file as the given format', () => {
+  fs.writeFileSync(path.join(tmp, 'noext'), '# Laporan Tanpa Ekstensi\n\nIsi paragraf.\n');
+  const j = JSON.parse(ok(run('import', 'noext', 'noext.docx', '--from', 'md', '--json'), 'import --from md'));
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'md');
+  assert.equal(j.verify.ok, true);
+  assert.match(ok(run('text', 'noext.docx'), 'text of imported noext'), /Laporan Tanpa Ekstensi/);
+});
+
+test('import of an extensionless file without --from fails clearly', () => {
+  fs.writeFileSync(path.join(tmp, 'noext'), '# Laporan Tanpa Ekstensi\n\nIsi paragraf.\n');
+  const res = run('import', 'noext', 'noext2.docx');
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /unsupported import format/i);
+  assert.ok(!fs.existsSync(outPath('noext2.docx')));
+});
+
+test('import refuses an output equal to its own input', () => {
+  fs.writeFileSync(path.join(tmp, 'notes.md'), '# Catatan\n\nJangan ditimpa.\n');
+  const before = fs.readFileSync(path.join(tmp, 'notes.md'));
+  const res = run('import', 'notes.md', 'notes.md');
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /refusing to overwrite the input/i);
+  assert.ok(fs.readFileSync(path.join(tmp, 'notes.md')).equals(before), 'the input must be untouched');
+});
+
+test('import of an .xls (OLE bytes, not a .doc) fails as unsupported', () => {
+  // D0 CF 11 E0 is the generic OLE magic, shared by .doc/.xls/.ppt — an
+  // .xls must not be misread as a .doc and sent to the converter.
+  const ole = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(64)]);
+  fs.writeFileSync(path.join(tmp, 'data.xls'), ole);
+  const res = run('import', 'data.xls', 'data.docx');
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /unsupported import format/i);
+  assert.ok(!fs.existsSync(outPath('data.docx')));
 });
 
 test('import without an output name defaults to <base>-imported.docx for .docx input', () => {
@@ -341,6 +425,25 @@ test('import .pdf without a converter reports the failure as JSON', () => {
   assert.equal(json.code, 'CONVERTER_MISSING');
   assert.match(json.error, /LibreOffice/);
   assert.ok(!fs.existsSync(outPath('fake3-out.docx')));
+});
+
+test('import .pdf with a renderer that lacks PDF import names the missing filter', () => {
+  // A fake soffice that passes the --version probe but answers
+  // "no export filter" — a minimal LibreOffice without Writer/PDF import.
+  // No real LibreOffice is needed for this test.
+  const fake = path.join(tmp, 'fake-soffice.sh');
+  fs.writeFileSync(fake,
+    '#!/bin/sh\n' +
+    'if [ "$1" = "--version" ]; then echo "FakeOffice 1.0"; exit 0; fi\n' +
+    'echo "Error: no export filter" >&2\n' +
+    'exit 1\n');
+  fs.chmodSync(fake, 0o755);
+  fs.writeFileSync(path.join(tmp, 'fake4.pdf'), FAKE_PDF);
+  const res = run('import', 'fake4.pdf', 'fake4-out.docx', '--renderer', fake);
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /no export filter/i, 'error must surface the converter detail');
+  assert.match(res.stdout + res.stderr, /Writer\/PDF import/, 'error must name the missing Writer/PDF import');
+  assert.ok(!fs.existsSync(outPath('fake4-out.docx')));
 });
 
 // --- slice 5: the verify gate (FAIL refuses, --force overrides) ------------

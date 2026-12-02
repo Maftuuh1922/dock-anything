@@ -516,7 +516,17 @@ globalThis.fetch = async (url, opts) => {
 };
 fileInput.files = [{ name: 'laporan.pdf', arrayBuffer: async () => new Uint8Array(fakePdfBytes).buffer }];
 fileInput.dispatchEvent(new CustomEventShim('change'));
+// The status hint narrates the import while it runs (locale en in this
+// test): Importing… now, Imported once it opens, Import failed on error.
+const statusItems = container.querySelectorAll('.dock-statusbar .item');
+const stWords = statusItems && statusItems[1];
+check('open: status hint says Importing… while the import runs',
+  !!stWords && stWords.textContent === 'Importing…',
+  stWords ? stWords.textContent : 'no statusbar');
 await waitFor(() => openedEvents.length > 0);
+check('open: status hint says Imported once the import opens',
+  !!stWords && stWords.textContent === 'Imported',
+  stWords ? stWords.textContent : 'no statusbar');
 check('open: pdf goes through POST /api/v1/import with the file bytes',
   fetchCalls.length === 1 && fetchCalls[0].url.startsWith('/api/v1/import?filename=laporan.pdf') &&
   fetchCalls[0].body instanceof ArrayBuffer && fetchCalls[0].body.byteLength === fakePdfBytes.length,
@@ -563,6 +573,9 @@ check('open: failed import dispatches dock:error phase import',
   events.slice(errorsBefore).includes('error:import'), events.slice(errorsBefore).join(','));
 check('open: failed import leaves the current document untouched',
   api.document === docBeforeError);
+check('open: status hint says Import failed on a failed import',
+  !!stWords && stWords.textContent === 'Import failed',
+  stWords ? stWords.textContent : 'no statusbar');
 globalThis.fetch = realFetch;
 
 const failed = results.filter((r) => !r.ok);

@@ -37,10 +37,10 @@ passes through byte-identical.
   `POST /api/v1/import`, MCP `dock_import`, and the editor's Open
   button all call it, so a format that works on the CLI works
   everywhere else too.
-- Format detection reads magic bytes first (a file is what it is,
-  whatever its extension says), then the filename extension, then an
-  explicit `from`. Text formats carry no magic bytes, so they need the
-  extension or `from`.
+- Format detection: an explicit `from` wins over sniffing; otherwise it
+  reads magic bytes first (a file is what it is, whatever its extension
+  says), then the filename extension. Text formats carry no magic bytes,
+  so they need the extension or `from`.
 - The verify gate is the same gate as ADR 0002: the converted
   candidate is verified before anything is written, and a FAIL writes
   nothing — the caller gets the failing check by name. `--force`
@@ -60,15 +60,18 @@ passes through byte-identical.
   structure at all. First, engine-built documents referenced
   `Heading1`/`Heading2`/`Title` in `document.xml` but carried no
   `word/styles.xml`, so LibreOffice mapped every heading to Normal on
-  import; `ensureStyles` (called from the document-creation path,
-  `blocks.newDoc`) now defines them, with the styles relationship on
-  the stable id `rIdStyles` so content relationships keep their
-  numbering. Second, LibreOffice's PDF import places every line in a
-  positioned text box (`w:txbxContent`), which the parser never read;
-  a paragraph with no text or image of its own now surfaces the box
-  paragraphs instead (Choice, never Choice + Fallback).
+  import; `ensureStyles` (called from the document-creation paths,
+  `blocks.newDoc` and the CLI `blankDoc`) now defines them, with the
+  styles relationship on the stable id `rIdStyles` so content
+  relationships keep their numbering. Second, LibreOffice's PDF import
+  places every line in a positioned text box (`w:txbxContent`), which the
+  parser never read; a paragraph with no text or image of its own now
+  surfaces the box paragraphs instead (the Choice when it holds a box,
+  the Fallback otherwise — never both), including a table inside a box.
 - Known limitations, outside this ticket: a PDF carries no structure,
   so a PDF import keeps the text in reading order, not the headings,
   lists, or tables, and not the page layout; a scanned (image-only)
-  PDF has no text to import and verify refuses it. The import does
-  not OCR.
+  PDF has no text to import and the import refuses it (the empty-import
+  guard — a conversion with no text, tables, or images is not an import,
+  it is a blank document that verify would pass vacuously). The import
+  does not OCR.

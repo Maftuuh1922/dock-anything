@@ -294,6 +294,68 @@ const txbxRt = await xmlOf(txbxDoc);
 check('serialize does not add styles.xml to a parsed doc without one',
   !txbxRt.entries['word/styles.xml'], 'boundary: build path only');
 
+// --- 12b. text-box edge cases ------------------------------------------------
+// (a) a whitespace-only run is not content — the box must still surface;
+// (b) a Choice that holds no box falls back to the Fallback's box;
+// (c) a table inside a text box is a table, not dropped.
+async function txbxDocFrom(bodyXml) {
+  const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="' + TXBX_W + '" ' +
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" ' +
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:v="urn:schemas-microsoft-com:vml" mc:Ignorable="wps">' +
+    '<w:body>' + bodyXml + '</w:body></w:document>';
+  const bytes = await DK.zip.writeZip(new Map([
+    ['[Content_Types].xml', new TextEncoder().encode(TXBX_CT)],
+    ['_rels/.rels', new TextEncoder().encode(TXBX_RELS)],
+    ['word/document.xml', new TextEncoder().encode(doc)],
+  ]));
+  return DK.docx.parseDocx(new Uint8Array(bytes));
+}
+const txbxEdgeA = await txbxDocFrom(
+  '<w:p><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp><wps:txbx><w:txbxContent>' +
+  '<w:p><w:r><w:t>Space run box</w:t></w:r></w:p>' +
+  '</w:txbxContent></wps:txbx></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:p><w:r><w:t>Space run box</w:t></w:r></w:p>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>',
+);
+check('textbox: whitespace-only run does not hide the box',
+  DK.ops.docText(txbxEdgeA).includes('Space run box'), DK.ops.docText(txbxEdgeA).slice(0, 60));
+const txbxEdgeB = await txbxDocFrom(
+  '<w:p><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:p><w:r><w:t>Fallback box text</w:t></w:r></w:p>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>',
+);
+check('textbox: Choice without a box falls back to the Fallback box',
+  DK.ops.docText(txbxEdgeB).includes('Fallback box text'), DK.ops.docText(txbxEdgeB).slice(0, 60));
+const txbxEdgeC = await txbxDocFrom(
+  '<w:p><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp><wps:txbx><w:txbxContent>' +
+  '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  '</w:txbxContent></wps:txbx></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>',
+);
+check('textbox: a table inside a text box is a table in the model',
+  txbxEdgeC.blocks.some((b) => b.type === 'table') && DK.ops.docText(txbxEdgeC).includes('Cell text'),
+  JSON.stringify(txbxEdgeC.blocks.map((b) => b.type)));
+
 const failed = results.filter((r) => !r.ok);
 console.log(`=== ENGINE: ${results.length - failed.length}/${results.length} passed ===`);
 process.exit(failed.length ? 1 : 0);

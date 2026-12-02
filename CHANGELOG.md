@@ -12,9 +12,13 @@
   ditulis bila verify PASS; bila FAIL, tidak ada file dan laporan menyebut
   check yang gagal (`--force` untuk tetap menulis). Tanpa LibreOffice,
   import format tersebut gagal dengan pesan yang jelas (CLI exit 1, REST
-  501, MCP `isError`).
+  501, MCP `isError`). Format bisa dipaksa dengan `--from` (juga untuk file
+  tanpa ekstensi); output yang sama dengan input ditolak; import yang tidak
+  menghasilkan teks/tabel/gambar (mis. PDF hasil scan) ditolak — bukan
+  dokumen kosong yang diklaim berhasil.
 - **Engine: `word/styles.xml` untuk dokumen buatan engine** (`engine/docx.js`
-  `ensureStyles`, dipanggil dari `server/blocks.js` `newDoc`): dokumen yang
+  `ensureStyles`, dipanggil dari `server/blocks.js` `newDoc` dan `bin/dock.js`
+  `blankDoc`, yang dipakai `dock template` dan `dock document new`): dokumen yang
   dibangun engine kini mendefinisikan style yang dirujuknya (Normal, Title,
   Heading1–3), sehingga Word/LibreOffice tidak lagi menjatuhkan heading ke
   Normal saat round-trip. Rel styles memakai id stabil `rIdStyles` agar
@@ -22,8 +26,10 @@
   diparse tidak berubah — serialize tidak pernah menambah part ini.
 - **Engine: teks di dalam text box terbaca** (`engine/docx.js`): paragraf
   yang isinya hanya text box (`w:txbxContent`, seperti hasil import PDF
-  LibreOffice) kini menampilkan paragraf-paragraf box-nya, sekali saja
-  (Choice, bukan Choice + Fallback), tanpa paragraf kosong sisa wrapper-nya.
+  LibreOffice) kini menampilkan paragraf-paragraf box-nya (Choice yang berisi
+  box, atau Fallback bila Choice kosong — bukan keduanya), termasuk tabel di
+  dalam box, tanpa paragraf kosong sisa wrapper-nya. Run yang hanya spasi
+  tidak dihitung sebagai isi.
 
 ## 1.6.0 — 2026-12-02
 
