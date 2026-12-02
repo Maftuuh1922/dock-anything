@@ -211,3 +211,38 @@ test('import .html keeps headings, list and table, verify PASS', () => {
   assert.match(text, /Ringkasan/);
   assert.match(text, /Kopi/);
 });
+
+// --- slice 3: converter missing (PDF/ODT/RTF/DOC without LibreOffice) ------
+
+// A minimal PDF by magic bytes only — enough for format detection; the
+// test is about the missing-converter path, not about a valid document.
+const FAKE_PDF = Buffer.from('%PDF-1.4\n% fake pdf for the missing-converter test\n');
+
+test('import .pdf without a converter fails clearly and writes no file', () => {
+  fs.writeFileSync(path.join(tmp, 'fake.pdf'), FAKE_PDF);
+  const res = runEnv(['import', 'fake.pdf', 'fake-out.docx'], { PATH: emptyDir, DOCK_PDF_RENDERER: '' });
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  const combined = res.stdout + res.stderr;
+  assert.match(combined, /LibreOffice/, 'error must name the converter to install');
+  assert.match(combined, /install/i, 'error must tell the user what to install');
+  assert.ok(!fs.existsSync(outPath('fake-out.docx')), 'no output file may be created without a converter');
+});
+
+test('import .pdf with DOCK_PDF_RENDERER pointing nowhere fails clearly', () => {
+  fs.writeFileSync(path.join(tmp, 'fake2.pdf'), FAKE_PDF);
+  const res = runEnv(['import', 'fake2.pdf', 'fake2-out.docx'], { DOCK_PDF_RENDERER: path.join(tmp, 'no-such-soffice') });
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /LibreOffice/);
+  assert.ok(!fs.existsSync(outPath('fake2-out.docx')), 'no output file may be created');
+});
+
+test('import .pdf without a converter reports the failure as JSON', () => {
+  fs.writeFileSync(path.join(tmp, 'fake3.pdf'), FAKE_PDF);
+  const res = runEnv(['import', 'fake3.pdf', 'fake3-out.docx', '--json'], { PATH: emptyDir, DOCK_PDF_RENDERER: '' });
+  assert.equal(res.status, 1);
+  const json = JSON.parse(res.stdout);
+  assert.equal(json.ok, false);
+  assert.equal(json.code, 'CONVERTER_MISSING');
+  assert.match(json.error, /LibreOffice/);
+  assert.ok(!fs.existsSync(outPath('fake3-out.docx')));
+});
