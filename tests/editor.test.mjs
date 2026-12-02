@@ -472,6 +472,118 @@ if (headingEl) {
     tocAfter[0] ? tocAfter[0].textContent : 'no TOC');
 }
 
+// --- Settings modal: gear opens it, test probes, save stores --------------
+// The editor never sees the key: the server returns hasKey, never apiKey.
+// fetch is stubbed to record every call and answer with canned settings.
+const settingsCalls = [];
+globalThis.fetch = async (url, opts) => {
+  const method = (opts && opts.method) || 'GET';
+  const body = opts && opts.body ? JSON.parse(opts.body) : null;
+  settingsCalls.push({ url, method, body });
+  const json = (obj) => ({ ok: true, status: 200, json: async () => obj });
+  const providers = [
+    { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needsKey: true, jsonMode: true, hint: 'OpenAI hint' },
+    { id: 'hermes', name: 'Hermes (Nous)', baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', needsKey: true, jsonMode: false, hint: 'Hermes hint' },
+    { id: 'opencode', name: 'OpenCode (via Bridge)', baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', needsKey: false, jsonMode: false, hint: 'OpenCode hint' },
+    { id: 'custom', name: 'Custom (OpenAI-compatible)', baseUrl: '', model: '', needsKey: true, jsonMode: true, hint: 'Custom hint' },
+  ];
+  if (url === '/api/v1/settings/ai' && method === 'GET') {
+    return json({
+      ok: true, provider: 'hermes', name: 'Hermes (Nous)',
+      baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent',
+      hasKey: true, mode: 'provider', jsonMode: false, needsKey: true,
+      overriddenByEnv: { provider: false, baseUrl: false, model: false, apiKey: false },
+      providers,
+    });
+  }
+  if (url === '/api/v1/settings/ai/test' && method === 'POST') {
+    return json({ ok: true, baseUrl: body.baseUrl, model: body.model, models: ['hermes-agent'], error: '', provider: body.provider, mode: 'provider' });
+  }
+  if (url === '/api/v1/settings/ai' && method === 'POST') {
+    return json({ ok: true, saved: true, provider: body.provider, baseUrl: body.baseUrl, model: body.model, hasKey: true, mode: 'provider' });
+  }
+  throw new Error('unexpected fetch: ' + method + ' ' + url);
+};
+
+const container2 = new El('div');
+container2.dataset = {};
+const api2 = Editor.mount(container2, { locale: 'en', fileName: 'settings.docx', settingsUrl: '/api/v1/settings/ai' });
+check('settings: editor mounts with a settingsUrl', container2.getAttribute('data-dock-state') === 'ready');
+const gearBtns = container2.querySelectorAll('.dock-settings-btn');
+check('settings: gear button in the title bar and the chat header', gearBtns.length === 2, `${gearBtns.length} gear button(s)`);
+const settingsModal = container2.querySelector('.dock-settings');
+check('settings: modal exists and starts closed', !!settingsModal && !settingsModal.classList.contains('on'));
+gearBtns[0].dispatchEvent({ type: 'click' });
+await waitFor(() => settingsModal.classList.contains('on'));
+check('settings: gear opens the modal', settingsModal.classList.contains('on'));
+const providerSel = container2.querySelector('.dock-settings select');
+const settingsInputs = container2.querySelectorAll('.dock-settings input');
+await waitFor(() => providerSel && providerSel.value === 'hermes');
+check('settings: opening the modal loads settings from the server',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET'));
+check('settings: provider select shows the saved provider', providerSel && providerSel.value === 'hermes');
+check('settings: base URL + model filled from the server',
+  settingsInputs[0] && settingsInputs[0].value === 'http://localhost:8642/v1' &&
+  settingsInputs[1] && settingsInputs[1].value === 'hermes-agent');
+check('settings: key field starts empty (the key is never sent to the editor)',
+  settingsInputs[2] && settingsInputs[2].value === '');
+// Switch provider -> the preset fills base URL + model + hint.
+providerSel.value = 'opencode';
+providerSel.dispatchEvent({ type: 'change' });
+check('settings: switching provider fills the preset base URL + model',
+  settingsInputs[0].value === 'http://127.0.0.1:8080/v1' && settingsInputs[1].value === 'opencode/hy4-flash-free');
+// Test connection with an empty key field: the probe must not carry a key.
+const settingsBtns = container2.querySelectorAll('.dock-settings button');
+const testBtn = settingsBtns.find((b) => b.textContent === 'Test connection');
+testBtn.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test'));
+const testCall = settingsCalls.find((c) => c.url === '/api/v1/settings/ai/test');
+check('settings: test connection probes the selected provider',
+  testCall && testCall.body.provider === 'opencode' && testCall.body.baseUrl === 'http://127.0.0.1:8080/v1');
+check('settings: test sends no key when the field is empty', testCall && !('apiKey' in testCall.body));
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Connection OK'));
+check('settings: test result shows Connection OK + the model list',
+  container2.querySelector('.dock-settings .result').textContent.includes('hermes-agent'));
+// Save with a typed key: the key goes out once, then the field is cleared.
+settingsInputs[2].value = 'typed-secret-1';
+const saveBtn = settingsBtns.find((b) => b.textContent === 'Save');
+saveBtn.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST'));
+const saveCall = settingsCalls.find((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST');
+check('settings: save posts the provider + the typed key',
+  saveCall && saveCall.body.provider === 'opencode' && saveCall.body.apiKey === 'typed-secret-1');
+await waitFor(() => settingsInputs[2].value === '');
+check('settings: key field is cleared after save (never kept in the form)', settingsInputs[2].value === '');
+check('settings: save result says Settings saved.',
+  container2.querySelector('.dock-settings .result').textContent.includes('Settings saved.'));
+// The chat-header gear opens Settings too (second .dock-settings-btn).
+const getsBefore = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length;
+gearBtns[1].dispatchEvent({ type: 'click' });
+await waitFor(() => settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBefore);
+check('settings: chat-header gear also opens the modal',
+  settingsModal.classList.contains('on') &&
+  settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length > getsBefore);
+
+// --- Settings load failure: clear error + disabled Test/Save ------------
+globalThis.fetch = async () => { throw new Error('network down'); };
+const container3 = new El('div');
+container3.dataset = {};
+const api3 = Editor.mount(container3, { locale: 'en', fileName: 'settings-fail.docx', settingsUrl: '/api/v1/settings/ai' });
+check('settings: editor mounts for the load-failure case', container3.getAttribute('data-dock-state') === 'ready');
+const gear3 = container3.querySelectorAll('.dock-settings-btn')[0];
+const modal3 = container3.querySelector('.dock-settings');
+gear3.dispatchEvent({ type: 'click' });
+await waitFor(() => container3.querySelector('.dock-settings .result').textContent.includes('Could not load settings'));
+check('settings: load failure shows a clear error in the modal',
+  container3.querySelector('.dock-settings .result').textContent.includes('Could not load settings: network down'));
+const failBtns = container3.querySelectorAll('.dock-settings button');
+const failTest = failBtns.find((b) => b.textContent === 'Test connection');
+const failSave = failBtns.find((b) => b.textContent === 'Save');
+check('settings: Test + Save are disabled when settings failed to load',
+  failTest && failTest.disabled === true && failSave && failSave.disabled === true);
+check('settings: modal still opens on load failure (with the error shown)',
+  modal3.classList.contains('on'));
+
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);
 process.exit(failed.length ? 1 : 0);

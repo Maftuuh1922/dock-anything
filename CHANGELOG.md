@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **AI provider settings** (`lib/ai-providers.js`, Settings → AI in the
+  editor, `dock ai`, `GET`/`POST /api/v1/settings/ai`,
+  `POST /api/v1/settings/ai/test`): provider presets — OpenAI, Hermes
+  (Nous, local API server on `localhost:8642`), OpenCode (via the
+  community Bridge on `127.0.0.1:8080`), Custom (any OpenAI-compatible
+  server) — with base URL, model, and API key; **Test connection** really
+  probes the provider (`GET {baseUrl}/models`) and reports ok + the model
+  list or the failure reason; saving stores the key in
+  `~/.config/dock-anything/config.json` (mode `0600`) and the next chat
+  uses the saved provider — the key is never returned, logged, or stored
+  in the browser. Hermes and OpenCode answer in plain text, so Dock sends
+  no `response_format` for them and parses replies leniently. Env vars
+  (`DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
+  `DOCK_AI_API_KEY`) still win when set.
+
 ## 1.6.0 — 2026-12-02
 
 Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).

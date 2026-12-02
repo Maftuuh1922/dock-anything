@@ -291,6 +291,70 @@ via the engine. Suggestions from the AI are applied as tracked changes
 (`w:ins`/`w:del`) and verified before anything is saved; a document that
 fails verification is never written.
 
+## AI settings — connecting providers
+
+The provider is no longer env-vars-only. Open **Settings** (the gear in the
+title bar, or in the AI Chat panel header) → **AI**, pick a provider, fill
+in base URL / model / API key, press **Test connection**, then **Save**.
+The key is stored in `~/.config/dock-anything/config.json` (mode `0600`)
+and is never returned by the API, never logged, and never shown again —
+the key field is always empty when you reopen Settings; saving without a
+key keeps the stored one. The same settings live on the CLI
+(`dock ai status`, `dock ai providers`, `dock ai set --provider …`,
+`dock ai test`) and the REST API (`GET`/`POST /api/v1/settings/ai`,
+`POST /api/v1/settings/ai/test`). Environment variables still win when
+set: `DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
+`DOCK_AI_API_KEY` (Settings shows which fields the environment overrides).
+
+### Hermes (Nous)
+
+1. Enable the Hermes API server: in `~/.hermes/.env` set
+   `API_SERVER_ENABLED=true` and `API_SERVER_KEY=<a key you choose>`,
+   then run `hermes gateway` — it listens on `127.0.0.1:8642`.
+2. In Dock Settings → AI pick **Hermes (Nous)**. Base URL
+   `http://localhost:8642/v1` and model `hermes-agent` are prefilled.
+3. Paste the same key as the API key (it must match `API_SERVER_KEY`).
+4. **Test connection** — it should list `hermes-agent` — then **Save**.
+
+Hermes answers in plain text (its API docs do not document JSON mode), so
+Dock does not send `response_format` for this preset and reads the reply
+leniently: a JSON envelope inside the reply is used when present,
+otherwise the text itself is the reply. Docs:
+<https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server>
+
+### OpenCode
+
+OpenCode's own `opencode serve` (port 4096) is **not** OpenAI-compatible —
+it speaks OpenCode's session API — so Dock talks to the community
+**OpenCode Bridge** instead, which exposes OpenCode models over OpenAI
+chat completions:
+
+1. Install [OpenCode Bridge](https://github.com/bcfnjxbtd/opencode-bridge-landing)
+   (needs Node.js 18+ and OpenCode v2). Run `opencode service start`,
+   then start the Bridge (`node src/server.js` — it listens on
+   `127.0.0.1:8080`).
+2. In Dock Settings → AI pick **OpenCode (via Bridge)**. Base URL
+   `http://127.0.0.1:8080/v1` is prefilled; no key is needed.
+3. Set the model to one the Bridge lists at `GET /v1/models`
+   (e.g. `opencode/hy4-flash-free`).
+4. **Test connection**, then **Save**.
+
+Like Hermes, the Bridge answers in plain text, so Dock parses its replies
+leniently and sends no `response_format`.
+
+### OpenAI
+
+Pick **OpenAI**, paste a key from
+<https://platform.openai.com/api-keys>, keep the prefilled base URL
+`https://api.openai.com/v1` and model `gpt-4o-mini` (or change the model),
+**Test connection**, **Save**.
+
+### Custom (OpenAI-compatible)
+
+Pick **Custom** for any server that speaks OpenAI chat completions —
+Ollama, vLLM, LiteLLM, LM Studio, … — paste its base URL (with `/v1`),
+model, and key if it needs one, **Test connection**, **Save**.
+
 ## Embed in your SaaS
 
 One line puts the editor in your own product — see

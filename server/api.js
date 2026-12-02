@@ -12,6 +12,9 @@
  *   GET  /api/v1/prompts/<name>    one prompt as markdown
  *   GET  /api/v1/templates         the eight built-in templates
  *   POST /api/v1/templates/<name>  render one template -> docx | html | md | json
+ *   GET  /api/v1/settings/ai       AI provider settings (public view, never the key)
+ *   POST /api/v1/settings/ai       save AI provider settings (key stored 0600, never echoed)
+ *   POST /api/v1/settings/ai/test  probe a provider: GET {baseUrl}/models (candidate in the body = test without saving)
  *   POST /api/v1/goal              goal -> generate → verify → fix → verify loop + final report + docx
  *   POST /api/v1/bind              bind a block to a data source (JSON/CSV/URL/command) + docx
  *   POST /api/v1/refresh           re-resolve bindings + re-verify (a failed refresh is a 422, writes nothing)
@@ -23,6 +26,7 @@
 const B = require('./blocks');
 const T = require('./templates');
 const CHAT = require('./chat');
+const AI = require('../lib/ai-providers');
 const GOAL = require('../lib/goal');
 const BINDINGS = require('../lib/bindings');
 const TENANT = require('../lib/tenant');
@@ -194,6 +198,30 @@ const OPENAPI = {
         responses: { 200: { description: 'Reply + applied actions + verify + updated doc' }, 400: { description: 'Bad input' }, 422: { description: 'Verify failed — nothing saved' } },
       },
     },
+    '/settings/ai': {
+      get: {
+        summary: 'AI provider settings (public view — resolved config + presets, never the key)',
+        operationId: 'getAiSettings',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        responses: { 200: { description: '{ok, provider, baseUrl, model, hasKey, mode, providers}' } },
+      },
+      post: {
+        summary: 'Save AI provider settings: {provider?, baseUrl?, model?, apiKey?} — merged into the server config file (0600); the key is never echoed back',
+        operationId: 'saveAiSettings',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { provider: { type: 'string', enum: AI.listProviders().map((p) => p.id) }, baseUrl: { type: 'string' }, model: { type: 'string' }, apiKey: { type: 'string' } } } } } },
+        responses: { 200: { description: 'Saved settings (public view)' }, 400: { description: 'Unknown provider, bad base URL, or bad model' } },
+      },
+    },
+    '/settings/ai/test': {
+      post: {
+        summary: 'Probe a provider (GET {baseUrl}/models). With a candidate {provider?, baseUrl?, model?, apiKey?} in the body it tests without saving; without a body it tests the saved settings',
+        operationId: 'testAiSettings',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { provider: { type: 'string', enum: AI.listProviders().map((p) => p.id) }, baseUrl: { type: 'string' }, model: { type: 'string' }, apiKey: { type: 'string' } } } } } },
+        responses: { 200: { description: '{ok, baseUrl, model, models, error, provider, mode} — ok:false carries the failure reason' }, 400: { description: 'Bad candidate' } },
+      },
+    },
     '/goal': {
       post: {
         summary: 'Run the goal loop: {goal, file?, max_iterations?} → generate → verify → fix → verify + final report',
@@ -295,7 +323,7 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'GET /api/v1/settings/ai', 'POST /api/v1/settings/ai', 'POST /api/v1/settings/ai/test', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
     });
     return true;
   }
@@ -308,6 +336,65 @@ async function handle(req, res, url) {
   if (req.method === 'GET' && route === '/api/v1/chat') {
     // Capability probe only: mode + model. Never any key detail.
     json(res, 200, Object.assign({ ok: true }, CHAT.getCapabilities()));
+    return true;
+  }
+
+  // AI provider settings (Settings → AI in the editor, `dock ai` on the
+  // CLI). The key is stored in the server config file (0600) and NEVER
+  // returned in any response — GET only reports hasKey, and POST returns
+  // the same public view. Same tenant rule as the other routes: a valid
+  // tenant key is required when enforcement is on.
+  if (req.method === 'GET' && route === '/api/v1/settings/ai') {
+    json(res, 200, Object.assign({ ok: true }, AI.publicSettings()));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/settings/ai') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const err = AI.validateAiSettings(body);
+    if (err) return fail(res, 400, err), true;
+    try {
+      AI.writeAiConfig(body);
+    } catch (e) {
+      // Validation already passed, so a throw here is a server problem
+      // (disk full, permissions) — 500, not a bad request.
+      return fail(res, 500, 'could not save settings: ' + e.message), true;
+    }
+    json(res, 200, Object.assign({ ok: true, saved: true }, AI.publicSettings()));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/settings/ai/test') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    // One read of the config file; both the resolved config and the key
+    // come from the same snapshot.
+    const fileCfg = AI.readAiConfig();
+    // Optional candidate in the body: test these settings WITHOUT saving
+    // them. Without a body, test the saved (effective) settings.
+    let candidate = AI.resolveProviderConfig({ fileCfg });
+    let key = AI.getApiKey({ fileCfg });
+    if (body && Object.keys(body).length) {
+      const err = AI.validateAiSettings(body);
+      if (err) return fail(res, 400, err), true;
+      // A candidate tests exactly what the form shows: environment
+      // variables are ignored here, or the probe would test different
+      // settings than the ones on screen (and report the wrong
+      // provider/mode with them).
+      candidate = AI.resolveProviderConfig({
+        env: {},
+        fileCfg: Object.assign({}, fileCfg, body),
+      });
+      // The candidate key wins for this probe; an empty/absent candidate
+      // key falls back to the stored key, so the Settings form can test
+      // without retyping a key it never sees.
+      key = (typeof body.apiKey === 'string' && body.apiKey !== '')
+        ? body.apiKey
+        : (fileCfg.apiKey || fileCfg.DOCK_AI_API_KEY || '');
+    }
+    const probe = await AI.testProvider({ baseUrl: candidate.baseUrl, model: candidate.model, apiKey: key });
+    json(res, 200, Object.assign({ ok: true }, probe, { provider: candidate.provider, mode: candidate.mode }));
     return true;
   }
 

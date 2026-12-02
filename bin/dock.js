@@ -105,6 +105,10 @@
  *   dock chat <file.docx> [-m "..."] [--json]
  *                                  AI chat saat pengeditan (mode lokal bila
  *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
+ *   dock ai [status|providers|set|test]
+ *                                  AI provider settings (Settings → AI di
+ *                                  editor): status, daftar preset, simpan
+ *                                  provider/base URL/model/key, test koneksi
  *   Global: --dry-run              mutating commands only print what they
  *                                  would do; no files are written, no snapshot
  *   dock version
@@ -129,6 +133,7 @@ const REPORT = require(path.join(ROOT, 'lib', 'verify-report.js'));
 const BINDINGS = require(path.join(ROOT, 'lib', 'bindings.js'));
 const SESSION = require(path.join(ROOT, 'lib', 'session.js'));
 const CHAT_CLI = require(path.join(ROOT, 'server', 'chat-cli.js'));
+const AI_CLI = require(path.join(ROOT, 'server', 'ai-cli.js'));
 const EMBED = require(path.join(ROOT, 'editor', 'embed.js'));
 const TENANT = require(path.join(ROOT, 'lib', 'tenant.js'));
 
@@ -1474,6 +1479,11 @@ async function main() {
 
   if (cmd === 'chat') {
     await CHAT_CLI.runChat(process.argv.slice(3));
+    return;
+  }
+
+  if (cmd === 'ai') {
+    await AI_CLI.runAi(process.argv.slice(3));
     return;
   }
 

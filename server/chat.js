@@ -7,12 +7,15 @@
  *           saved, file, bytes }
  *
  * Modes:
- *   - provider: an OpenAI-compatible chat-completions endpoint. Base URL from
- *     env DOCK_AI_BASE_URL (default https://api.openai.com/v1), model from env
- *     DOCK_AI_MODEL (default gpt-4o-mini), key from env DOCK_AI_API_KEY or from
- *     ~/.config/dock-anything/config.json (env wins). The key is NEVER logged,
- *     printed or committed — it only ever travels in the Authorization header
- *     of the provider request itself.
+ *   - provider: an OpenAI-compatible chat-completions endpoint. Which
+ *     provider, base URL, model and key come from lib/ai-providers.js
+ *     (presets: openai, hermes, opencode, custom; resolution env >
+ *     config file > preset default). The key is NEVER logged, printed
+ *     or committed — it only ever travels in the Authorization header
+ *     of the provider request itself. Providers whose jsonMode is false
+ *     (Hermes, OpenCode Bridge) get no response_format and a lenient
+ *     envelope parse: a JSON object found inside prose is used, and
+ *     plain text becomes the reply with no actions.
  *   - local: deterministic Indonesian + English intents, no network, no key:
  *     summary, wordcount, structure, find, replace (tracked), insert
  *     paragraph (tracked). Works fully offline.
@@ -29,7 +32,6 @@
 'use strict';
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const BLOCKS = require('./blocks');
@@ -37,11 +39,9 @@ const DK = BLOCKS.DK;
 const VERIFY = require(path.join(__dirname, '..', 'lib', 'verify.js'));
 const REPORT = require(path.join(__dirname, '..', 'lib', 'verify-report.js'));
 const PROOF = require(path.join(__dirname, '..', 'lib', 'proof.js'));
+const AI = require(path.join(__dirname, '..', 'lib', 'ai-providers.js'));
 
 const AUTHOR = 'dock-chat';
-const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
-const DEFAULT_MODEL = 'gpt-4o-mini';
-const CONFIG_FILE = path.join(os.homedir(), '.config', 'dock-anything', 'config.json');
 
 const ALLOWED_OPS = [
   'replace',
@@ -54,33 +54,19 @@ const ALLOWED_OPS = [
 ];
 
 /* ------------------------------------------------------------------ */
-/* provider config (key never leaves this module except in the header) */
+/* provider config — lib/ai-providers.js owns presets, resolution and  */
+/* the config file; the key never leaves this module except in the     */
+/* Authorization header (via AI.getApiKey, internal only).             */
 /* ------------------------------------------------------------------ */
-
-function readConfigFile() {
-  try {
-    const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
-    const cfg = JSON.parse(raw);
-    return cfg && typeof cfg === 'object' ? cfg : {};
-  } catch (e) {
-    return {};
-  }
-}
 
 /** Resolve provider settings. The returned object never contains the key. */
 function getProviderConfig() {
-  const fileCfg = readConfigFile();
-  const apiKey = process.env.DOCK_AI_API_KEY || fileCfg.apiKey || fileCfg.DOCK_AI_API_KEY || '';
-  const baseUrl = (process.env.DOCK_AI_BASE_URL || fileCfg.baseUrl || fileCfg.DOCK_AI_BASE_URL || DEFAULT_BASE_URL)
-    .replace(/\/+$/, '');
-  const model = process.env.DOCK_AI_MODEL || fileCfg.model || fileCfg.DOCK_AI_MODEL || DEFAULT_MODEL;
-  return { hasKey: !!apiKey, baseUrl, model };
+  return AI.resolveProviderConfig();
 }
 
 /** Capability probe — safe to expose: mode + model only, never key detail. */
 function getCapabilities() {
-  const cfg = getProviderConfig();
-  return { mode: cfg.hasKey ? 'provider' : 'local', model: cfg.model };
+  return AI.getCapabilities();
 }
 
 /* ------------------------------------------------------------------ */
@@ -311,27 +297,56 @@ function stripFences(s) {
   return m ? m[1].trim() : t;
 }
 
-function parseEnvelope(content) {
-  let data;
-  try {
-    data = JSON.parse(stripFences(content));
-  } catch (e) {
-    throw new Error('provider returned invalid JSON envelope: ' + e.message);
-  }
-  if (!data || typeof data !== 'object' || typeof data.reply !== 'string') {
-    throw new Error('provider envelope must be {reply, actions}');
-  }
+/**
+ * Parse the provider's reply into {reply, actions}.
+ * jsonMode true (default, OpenAI/Custom): strict — invalid JSON or a
+ * wrong shape throws, exactly as before. jsonMode false (Hermes,
+ * OpenCode Bridge — plain-text providers): lenient — a JSON envelope
+ * found inside prose is used, otherwise the whole text becomes the
+ * reply with no actions.
+ */
+/**
+ * Try to read {reply, actions} out of a JSON string. Returns the
+ * envelope, or null when the text is not a valid envelope (bad JSON or
+ * wrong shape). A valid envelope with an unknown action op still throws
+ * — that is a validation failure, not a missing envelope.
+ */
+function tryEnvelopeObject(text) {
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { return null; }
+  if (!data || typeof data !== 'object' || typeof data.reply !== 'string') return null;
   const actions = data.actions == null ? [] : data.actions;
   validateActions(actions); // unknown op -> throw before anything is applied
   return { reply: data.reply, actions };
 }
 
+function parseEnvelope(content, opts) {
+  const jsonMode = !opts || opts.jsonMode !== false;
+  const text = stripFences(content);
+  const strict = tryEnvelopeObject(text);
+  if (strict) return strict;
+  if (jsonMode) {
+    try { JSON.parse(text); } catch (e) { throw new Error('provider returned invalid JSON envelope: ' + e.message); }
+    throw new Error('provider envelope must be {reply, actions}');
+  }
+  const m = /\{[\s\S]*\}/.exec(text);
+  if (m && m[0] !== text) {
+    const found = tryEnvelopeObject(m[0]);
+    if (found) return found;
+  }
+  return { reply: text, actions: [] };
+}
+
 async function callProvider({ message, history, doc, fetchImpl }) {
-  const cfg = getProviderConfig();
+  // One read of the config file: both the resolved config and the key
+  // come from the same snapshot.
+  const fileCfg = AI.readAiConfig();
+  const cfg = AI.resolveProviderConfig({ fileCfg });
   // The key is read here and used ONLY as the Authorization header value.
-  const apiKey = process.env.DOCK_AI_API_KEY || readConfigFile().apiKey
-    || readConfigFile().DOCK_AI_API_KEY || '';
-  if (!apiKey) throw new Error('provider mode needs DOCK_AI_API_KEY (or apiKey in ~/.config/dock-anything/config.json)');
+  const apiKey = AI.getApiKey({ fileCfg });
+  if (cfg.needsKey && !apiKey) {
+    throw new Error('provider mode needs an API key — set it in Settings → AI, or DOCK_AI_API_KEY (or apiKey in ~/.config/dock-anything/config.json)');
+  }
   const fetchFn = fetchImpl || globalThis.fetch;
   if (typeof fetchFn !== 'function') throw new Error('fetch is not available in this Node runtime');
 
@@ -360,16 +375,21 @@ async function callProvider({ message, history, doc, fetchImpl }) {
   try {
     res = await fetchFn(cfg.baseUrl + '/chat/completions', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + apiKey,
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        messages,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-      }),
+      headers: Object.assign(
+        { 'Content-Type': 'application/json' },
+        apiKey ? { Authorization: 'Bearer ' + apiKey } : {},
+      ),
+      body: JSON.stringify(Object.assign(
+        {
+          model: cfg.model,
+          messages,
+          temperature: 0.2,
+        },
+        // JSON-mode providers (OpenAI, Custom) get response_format;
+        // plain-text providers (Hermes, OpenCode Bridge) do not — their
+        // docs do not document it, and the reply is parsed leniently.
+        cfg.jsonMode ? { response_format: { type: 'json_object' } } : {},
+      )),
       signal: controller.signal,
     });
   } finally {
@@ -390,7 +410,7 @@ async function callProvider({ message, history, doc, fetchImpl }) {
   if (typeof content !== 'string' || !content.trim()) {
     throw new Error('provider returned an empty chat completion');
   }
-  return parseEnvelope(content);
+  return parseEnvelope(content, { jsonMode: cfg.jsonMode });
 }
 
 /* ------------------------------------------------------------------ */

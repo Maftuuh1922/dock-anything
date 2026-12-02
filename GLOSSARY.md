@@ -246,6 +246,36 @@ review.
 _Avoid_: approve (as the verb for the seam, use review; approval is the
 outcome)
 
+### AI
+
+**Provider**:
+A **Provider** is one AI backend Dock talks to over OpenAI chat
+completions — a preset (`openai`, `hermes`, `opencode`, `custom`) with a
+base URL, a model, whether it needs a key, and whether it speaks JSON
+mode. Resolution order per field: environment variable
+(`DOCK_AI_PROVIDER`, `DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`,
+`DOCK_AI_API_KEY`) > config file > preset default.
+Not: the MCP server, nor the local offline mode (which is not a provider).
+_Avoid_: model (one setting of a provider, not the provider itself), LLM
+
+**AI settings**:
+**AI settings** are the saved provider choice — provider, base URL,
+model, API key — kept in `~/.config/dock-anything/config.json` (mode
+`0600`), edited in Settings → AI in the editor, with `dock ai`, or over
+`POST /api/v1/settings/ai`. The key is never returned, logged, or stored
+in the browser; the public view reports only `hasKey`.
+Not: the environment variables (they override the saved settings, they
+are not the settings themselves).
+_Avoid_: config (too broad — say AI settings for the provider choice)
+
+**Test connection**:
+A **Test connection** is a real probe of the configured provider —
+`GET {baseUrl}/models` — reporting ok + the model list, or the failure
+reason. It never claims success without asking the provider.
+Not: the chat capability probe (`GET /api/v1/chat`), which only reports
+the current mode and model without contacting the provider.
+_Avoid_: health check (that is the server's own `/health`)
+
 ### Embedding and tenancy
 
 **Embed**:

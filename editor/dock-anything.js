@@ -55,6 +55,14 @@
       aiChat: 'AI Chat', chatPlaceholder: 'Ask about this document…',
       send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
       chatThinking: 'Thinking…', chatVerify: 'verify', pictures: 'Pictures',
+      settings: 'Settings', aiSection: 'AI provider', provider: 'Provider',
+      baseUrl: 'Base URL', model: 'Model', apiKey: 'API key',
+      apiKeyKeep: 'Leave blank to keep the saved key',
+      testConnection: 'Test connection', testing: 'Testing…',
+      settingsSaved: 'Settings saved.', settingsSaveFailed: 'Could not save settings',
+      settingsLoadFailed: 'Could not load settings',
+      envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
+      testOk: 'Connection OK', models: 'models',
     },
     id: {
       save: 'Simpan', saved: 'Tersimpan', saving: 'Menyimpan…', failed: 'Gagal', open: 'Buka',
@@ -91,6 +99,14 @@
       aiChat: 'Chat AI', chatPlaceholder: 'Tanya tentang dokumen ini…',
       send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
       chatThinking: 'Berpikir…', chatVerify: 'verify', pictures: 'Gambar',
+      settings: 'Pengaturan', aiSection: 'Penyedia AI', provider: 'Penyedia',
+      baseUrl: 'Base URL', model: 'Model', apiKey: 'Kunci API',
+      apiKeyKeep: 'Kosongkan untuk mempertahankan kunci tersimpan',
+      testConnection: 'Tes koneksi', testing: 'Menguji…',
+      settingsSaved: 'Pengaturan tersimpan.', settingsSaveFailed: 'Pengaturan gagal disimpan',
+      settingsLoadFailed: 'Pengaturan gagal dimuat',
+      envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
+      testOk: 'Koneksi OK', models: 'model',
     },
   };
 
@@ -159,6 +175,7 @@
     open: svg('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 2H13a1 1 0 0 1 1 1v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5Z"/>'),
     track: svg('<path d="M3 8h10M8 3v10"/><circle cx="8" cy="8" r="5.5"/>'),
     chat: svg('<path d="M2.5 3h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 9h4"/>'),
+    gear: svg('<circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3"/>'),
     accept: svg('<path d="M3 8.5 6 11.5 13 4.5"/>'),
     reject: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
     count: svg('<path d="M2.5 3h11M2.5 6.5h7M2.5 10h11M2.5 13.5h5"/>'),
@@ -281,6 +298,15 @@
 .dock-modal h3{margin:0 0 8px;font-size:15px}
 .dock-modal p{margin:0;font-size:12.5px;line-height:1.5;color:#3c4043;white-space:pre-line;max-height:220px;overflow:auto}
 .dock-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.dock-settings .card{max-width:480px;width:92%}
+.dock-settings h4{margin:12px 0 4px;font-size:12.5px;font-weight:600}
+.dock-settings label{display:block;font-size:11.5px;color:var(--dk-muted);margin:8px 0 2px}
+.dock-settings input,.dock-settings select{width:100%;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;background:#fff}
+.dock-settings .hint{font-size:11.5px;color:var(--dk-muted);margin:6px 0 0;line-height:1.5}
+.dock-settings .result{font-size:12px;margin:10px 0 0;min-height:16px;white-space:pre-line}
+.dock-settings .result.ok{color:#137333}
+.dock-settings .result.err{color:#b3261e}
+.dock-settings .row .spacer{flex:1}
 .dock-badge{position:absolute;right:12px;top:10px;background:#fce8e6;color:#b3261e;border-radius:10px;font-size:10.5px;padding:2px 8px;display:none;z-index:5}
 .dock-badge.on{display:block}
 @media (max-width:820px){
@@ -356,6 +382,7 @@
       src: d.src || null,
       saveUrl: d.saveUrl || null,
       chatUrl: d.chatUrl || '/api/v1/chat',
+      settingsUrl: d.settingsUrl || '/api/v1/settings/ai',
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -440,7 +467,13 @@
     chatClose.type = 'button';
     chatClose.title = t.close;
     chatClose.setAttribute('aria-label', t.close);
-    chatHead.append(chatTitle, chatHeadSpacer, chatClose);
+    var chatSettings = h('button', 'dock-btn sq dock-settings-btn', '');
+    chatSettings.type = 'button';
+    chatSettings.title = t.settings;
+    chatSettings.setAttribute('aria-label', t.settings);
+    chatSettings.innerHTML = IC.gear;
+    chatSettings.addEventListener('click', function () { settingsOpen(); });
+    chatHead.append(chatTitle, chatHeadSpacer, chatSettings, chatClose);
     var chatMsgs = h('div', 'dock-chat-msgs');
     var chatVerify = h('div', 'dock-chat-verify', '');
     var chatInputRow = h('div', 'dock-chat-input');
@@ -553,6 +586,222 @@
       if (e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
       e.stopPropagation();
     });
+
+    // --- Settings modal ---------------------------------------------------
+    // Settings → AI: provider preset, base URL, model, API key. The key is
+    // never stored in localStorage and never returned by the server — the
+    // key field is always empty on open, and it is sent only when the user
+    // typed a new one (save without a key keeps the stored one). Test
+    // connection really probes the provider: POST settingsUrl + '/test'
+    // makes the server GET {baseUrl}/models and reports ok + the model
+    // list, or the failure reason.
+    var settingsModal = h('div', 'dock-modal dock-settings');
+    var settingsCard = h('div', 'card');
+    var settingsTitle = h('h3', null, t.settings);
+    var settingsAiHead = h('h4', null, t.aiSection);
+    var settingsProviderLabel = h('label', null, t.provider);
+    var settingsProvider = document.createElement('select');
+    settingsProvider.setAttribute('aria-label', t.provider);
+    var settingsBaseLabel = h('label', null, t.baseUrl);
+    var settingsBase = document.createElement('input');
+    settingsBase.type = 'text';
+    settingsBase.setAttribute('aria-label', t.baseUrl);
+    var settingsModelLabel = h('label', null, t.model);
+    var settingsModel = document.createElement('input');
+    settingsModel.type = 'text';
+    settingsModel.setAttribute('aria-label', t.model);
+    var settingsKeyLabel = h('label', null, t.apiKey);
+    var settingsKey = document.createElement('input');
+    settingsKey.type = 'password';
+    settingsKey.placeholder = t.apiKeyKeep;
+    settingsKey.setAttribute('aria-label', t.apiKey);
+    settingsKey.setAttribute('autocomplete', 'off');
+    var settingsHint = h('div', 'hint', '');
+    var settingsEnvNote = h('div', 'hint', t.envOverrideNote);
+    var settingsResult = h('div', 'result', '');
+    var settingsRow = h('div', 'row');
+    var settingsTest = h('button', 'dock-btn', t.testConnection);
+    settingsTest.type = 'button';
+    var settingsSaveBtn = h('button', 'dock-btn primary', t.save);
+    settingsSaveBtn.type = 'button';
+    var settingsClose = h('button', 'dock-btn', t.close);
+    settingsClose.type = 'button';
+    var settingsRowSpacer = h('div', 'spacer');
+    settingsRow.append(settingsTest, settingsRowSpacer, settingsSaveBtn, settingsClose);
+    settingsCard.append(settingsTitle, settingsAiHead,
+      settingsProviderLabel, settingsProvider,
+      settingsBaseLabel, settingsBase,
+      settingsModelLabel, settingsModel,
+      settingsKeyLabel, settingsKey,
+      settingsHint, settingsEnvNote, settingsResult, settingsRow);
+    settingsModal.appendChild(settingsCard);
+    el.appendChild(settingsModal);
+
+    var settingsProviders = [];
+
+    function settingsShowResult(text, ok) {
+      settingsResult.textContent = text;
+      settingsResult.className = 'result' + (ok === true ? ' ok' : ok === false ? ' err' : '');
+    }
+
+    function findSettingsProvider(id) {
+      for (var i = 0; i < settingsProviders.length; i++) {
+        if (settingsProviders[i].id === id) return settingsProviders[i];
+      }
+      return null;
+    }
+
+    function settingsApplyPreset(id) {
+      var p = findSettingsProvider(id);
+      if (!p) return;
+      settingsBase.value = p.baseUrl || '';
+      settingsModel.value = p.model || '';
+      settingsHint.textContent = p.hint || '';
+    }
+
+    function settingsFetchJson(url, opts) {
+      return fetch(url, opts).then(function (res) {
+        return res.json().then(function (j) {
+          if (!res.ok) throw new Error((j && j.error) || ('HTTP ' + res.status));
+          return j;
+        }).catch(function (e) {
+          // A non-JSON error page (proxy 500, gateway HTML) would leak a
+          // raw SyntaxError into the UI — normalise it to the status.
+          if (e instanceof SyntaxError) throw new Error('HTTP ' + res.status);
+          throw e;
+        });
+      });
+    }
+
+    function settingsOpen() {
+      settingsModal.classList.add('on');
+      settingsShowResult('', null);
+      settingsKey.value = '';
+      return settingsFetchJson(cfg.settingsUrl, { credentials: 'same-origin' })
+        .then(function (j) {
+          settingsProviders = Array.isArray(j.providers) ? j.providers : [];
+          while (settingsProvider.childNodes.length) {
+            settingsProvider.removeChild(settingsProvider.childNodes[0]);
+          }
+          settingsProviders.forEach(function (p) {
+            var o = document.createElement('option');
+            o.value = p.id;
+            o.textContent = p.name || p.id;
+            settingsProvider.appendChild(o);
+          });
+          settingsProvider.value = j.provider || 'openai';
+          settingsBase.value = j.baseUrl || '';
+          settingsModel.value = j.model || '';
+          var cur = findSettingsProvider(settingsProvider.value);
+          settingsHint.textContent = cur ? (cur.hint || '') : '';
+          var env = j.overriddenByEnv || {};
+          settingsEnvNote.style.display = (env.provider || env.baseUrl || env.model || env.apiKey) ? '' : 'none';
+          settingsTest.disabled = false;
+          settingsSaveBtn.disabled = false;
+          return j;
+        })
+        .catch(function (err) {
+          settingsShowResult(t.settingsLoadFailed + ': ' + err.message, false);
+          // Without settings there is nothing to test or save — disable
+          // both until a later open loads successfully.
+          settingsTest.disabled = true;
+          settingsSaveBtn.disabled = true;
+          return null;
+        });
+    }
+
+    function settingsCloseModal() { settingsModal.classList.remove('on'); }
+
+    function settingsCandidate() {
+      var body = {
+        provider: settingsProvider.value,
+        baseUrl: settingsBase.value,
+        model: settingsModel.value,
+      };
+      // Only send a key the user typed; an empty field means "keep the
+      // stored key" (save) or "test with the stored key" (test).
+      if (settingsKey.value) body.apiKey = settingsKey.value;
+      return body;
+    }
+
+    function settingsTestConnection() {
+      settingsTest.disabled = true;
+      settingsShowResult(t.testing, null);
+      var p;
+      try {
+        p = settingsFetchJson(cfg.settingsUrl + '/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(settingsCandidate()),
+        });
+      } catch (err) {
+        // fetch throwing synchronously must not leave the button disabled.
+        settingsShowResult(t.testConnection + ': ' + err.message, false);
+        settingsTest.disabled = false;
+        return Promise.resolve(null);
+      }
+      return p.then(function (j) {
+        if (j.ok) {
+          settingsShowResult(t.testOk + ' — ' + (j.baseUrl || '') +
+            (j.models && j.models.length ? '\n' + t.models + ': ' + j.models.join(', ') : ''), true);
+        } else {
+          settingsShowResult(t.testConnection + ': ' + (j.error || 'failed'), false);
+        }
+        return j;
+      }).catch(function (err) {
+        settingsShowResult(t.testConnection + ': ' + err.message, false);
+        return null;
+      }).then(function (out) {
+        settingsTest.disabled = false;
+        return out;
+      });
+    }
+
+    function settingsSave() {
+      settingsSaveBtn.disabled = true;
+      var p;
+      try {
+        p = settingsFetchJson(cfg.settingsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(settingsCandidate()),
+        });
+      } catch (err) {
+        // fetch throwing synchronously must not leave the button disabled.
+        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        settingsSaveBtn.disabled = false;
+        return Promise.resolve(null);
+      }
+      return p.then(function (j) {
+        settingsKey.value = ''; // the key is never kept in the form after save
+        settingsProvider.value = j.provider || settingsProvider.value;
+        settingsBase.value = j.baseUrl || '';
+        settingsModel.value = j.model || '';
+        settingsShowResult(t.settingsSaved, true);
+        return j;
+      }).catch(function (err) {
+        settingsShowResult(t.settingsSaveFailed + ': ' + err.message, false);
+        return null;
+      }).then(function (out) {
+        settingsSaveBtn.disabled = false;
+        return out;
+      });
+    }
+
+    settingsProvider.addEventListener('change', function () { settingsApplyPreset(settingsProvider.value); });
+    settingsTest.addEventListener('click', function () { settingsTestConnection(); });
+    settingsSaveBtn.addEventListener('click', function () { settingsSave(); });
+    settingsClose.addEventListener('click', settingsCloseModal);
+    settingsModal.addEventListener('click', function (e) { if (e.target === settingsModal) settingsCloseModal(); });
+
+    var settingsBtn = h('button', 'dock-tbtn dock-settings-btn', '');
+    settingsBtn.type = 'button';
+    settingsBtn.title = t.settings;
+    settingsBtn.innerHTML = IC.gear + '<span>' + t.settings + '</span>';
+    settingsBtn.addEventListener('click', function () { settingsOpen(); });
+    titlebar.insertBefore(settingsBtn, spacer1);
 
     // --- state ------------------------------------------------------------
     var state = {
