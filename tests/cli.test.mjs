@@ -130,6 +130,7 @@ test('document import md and document info/json', () => {
   fs.writeFileSync(path.join(tmp, 'doc.md'), '# Laporan Impor\n\n## Bagian\n\nIsi paragraf impor.\n\n- satu\n- dua\n');
   const out = ok(run('document', 'import', 'doc.md'), 'document import');
   assert.match(out, /import → doc\.docx/);
+  assert.match(out, /verify: PASS/, 'document import goes through the same verify gate as dock import');
   assert.match(ok(run('text', 'doc.docx'), 'text of imported'), /Laporan Impor/);
   assert.match(ok(run('text', 'doc.docx'), 'text of imported'), /satu/);
   const info = JSON.parse(ok(run('document', 'info', 'doc.docx'), 'document info'));
@@ -137,6 +138,25 @@ test('document import md and document info/json', () => {
   assert.ok(info.blocks >= 4);
   const j = JSON.parse(ok(run('document', 'json', 'doc.docx'), 'document json'));
   assert.ok(j.blocks.some((b) => b.text === 'Laporan Impor'));
+});
+
+test('document import refuses a document that fails verify (same gate as dock import)', () => {
+  fs.writeFileSync(path.join(tmp, 'bad-doc.md'),
+    '# Laporan Rusak\n\n| Barang | Banyak |\n| --- | --- |\n| Kopi | |\n');
+  const res = run('document', 'import', 'bad-doc.md');
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  assert.match(res.stdout + res.stderr, /verify/i, 'failure must say it is a verify failure');
+  assert.ok(!fs.existsSync(path.join(tmp, 'bad-doc.docx')), 'no output file may be created when verify FAILs');
+});
+
+test('document new carries word/styles.xml so its Title survives a round-trip', async () => {
+  ok(run('document', 'new', 'blank.docx', 'Judul Baru'), 'document new');
+  const entries = await DK.zip.readZip(new Uint8Array(fs.readFileSync(path.join(tmp, 'blank.docx'))));
+  assert.ok(entries.has('word/styles.xml'), 'a blank doc must define the styles it references');
+  const styles = new TextDecoder().decode(entries.get('word/styles.xml').data);
+  assert.match(styles, /w:styleId="Title"/, 'styles must define Title');
+  const xml = await docXml('blank.docx');
+  assert.match(xml, /w:val="Title"/, 'the title paragraph must reference the Title style');
 });
 
 test('review accept clears tracked changes', async () => {

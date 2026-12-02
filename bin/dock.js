@@ -77,6 +77,12 @@
  *                                  installed — PDF is optional, the core
  *                                  stays zero-dependency
  *   dock export presets            list export formats
+ *   dock import <file> [out.docx] [--json] [--force] [--renderer <bin>]
+ *                                  universal import: pdf, docx, odt, rtf,
+ *                                  doc, txt, md, csv, html -> one clean,
+ *                                  verified .docx (PDF/ODT/RTF/DOC via an
+ *                                  external converter, LibreOffice
+ *                                  headless); writes only on verify PASS
  *   dock document import <file.md|csv|html|txt> [-o file.docx]
  *   dock document new|open|save|info|json <file.docx>
  *   dock review accept|reject <file.docx>
@@ -231,7 +237,7 @@ async function warningsForFile(fileAbs, kind) {
 
 /** Blank document model (shared by `dock new` and `dock document new`). */
 function blankDoc(title) {
-  return {
+  const doc = {
     blocks: [
       Object.assign(DK.ops.newParagraph(title, 'Title'), {}),
       Object.assign(DK.ops.newParagraph(''), {}),
@@ -245,6 +251,12 @@ function blankDoc(title) {
     ]),
     rootAttrs: [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']],
   };
+  // The Title paragraph above needs a styles part to mean anything: without
+  // word/styles.xml a reader (LibreOffice, Word) flattens Title/Heading to
+  // Normal. ensureStyles adds the part and its relationship (same fix as
+  // server/blocks.js newDoc).
+  DK.docx.ensureStyles(doc);
+  return doc;
 }
 
 /** Text of a block for listings: image runs show as [gambar: name]. */
@@ -1235,22 +1247,87 @@ async function main() {
     throw new Error('usage: dock export render <file.docx> <out> [--format md|html] | dock export pdf <file.docx> [out.pdf] [--renderer <bin>] [--json] | dock export presets');
   }
 
+  if (cmd === 'import') {
+    // Universal import (lib/import.js): any supported file in, one clean
+    // verified .docx out. The verify gate lives in the module — this
+    // handler only reports it (and --force is the explicit override).
+    const IMPORT = require(path.join(ROOT, 'lib', 'import.js'));
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock import <file> [out.docx] [--json] [--force] [--renderer <bin>] [--from <format>]');
+    const outArg = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : null;
+    const out = path.resolve(arg('--out', arg('-o', outArg || IMPORT.defaultOut(file))));
+    const asJson = flag('--json');
+    if (dryRun(`import ${path.relative(process.cwd(), path.resolve(file))} → ${path.relative(process.cwd(), out)}`)) return;
+    let result;
+    try {
+      result = await IMPORT.importFile(path.resolve(file), out, {
+        force: flag('--force'),
+        renderer: arg('--renderer'),
+        from: arg('--from'),
+      });
+    } catch (e) {
+      if (e && (e.code === 'CONVERTER_MISSING' || e.code === 'IMPORT_FAILED' || e.code === 'VERIFY_FAILED')) {
+        if (asJson) {
+          console.log(JSON.stringify({
+            ok: false, file: path.resolve(file), out,
+            error: e.message, code: e.code,
+            verify: e.verify ? { ok: e.verify.ok, checks: e.verify.checks } : null,
+          }, null, 2));
+          process.exitCode = 1;
+          return;
+        }
+        console.error(e.message);
+        if (e.verify) console.error(REPORT.formatReport({ file: path.resolve(file), ok: false, checks: e.verify.checks }));
+        process.exitCode = 1;
+        return;
+      }
+      throw e;
+    }
+    if (asJson) {
+      console.log(JSON.stringify({
+        ok: true, file: result.file, out: result.out, format: result.format,
+        via: result.via, bytes: result.bytes, verify: result.verify,
+        structure: result.structure, renderer: result.renderer,
+      }, null, 2));
+    } else {
+      const s = result.structure;
+      console.log(`import → ${path.relative(process.cwd(), result.out)} (${num(result.bytes)} bytes · ${s.blocks} blocks · verify: ${result.verify.ok ? 'PASS' : 'FAIL (forced)'})`);
+      console.log(`struktur: ${s.paragraphs} paragraf, ${s.headings[1] + s.headings[2] + s.headings[3]} heading, ${s.lists} list, ${s.tables} tabel, ${s.images} gambar (via ${result.via}${result.renderer ? ', ' + result.renderer : ''})`);
+    }
+    return;
+  }
+
   if (cmd === 'document') {
     const sub = process.argv[3];
     if (sub === 'import') {
+      // Same import as `dock import` (lib/import.js) — the old handler
+      // parsed md/csv/html/txt itself and wrote with no verify gate, so
+      // the two commands gave the same formats different safety
+      // guarantees. Routing through importFile keeps one import path:
+      // format detection, the converter, the verify gate, the empty-import
+      // guard, and the error taxonomy are all shared.
+      const IMPORT = require(path.join(ROOT, 'lib', 'import.js'));
       const file = process.argv[4];
-      if (!file) throw new Error('usage: dock document import <file.md|csv|html|txt> [-o file.docx]');
-      const ext = path.extname(file).replace(/^\./, '').toLowerCase();
-      const fmtMap = { md: 'md', markdown: 'md', csv: 'csv', html: 'html', htm: 'html', txt: 'txt', text: 'txt' };
-      const fmt = fmtMap[ext];
-      if (!fmt) throw new Error(`unsupported import format: .${ext} (md|csv|html|txt)`);
-      const out = path.resolve(arg('-o', arg('--out', file.replace(/\.[^.]+$/, '') + '.docx')));
-      const content = fs.readFileSync(path.resolve(file), 'utf8');
-      const doc = BLOCKS.parse(content, fmt);
-      if (dryRun(`import ${path.relative(process.cwd(), file)} (${fmt}) → ${path.relative(process.cwd(), out)} (${doc.blocks.length} blocks)`)) return;
-      const bytes = await BLOCKS.toDocx(doc);
-      fs.writeFileSync(out, Buffer.from(bytes));
-      console.log(`import → ${path.relative(process.cwd(), out)} (${bytes.length} bytes · ${doc.blocks.length} blocks)`);
+      if (!file) throw new Error('usage: dock document import <file> [-o file.docx] [--force] [--from <format>]');
+      const out = path.resolve(arg('-o', arg('--out', IMPORT.defaultOut(path.resolve(file)))));
+      if (dryRun(`import ${path.relative(process.cwd(), path.resolve(file))} → ${path.relative(process.cwd(), out)}`)) return;
+      let result;
+      try {
+        result = await IMPORT.importFile(path.resolve(file), out, {
+          force: flag('--force'),
+          from: arg('--from'),
+        });
+      } catch (e) {
+        if (e && (e.code === 'CONVERTER_MISSING' || e.code === 'IMPORT_FAILED' || e.code === 'VERIFY_FAILED')) {
+          console.error(e.message);
+          if (e.verify) console.error(REPORT.formatReport({ file: path.resolve(file), ok: false, checks: e.verify.checks }));
+          process.exitCode = 1;
+          return;
+        }
+        throw e;
+      }
+      const s = result.structure;
+      console.log(`import → ${path.relative(process.cwd(), result.out)} (${num(result.bytes)} bytes · ${s.blocks} blocks · verify: ${result.verify.ok ? 'PASS' : 'FAIL (forced)'})`);
       return;
     }
     if (sub === 'new') {

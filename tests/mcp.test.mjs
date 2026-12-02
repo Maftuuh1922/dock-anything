@@ -3,7 +3,7 @@
  * exactly like Hermes, opencode or Claude Code would.
  * Run: node tests/mcp.test.mjs
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,6 +11,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import blocks from '../server/blocks.js';
+import pdfLib from '../lib/pdf.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const results = [];
@@ -30,6 +31,49 @@ fs.writeFileSync(path.join(ws, 'sample.docx'), Buffer.from(await blocks.toDocx({
     { type: 'table', header: ['Kolom A', 'Kolom B'], rows: [['satu', 'dua'], ['tiga', 'empat']] },
   ],
 })));
+
+// Import fixtures: a markdown file, a deliberately broken one (empty table
+// cell → verify FAIL), an unknown extension, and — when a converter is
+// installed — the same clean document as a real PDF.
+const IMPORT_MD = [
+  '# Laporan Uji', '', '## Ringkasan', '', 'Paragraf isi untuk import MCP.', '',
+  '- Satu', '- Dua', '',
+  '| Barang | Banyak |', '| --- | --- |', '| Kopi | 3 |', '| Roti | 2 |', '',
+].join('\n');
+const IMPORT_BAD_MD = [
+  '# Laporan Rusak', '', '| Barang | Banyak |', '| --- | --- |', '| Kopi | |', '',
+].join('\n');
+fs.writeFileSync(path.join(ws, 'doc.md'), IMPORT_MD);
+fs.writeFileSync(path.join(ws, 'bad.md'), IMPORT_BAD_MD);
+fs.writeFileSync(path.join(ws, 'foto.xyz'), 'not a document');
+let importPdfReady = false;
+{
+  const renderer = pdfLib.findRenderer();
+  if (renderer) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-mcp-import-'));
+    const src = path.join(dir, 'clean.docx');
+    fs.writeFileSync(src, Buffer.from(await blocks.toDocx({
+      title: 'Laporan Uji Import',
+      blocks: [
+        { type: 'heading', level: 1, text: 'Ringkasan' },
+        { type: 'paragraph', text: 'Dokumen ini dibuat untuk menguji import MCP.' },
+        { type: 'heading', level: 2, text: 'Daftar' },
+        { type: 'list', items: ['Satu', 'Dua', 'Tiga'] },
+        { type: 'heading', level: 2, text: 'Tabel' },
+        { type: 'table', header: ['Barang', 'Banyak'], rows: [['Kopi', '3'], ['Roti', '2']] },
+        { type: 'paragraph', text: 'Penutup yang rapi.' },
+      ],
+    })));
+    const res = spawnSync(renderer.command, [
+      '-env:UserInstallation=file://' + path.join(dir, 'profile'),
+      '--headless', '--convert-to', 'pdf', '--outdir', dir, src,
+    ], { encoding: 'utf8', timeout: 120000 });
+    if (res.status === 0 && fs.existsSync(path.join(dir, 'clean.pdf'))) {
+      fs.copyFileSync(path.join(dir, 'clean.pdf'), path.join(ws, 'clean.pdf'));
+      importPdfReady = true;
+    }
+  }
+}
 
 // Strip provider keys: goal tests must run the deterministic local brain.
 const mcpEnv = { ...process.env, DOCK_WORKSPACE: ws };
@@ -109,8 +153,8 @@ try {
     'dock_insert_table', 'dock_set_page', 'dock_image_insert',
     'dock_header_set', 'dock_footer_set', 'dock_footnote_add', 'dock_comment_add',
     'dock_toc_update',
-    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh'];
-  check('tools/list has all 26 tools',
+    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh', 'dock_import'];
+  check('tools/list has all 27 tools',
     toolNames.length === expected.length && expected.every((t) => toolNames.includes(t)),
     `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
@@ -694,6 +738,106 @@ print('image inserted via MCP: drawing + rel + alt + identical media bytes')
   check('dock_bind with an unknown document id errors',
     unknownBind && /unknown document id/.test(unknownBind.message),
     unknownBind ? unknownBind.message.slice(0, 80) : 'no error thrown');
+
+  // 12c. dock_import: universal import over MCP — the same lib/import.js
+  // pipeline as the CLI and REST, workspace-confined, and the imported
+  // document opens for further tools like a generated one.
+  const imported = await tool('dock_import', { file: 'doc.md' });
+  check('dock_import md returns id + format + verify PASS',
+    imported.id && imported.format === 'md' && imported.via === 'engine' &&
+    imported.verify && imported.verify.ok === true && imported.structure.tables === 1,
+    JSON.stringify({ file: imported.file, format: imported.format, via: imported.via }));
+  check('dock_import md defaults to the same name as .docx',
+    imported.file === 'doc.docx', imported.file);
+  check('dock_import md writes a real docx on disk',
+    fs.existsSync(path.join(ws, imported.file)) &&
+    fs.readFileSync(path.join(ws, imported.file)).subarray(0, 2).toString() === 'PK');
+  const importedText = await tool('dock_read', { id: imported.id });
+  check('dock_import md opens for further tools (text preserved)',
+    importedText.text.includes('Ringkasan') && importedText.text.includes('Kopi'),
+    importedText.text.slice(0, 80));
+
+  if (importPdfReady) {
+    const importedPdf = await tool('dock_import', { file: 'clean.pdf' });
+    check('dock_import pdf returns verify PASS via libreoffice',
+      importedPdf.format === 'pdf' && importedPdf.via === 'libreoffice' &&
+      importedPdf.verify && importedPdf.verify.ok === true,
+      JSON.stringify({ format: importedPdf.format, via: importedPdf.via }));
+    const pdfText = await tool('dock_read', { id: importedPdf.id });
+    check('dock_import pdf keeps the text',
+      pdfText.text.includes('Ringkasan') && pdfText.text.includes('Kopi') &&
+      pdfText.text.includes('Penutup yang rapi'),
+      pdfText.text.slice(0, 80));
+  } else {
+    console.log('SKIP dock_import pdf tests — no converter installed');
+  }
+
+  let badImport = null;
+  try { await tool('dock_import', { file: 'bad.md' }); } catch (e) { badImport = e; }
+  check('dock_import refuses a verify-FAIL import',
+    badImport && /verify/i.test(badImport.message) && /empty/i.test(badImport.message),
+    badImport ? badImport.message.slice(0, 120) : 'no error thrown');
+  check('dock_import verify-FAIL writes no file', !fs.existsSync(path.join(ws, 'bad.docx')));
+
+  let unknownImport = null;
+  try { await tool('dock_import', { file: 'foto.xyz' }); } catch (e) { unknownImport = e; }
+  check('dock_import unknown format errors clearly',
+    unknownImport && /unsupported import format/i.test(unknownImport.message),
+    unknownImport ? unknownImport.message.slice(0, 120) : 'no error thrown');
+
+  let missingImport = null;
+  try { await tool('dock_import', { file: 'tidak-ada.pdf' }); } catch (e) { missingImport = e; }
+  check('dock_import missing input errors',
+    missingImport && /not found/i.test(missingImport.message),
+    missingImport ? missingImport.message.slice(0, 120) : 'no error thrown');
+
+  let escapeImport = false;
+  try { await tool('dock_import', { file: '../../etc/passwd' }); }
+  catch (e) { escapeImport = /escapes workspace/.test(e.message); }
+  check('dock_import workspace path escape blocked', escapeImport);
+
+  if (importPdfReady) {
+    // A second server whose environment points the renderer at nothing:
+    // the same PDF must fail with a clear converter error, not a crash.
+    const env2 = { ...mcpEnv, DOCK_PDF_RENDERER: path.join(ws, 'no-such-soffice') };
+    const child2 = spawn('node', [path.join(ROOT, 'server/mcp.js')], {
+      cwd: ROOT, env: env2, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let buf2 = '';
+    const pending2 = new Map();
+    let nextId2 = 1000;
+    child2.stdout.on('data', (chunk) => {
+      buf2 += chunk.toString();
+      let nl;
+      while ((nl = buf2.indexOf('\n')) !== -1) {
+        const line = buf2.slice(0, nl).trim();
+        buf2 = buf2.slice(nl + 1);
+        if (!line) continue;
+        let msg;
+        try { msg = JSON.parse(line); } catch { continue; }
+        if (msg.id !== undefined && pending2.has(msg.id)) {
+          pending2.get(msg.id)(msg);
+          pending2.delete(msg.id);
+        }
+      }
+    });
+    const request2 = (method, params) => new Promise((resolve, reject) => {
+      const id = nextId2++;
+      const timer = setTimeout(() => { pending2.delete(id); reject(new Error('timeout')); }, 15000);
+      pending2.set(id, (msg) => { clearTimeout(timer); resolve(msg); });
+      child2.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    });
+    try {
+      await request2('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dock-test', version: '1.0.0' } });
+      const noConv = await request2('tools/call', { name: 'dock_import', arguments: { file: 'clean.pdf' } });
+      check('dock_import pdf without a converter errors naming LibreOffice',
+        noConv.result && noConv.result.isError === true &&
+        /LibreOffice/.test(noConv.result.content[0].text),
+        noConv.result ? noConv.result.content[0].text.slice(0, 120) : 'no result');
+    } finally {
+      child2.kill('SIGTERM');
+    }
+  }
 
   // 13. server still alive after all of the above
   const ping = await request('ping');

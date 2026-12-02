@@ -547,6 +547,57 @@
     if (Array.isArray(sdtStack) && sdtStack.length) b.sdtStack = sdtStack.slice();
   }
 
+  // Text boxes (w:txbxContent) hold real text, but they live inside drawings
+  // (w:drawing / w:pict), which the paragraph parser does not read — so a
+  // document whose text is all boxes parses as (almost) empty. LibreOffice's
+  // PDF import (writer_pdf_import) does exactly this: every line of the PDF
+  // becomes a positioned text box. When a paragraph has no text or image of
+  // its own, surface the box paragraphs instead, in document order. Choice
+  // and Fallback of an mc:AlternateContent carry the same text — take the
+  // Choice when it holds a box, the Fallback otherwise, never both. The
+  // absolute position is lost (the boxes become plain paragraphs); the
+  // text is not.
+  function textboxContents(p) {
+    function collect(node) {
+      var found = [];
+      if (!node || !node.children) return found;
+      for (var i = 0; i < node.children.length; i++) {
+        var ch = node.children[i];
+        if (ch.type !== 'el') continue;
+        if (ch.name === 'mc:AlternateContent') {
+          var choice = null, fallback = null;
+          for (var j = 0; j < ch.children.length; j++) {
+            var sub = ch.children[j];
+            if (sub.type === 'el' && sub.name === 'mc:Choice') choice = sub;
+            if (sub.type === 'el' && sub.name === 'mc:Fallback') fallback = sub;
+          }
+          var choiceBoxes = choice ? collect(choice) : [];
+          var boxes = choiceBoxes.length ? choiceBoxes : (fallback ? collect(fallback) : []);
+          found.push.apply(found, boxes);
+          continue;
+        }
+        if (ch.name === W + 'txbxContent') {
+          found.push(ch);
+          continue;
+        }
+        found.push.apply(found, collect(ch));
+      }
+      return found;
+    }
+    return collect(p);
+  }
+
+  function extractTextboxParagraphs(p, doc, sdtStack) {
+    var blocks = [];
+    textboxContents(p).forEach(function (tx) {
+      // parseBlockChildren, not just the direct w:p children: a text box
+      // can hold a table too, and a box nested inside one recurses through
+      // the same paragraph rule.
+      blocks.push.apply(blocks, parseBlockChildren(tx.children, sdtStack, null, doc));
+    });
+    return blocks;
+  }
+
   // Parse block-level children of w:body (or of a table cell) into blocks.
   // Block-level content controls (<w:sdt> wrapping paragraphs) are unwrapped
   // so their text is visible to the model, and the wrapper is re-emitted by
@@ -563,8 +614,26 @@
       if (c.type !== 'el') continue;
       if (c.name === W + 'p') {
         var pb = parseParagraph(c, undefined, doc);
-        tagSdt(pb, sdtStack);
-        blocks.push(pb);
+        // parseInlineList creates an empty run for a w:r whose children are
+        // all unmodelled (e.g. a drawing), and a whitespace-only run is no
+        // content either — so "has runs" does not mean "has content": only
+        // real text or an image counts.
+        var hasContent = pb.runs.some(function (r) { return (r.text && r.text.trim().length) || r.image; });
+        if (hasContent) {
+          tagSdt(pb, sdtStack);
+          blocks.push(pb);
+        } else {
+          // No content of its own: the paragraph may be a wrapper around a
+          // text box (PDF import). Surface the box paragraphs; if there
+          // are none, keep the empty paragraph as before.
+          var txbx = extractTextboxParagraphs(c, doc, sdtStack);
+          if (txbx.length) {
+            txbx.forEach(function (b) { tagSdt(b, sdtStack); blocks.push(b); });
+          } else {
+            tagSdt(pb, sdtStack);
+            blocks.push(pb);
+          }
+        }
       } else if (c.name === W + 'tbl') {
         var tb = parseTable(c, doc);
         tagSdt(tb, sdtStack);
@@ -1867,6 +1936,78 @@
     '<w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr></w:lvl>' +
     '</w:abstractNum>';
 
+  // --- styles part ---------------------------------------------------------
+  // The styles the model references (Title, Heading1-3) must be defined in
+  // word/styles.xml, or other applications treat those paragraphs as Normal:
+  // LibreOffice's docx import maps an undefined pStyle to Standard, so the
+  // heading structure is silently lost on any round-trip through it (proven
+  // by the universal-import ODT fixture: every heading came back Standard).
+  // The definitions below are Word's built-in defaults (no colour, so the
+  // rendered look does not change) — just enough for the styles to exist
+  // and be recognised. Only documents that lack the part gain it; a parsed
+  // document keeps its own styles.xml byte-identical (fidelity).
+  var STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:docDefaults>' +
+    '<w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/>' +
+    '<w:sz w:val="22"/><w:szCs w:val="22"/>' +
+    '<w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
+    '<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault>' +
+    '</w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">' +
+    '<w:name w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Title">' +
+    '<w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:spacing w:before="240" w:after="240"/></w:pPr>' +
+    '<w:rPr><w:b/><w:sz w:val="52"/><w:szCs w:val="52"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Heading1">' +
+    '<w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="480" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr>' +
+    '<w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Heading2">' +
+    '<w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="200" w:after="120"/><w:outlineLvl w:val="1"/></w:pPr>' +
+    '<w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Heading3">' +
+    '<w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="200" w:after="120"/><w:outlineLvl w:val="2"/></w:pPr>' +
+    '<w:rPr><w:b/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>' +
+    '</w:styles>';
+
+  /**
+   * Ensure the document carries word/styles.xml (with the content-type
+   * override and the document.xml.rels link). Returns true when the part
+   * was added. Called from the document-creation path (blocks.newDoc) so
+   * engine-built documents are interoperable; serializeDocx deliberately
+   * does NOT call it — a parsed document keeps its package shape.
+   */
+  function ensureStyles(doc) {
+    if (!doc.entries) return false;
+    if (doc.entries.get('word/styles.xml')) return false;
+    doc.entries.set('word/styles.xml', { data: new TextEncoder().encode(STYLES_XML) });
+    ensurePartContentType(doc, 'styles.xml',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml');
+    var rels = parseRels(doc);
+    var hasStyles = false;
+    rels.forEach(function (rel) {
+      if (rel.type && rel.type.indexOf('/styles') !== -1) hasStyles = true;
+    });
+    if (!hasStyles) {
+      // Stable, non-numeric id: the styles part is document infrastructure
+      // added at creation, and it must not renumber the content
+      // relationships (images, headers, ...) that take rId1, rId2, ...
+      // after it — those ids are observed by existing tests and tooling.
+      rels.set('rIdStyles', {
+        type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles',
+        target: 'styles.xml',
+        targetMode: null,
+      });
+      writeRels(doc);
+    }
+    return true;
+  }
+
   /**
    * Ensure the document has numbering definitions for bullets and decimal lists.
    * Returns { bullet: numId, decimal: numId }. Existing numbering definitions are
@@ -1974,6 +2115,7 @@
     levelFor: levelFor,
     abstractFor: abstractFor,
     ensureNumbering: ensureNumbering,
+    ensureStyles: ensureStyles,
     nextId: nextId,
     EMU_PER_PX: EMU_PER_PX,
     parseDrawing: parseDrawing,

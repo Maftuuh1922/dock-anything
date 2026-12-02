@@ -252,6 +252,7 @@ dock serve 8000
 |---|---|
 | `POST /api/v1/render?format=docx\|html\|md\|json` | Render a block spec to a file |
 | `POST /api/v1/convert?from=md\|csv\|html\|txt&to=docx` | Convert a document into DockAnything |
+| `POST /api/v1/import?filename=<name>` | Import any supported file → one clean, verified `.docx` |
 | `POST /api/v1/batch` | Up to 100 documents → one `.zip` |
 | `GET /api/v1/chat` · `POST /api/v1/chat` | AI chat with a document (probe · chat + edit) |
 | `POST /api/v1/goal` | Goal loop: generate → verify → fix → verify + report |
@@ -277,6 +278,70 @@ curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
 
 Block types: `title`, `subtitle`, `heading {level}`, `paragraph {align,bold}`,
 `list {ordered,items}`, `table {header,rows}`, `pagebreak`, `spacer`.
+
+## Import — semua jenis file
+
+Satu file apa pun masuk, satu `.docx` yang bersih dan terverifikasi keluar.
+`dock import` menerima PDF, DOCX, ODT, RTF, DOC (legacy), TXT, MD, CSV, dan
+HTML — lewat CLI, REST, MCP, maupun editor, semuanya lewat jalur yang sama
+(`lib/import.js`).
+
+```bash
+dock import laporan.pdf                 # -> laporan.docx
+dock import data.csv hasil.docx --json   # laporan JSON: format, verify, struktur
+dock import rusak.md out.docx --force    # tulis juga saat verify FAIL
+```
+
+| Format | Jalur | Syarat |
+|---|---|---|
+| `md`, `txt`, `csv`, `html` | Engine (tanpa converter) | — |
+| `docx` | Passthrough byte-identik | — |
+| `pdf`, `odt`, `rtf`, `doc` | LibreOffice headless → docx | LibreOffice terinstal |
+
+Format dikenali dari isi file (magic bytes), bukan cuma ekstensi — jadi
+`laporan` tanpa ekstensi yang isinya PDF tetap terbaca sebagai PDF. Untuk
+format teks (`md`/`txt`/`csv`/`html`) yang tidak punya magic bytes, nama
+file atau `--from` yang menentukan.
+
+**Hasilnya rapih, atau tidak ditulis sama sekali.** Setiap import
+melewati gerbang verify: struktur dipertahankan (heading, paragraf, list,
+tabel) dan output hanya ditulis bila verify PASS. Bila verify FAIL,
+tidak ada file yang dibuat — laporan menyebut check yang gagal, dan
+`--force` adalah satu-satunya jalan untuk tetap menulis.
+
+**Syarat LibreOffice** (hanya untuk `pdf`/`odt`/`rtf`/`doc`):
+
+```bash
+sudo apt install libreoffice-writer   # Debian/Ubuntu
+brew install --cask libreoffice       # macOS
+```
+
+Tanpa LibreOffice, import format tersebut gagal dengan pesan yang jelas
+menyebut apa yang kurang — tidak pernah diam-diam menghasilkan dokumen
+kosong. `DOCK_PDF_RENDERER` / `--renderer` menunjuk ke binary tertentu.
+
+**Lewat REST dan MCP:**
+
+```bash
+curl -X POST 'http://localhost:8000/api/v1/import?filename=laporan.pdf' \
+  --data-binary @laporan.pdf -o laporan.docx
+# Header respons: X-Dock-Verify: PASS, X-Dock-Import-Format: pdf,
+# X-Dock-Import-Via: libreoffice, X-Dock-Structure: {...}
+```
+
+MCP: tool `dock_import` (`{file, out?, from?, force?}`) — output-nya
+langsung terbuka untuk tool lain seperti dokumen hasil generate. Editor:
+tombol Open menerima semua jenis di atas; `.docx` dibuka di browser,
+sisanya diimpor lewat `POST /api/v1/import` dengan pesan progres dan
+error yang jelas.
+
+**Batasan yang jujur.** PDF tidak menyimpan struktur — heading, list, dan
+tabel dari PDF tidak bisa dipulihkan sebagai heading/list/tabel; yang
+dipertahankan adalah teksnya (urut bacaan) plus verify PASS. Posisi
+absolut dan tata letak halaman juga hilang: hasil import adalah dokumen
+yang rapi, bukan salinan tampilan PDF. PDF hasil scan (hanya gambar,
+tanpa teks) tidak bisa diimpor — tidak ada teks untuk dibaca, dan import
+menolaknya (dokumen kosong bukan hasil import; Dock tidak OCR).
 
 ## AI chat while editing
 
@@ -389,6 +454,12 @@ copied from an older README.
 | chat | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
 | editor | 36/36 | editor widget in a DOM shim (ribbon, TOC, footnotes) |
 | images | 62/62 | OOXML images as first-class model content |
+
+Universal import (branch `feat/universal-import`, full `npm test` run
+2 December 2026, exit 0 — **787 passing, 0 failing**, e2e SKIP): import
+27/27 · engine 50/50 · API 35/35 · MCP 82/82 · editor 48/48 · CLI 17/17 ·
+pdf 9/9. Every claimed format has a real import test with verify PASS —
+see `examples/import-sample.md` for a PDF and an ODT import from a real run.
 | ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
 
 **Total: 708 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every

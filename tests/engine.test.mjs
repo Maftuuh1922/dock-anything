@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const results = [];
@@ -182,6 +185,176 @@ check('tracked change markup',
 DK.ops.acceptChanges(d10);
 const x10b = await xmlOf(d10);
 check('accept removes w:del', !x10b.entries['word/document.xml'].includes('<w:del '));
+
+// --- 11. styles.xml: engine-built docs define the styles they reference ----
+// An engine-built doc writes pStyle="Heading1" in document.xml; without a
+// styles.xml defining it, Word/LibreOffice treat those paragraphs as Normal
+// and the heading structure is lost on any round-trip through them (proven
+// by the ODT import: LibreOffice wrote every heading as Standard). A doc
+// built by the engine must therefore carry the definitions. Parsed docs
+// are untouched: serialize must NOT add the part to a document that lacks
+// it (the fidelity suite guards that boundary).
+const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
+const builtBytes = await BLOCKS.toDocx({
+  title: 'Judul',
+  blocks: [
+    { type: 'heading', level: 1, text: 'Bab Satu' },
+    { type: 'heading', level: 2, text: 'Bagian' },
+    { type: 'paragraph', text: 'Isi paragraf.' },
+  ],
+});
+const builtEntries = await DK.zip.readZip(new Uint8Array(builtBytes));
+const builtDec = new TextDecoder();
+const builtXml = {};
+builtEntries.forEach((v, k) => { builtXml[k] = builtDec.decode(v.data); });
+check('built doc carries word/styles.xml', !!builtXml['word/styles.xml']);
+for (const id of ['Normal', 'Title', 'Heading1', 'Heading2', 'Heading3']) {
+  check(`styles.xml defines ${id}`, (builtXml['word/styles.xml'] || '').includes(`w:styleId="${id}"`));
+}
+check('content types declares styles',
+  (builtXml['[Content_Types].xml'] || '').includes('/word/styles.xml'));
+check('rels link styles',
+  (builtXml['word/_rels/document.xml.rels'] || '').includes('styles.xml'));
+check('styles rel keeps a stable id that does not renumber content rels',
+  (builtXml['word/_rels/document.xml.rels'] || '').includes('Id="rIdStyles"'));
+const builtDoc = await DK.docx.parseDocx(new Uint8Array(builtBytes));
+const builtRt = await xmlOf(builtDoc);
+check('styles.xml survives a round-trip byte-identical',
+  builtRt.entries['word/styles.xml'] === builtXml['word/styles.xml']);
+fs.writeFileSync('/tmp/dock-styles.docx', Buffer.from(builtBytes));
+const pyStyles = pyValidate('/tmp/dock-styles.docx', `
+import zipfile, sys
+from xml.dom import minidom
+z = zipfile.ZipFile(sys.argv[1])
+assert z.testzip() is None
+minidom.parseString(z.read('word/styles.xml'))
+minidom.parseString(z.read('word/_rels/document.xml.rels'))
+print('styles part valid')
+`);
+check('built doc validates styles + rels (python)', pyStyles.startsWith('styles part valid'), pyStyles);
+
+// --- 12. text boxes: text inside w:txbxContent is visible to the model -----
+// LibreOffice's PDF import (writer_pdf_import) places every line of text in
+// a positioned text box (wps:txbx / v:textbox fallback); the engine only
+// read top-level w:p/w:t, so an imported PDF came back (almost) empty.
+// A paragraph whose only content is such a box must surface the box's
+// paragraphs instead — once, not twice (Choice and Fallback carry the same
+// text), and without a stray empty paragraph for the outer wrapper.
+const TXBX_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const TXBX_CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+  '<Default Extension="xml" ContentType="application/xml"/>' +
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+  '</Types>';
+const TXBX_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+  '</Relationships>';
+const TXBX_DOC = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<w:document xmlns:w="' + TXBX_W + '" ' +
+  'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+  'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" ' +
+  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:v="urn:schemas-microsoft-com:vml" mc:Ignorable="wps">' +
+  '<w:body>' +
+  '<w:p><w:r><w:t>Before box</w:t></w:r></w:p>' +
+  '<w:p><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp><wps:txbx><w:txbxContent>' +
+  '<w:p><w:r><w:t>Box text one</w:t></w:r></w:p>' +
+  '<w:p><w:r><w:t>Box text two</w:t></w:r></w:p>' +
+  '</w:txbxContent></wps:txbx></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:p><w:r><w:t>Box text one</w:t></w:r></w:p>' +
+  '<w:p><w:r><w:t>Box text two</w:t></w:r></w:p>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>' +
+  '<w:p><w:r><w:t>After box</w:t></w:r></w:p>' +
+  '</w:body></w:document>';
+const txbxBytes = await DK.zip.writeZip(new Map([
+  ['[Content_Types].xml', new TextEncoder().encode(TXBX_CT)],
+  ['_rels/.rels', new TextEncoder().encode(TXBX_RELS)],
+  ['word/document.xml', new TextEncoder().encode(TXBX_DOC)],
+]));
+const txbxDoc = await DK.docx.parseDocx(new Uint8Array(txbxBytes));
+const txbxText = DK.ops.docText(txbxDoc);
+check('textbox text is in the model',
+  txbxText.includes('Box text one') && txbxText.includes('Box text two'), txbxText.slice(0, 80));
+check('textbox text in document order',
+  txbxText.indexOf('Before box') < txbxText.indexOf('Box text one') &&
+  txbxText.indexOf('Box text two') < txbxText.indexOf('After box'));
+check('textbox text not duplicated (Choice + Fallback)',
+  txbxText.split('Box text one').length - 1 === 1, txbxText.slice(0, 80));
+check('no stray empty paragraph for the box wrapper',
+  DK.ops.allParagraphs(txbxDoc).length === 4, `${DK.ops.allParagraphs(txbxDoc).length} paragraphs`);
+const txbxRt = await xmlOf(txbxDoc);
+check('serialize does not add styles.xml to a parsed doc without one',
+  !txbxRt.entries['word/styles.xml'], 'boundary: build path only');
+
+// --- 12b. text-box edge cases ------------------------------------------------
+// (a) a whitespace-only run is not content — the box must still surface;
+// (b) a Choice that holds no box falls back to the Fallback's box;
+// (c) a table inside a text box is a table, not dropped.
+async function txbxDocFrom(bodyXml) {
+  const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="' + TXBX_W + '" ' +
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" ' +
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:v="urn:schemas-microsoft-com:vml" mc:Ignorable="wps">' +
+    '<w:body>' + bodyXml + '</w:body></w:document>';
+  const bytes = await DK.zip.writeZip(new Map([
+    ['[Content_Types].xml', new TextEncoder().encode(TXBX_CT)],
+    ['_rels/.rels', new TextEncoder().encode(TXBX_RELS)],
+    ['word/document.xml', new TextEncoder().encode(doc)],
+  ]));
+  return DK.docx.parseDocx(new Uint8Array(bytes));
+}
+const txbxEdgeA = await txbxDocFrom(
+  '<w:p><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp><wps:txbx><w:txbxContent>' +
+  '<w:p><w:r><w:t>Space run box</w:t></w:r></w:p>' +
+  '</w:txbxContent></wps:txbx></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:p><w:r><w:t>Space run box</w:t></w:r></w:p>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>',
+);
+check('textbox: whitespace-only run does not hide the box',
+  DK.ops.docText(txbxEdgeA).includes('Space run box'), DK.ops.docText(txbxEdgeA).slice(0, 60));
+const txbxEdgeB = await txbxDocFrom(
+  '<w:p><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:p><w:r><w:t>Fallback box text</w:t></w:r></w:p>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>',
+);
+check('textbox: Choice without a box falls back to the Fallback box',
+  DK.ops.docText(txbxEdgeB).includes('Fallback box text'), DK.ops.docText(txbxEdgeB).slice(0, 60));
+const txbxEdgeC = await txbxDocFrom(
+  '<w:p><w:r><mc:AlternateContent>' +
+  '<mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>' +
+  '<wps:wsp><wps:txbx><w:txbxContent>' +
+  '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  '</w:txbxContent></wps:txbx></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>' +
+  '<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>' +
+  '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  '</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback>' +
+  '</mc:AlternateContent></w:r></w:p>',
+);
+check('textbox: a table inside a text box is a table in the model',
+  txbxEdgeC.blocks.some((b) => b.type === 'table') && DK.ops.docText(txbxEdgeC).includes('Cell text'),
+  JSON.stringify(txbxEdgeC.blocks.map((b) => b.type)));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== ENGINE: ${results.length - failed.length}/${results.length} passed ===`);

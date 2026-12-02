@@ -27,6 +27,7 @@ const BLOCKS = require('./blocks');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
 const BINDINGS = require('../lib/bindings');
+const IMPORT = require('../lib/import');
 const NEGOTIATE = require('../lib/negotiate');
 const BOARD = require('../lib/board');
 const TENANT = require('../lib/tenant');
@@ -149,6 +150,20 @@ const TOOLS = [
         },
         goal: { type: 'string', description: 'Plain-language goal, e.g. "buatkan faktur untuk PT Senja, jatuh tempo 14 hari" — runs the goal loop instead of building from blocks' },
         max_iterations: { type: 'number', description: 'Iteration limit for the goal loop (default 3, max 10). Only used with goal.' },
+      },
+      required: ['file'],
+    },
+  },
+  {
+    name: 'dock_import',
+    description: 'Import any supported file from the workspace into one clean, verified .docx — the same universal import as `dock import` and POST /api/v1/import. Accepts ' + IMPORT.SUPPORTED_FORMATS.join(', ') + '. PDF/ODT/RTF/DOC go through LibreOffice headless (install it, or the tool fails with a clear error naming it); md/csv/html/txt are parsed by the engine; docx passes through byte-identical. The output is written only when verify passes (or force is set), and it opens for further tools like a generated document. Returns the document id plus format, converter, verify report and structure.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Source file path relative to the workspace' },
+        out: { type: 'string', description: 'Output .docx path relative to the workspace (default: same name as .docx, or <base>-imported.docx for a .docx source)' },
+        from: { type: 'string', description: 'Explicit format, overrides sniffing (' + IMPORT.SUPPORTED_FORMATS.join(', ') + ')' },
+        force: { type: 'boolean', description: 'Write the output even when verify FAILs (default false)' },
       },
       required: ['file'],
     },
@@ -537,6 +552,34 @@ async function callTool(name, args) {
         bytes: bytes.length,
         blocks: doc.blocks.length,
         tool: 'dock_generate',
+      };
+    }
+    case 'dock_import': {
+      if (!args.file || typeof args.file !== 'string') {
+        throw new Error('dock_import needs {file, ...}');
+      }
+      const input = workspacePath(args.file);
+      const out = args.out ? workspacePath(args.out) : IMPORT.defaultOut(input);
+      const result = await IMPORT.importFile(input, out, {
+        force: !!args.force,
+        from: args.from,
+      });
+      // The imported document opens for further tools, like a generated
+      // one. Drop any stale open entry for the output file first (it was
+      // just rewritten on disk).
+      dropOpenForFile(result.out);
+      const doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(result.out)));
+      const id = `doc${++seq}`;
+      open.set(id, { id, file: result.out, doc, dirty: false });
+      return {
+        id,
+        file: path.relative(WORKSPACE, result.out),
+        format: result.format,
+        via: result.via,
+        bytes: result.bytes,
+        verify: result.verify,
+        structure: result.structure,
+        tool: 'dock_import',
       };
     }
     case 'dock_open': {

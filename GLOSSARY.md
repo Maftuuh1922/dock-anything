@@ -49,6 +49,20 @@ model, never separate copies of the document.
 Not: a second document that can drift from the original.
 _Avoid_: export (export is the command; a render is the output)
 
+**Import**:
+One supported file in, one clean verified **Document** out. An **Import**
+accepts PDF, DOCX, ODT, RTF, DOC, TXT, MD, CSV, or HTML and produces a
+single `.docx`: text formats are parsed by the engine, DOCX passes
+through byte-identical, and PDF/ODT/RTF/DOC go through an external
+converter (LibreOffice headless) into DOCX first. The result keeps the
+source structure — headings, paragraphs, lists, tables — and is written
+only when **Verification** passes; a failing import writes nothing. A PDF
+carries no structure, so a PDF import keeps the text (in reading order),
+not the headings or the page layout.
+Not: a render in reverse (a render never re-reads a file), nor an open
+(open loads an existing `.docx` straight into the editor).
+_Avoid_: convert (convert is the older text-only command; import is the universal one)
+
 **Header**:
 A **Header** is model content that Word repeats at the top of every page:
 one or more **Block**s stored in a header part (`word/headerN.xml`),
