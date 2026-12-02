@@ -10,6 +10,8 @@
  */
 'use strict';
 
+const DM = require('../lib/diffmerge');
+
 const MAX_ROOMS = 500;
 const MAX_BLOCKS = 5000;
 const MAX_RUNS = 4000;
@@ -28,7 +30,11 @@ function roomFor(doc) {
 
 function snapshot(doc) {
   const room = roomFor(doc);
-  return [...room.blocks.values()].map((b) => ({ id: b.id, runs: b.runs, rev: b.rev }));
+  return [...room.blocks.values()].map((b) => ({ id: b.id, runs: b.runs, text: b.text, rev: b.rev }));
+}
+
+function runsText(runs) {
+  return (runs || []).map((r) => (r && r.text != null ? String(r.text) : '')).join('');
 }
 
 function writeEvent(res, event, data) {
@@ -95,17 +101,51 @@ function update(doc, body) {
     const prev = room.blocks.get(rec.id);
     if (prev && prev.rev >= rev) continue;        // stale write loses
     if (room.blocks.size >= MAX_BLOCKS && !prev) continue;
-    const runs = sanitizeRuns(rec.runs);
-    const entry = { id: rec.id, runs, rev };
+
+    let runs = sanitizeRuns(rec.runs);
+    let text = rec.text != null ? String(rec.text).slice(0, 200000) : runsText(runs);
+    let merged = false;
+    let conflicts = 0;
+
+    if (prev) {
+      const baseRev = Number(rec.baseRev) || 0;
+      const base = (prev.history || []).find((h) => h.rev === baseRev) ||
+        (prev.history && prev.history.length ? prev.history[0] : null);
+      // Both sides changed the paragraph since the revision the writer saw:
+      // three-way merge instead of dropping one of the two edits.
+      if (base && base.text !== prev.text && text !== prev.text) {
+        const result = DM.merge3(base.text, prev.text, text);
+        text = result.text;
+        conflicts = result.conflicts;
+        merged = result.clean;
+        if (merged) runs = DM.patchRuns(prev.runs, text);
+      }
+    }
+
+    const entry = { id: rec.id, runs, text, rev, merged, conflicts };
+    entry.history = (prev && prev.history ? prev.history.slice(-29) : []);
+    if (prev) entry.history.push({ rev: prev.rev, text: prev.text });
+    else entry.history.push({ rev: 0, text: rec.baseText != null ? String(rec.baseText).slice(0, 200000) : '' });
     room.blocks.set(rec.id, entry);
     accepted.push(entry);
   }
   if (accepted.length) broadcast(doc, 'update', { by, blocks: accepted });
-  return { accepted: accepted.length, rev: accepted.length ? accepted[accepted.length - 1].rev : 0 };
+  const last = accepted[accepted.length - 1] || null;
+  return {
+    accepted: accepted.length,
+    rev: last ? last.rev : 0,
+    block: last ? { id: last.id, text: last.text, runs: last.runs, rev: last.rev, merged: !!last.merged, conflicts: last.conflicts || 0 } : null,
+  };
+}
+
+function block(doc, id) {
+  const room = roomFor(doc);
+  const b = room.blocks.get(id);
+  return b ? { id: b.id, text: b.text, runs: b.runs, rev: b.rev } : null;
 }
 
 function stats() {
   return [...rooms.entries()].map(([doc, r]) => ({ doc, blocks: r.blocks.size, clients: r.clients.size }));
 }
 
-module.exports = { sse, update, snapshot, stats };
+module.exports = { sse, update, snapshot, block, stats };

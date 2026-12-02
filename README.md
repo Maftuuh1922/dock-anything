@@ -712,9 +712,10 @@ curl -X POST localhost:8000/api/v1/collab/kontrak -H 'content-type: application/
 
 The editor joins the room automatically when it is mounted with a `cloud` config,
 sends the focused paragraph 350 ms after typing stops, and patches remote
-paragraphs in place — the local caret is never moved and a remote edit never
-re-renders the whole page. Edits are last-write-wins **per block**; two people in
-the same paragraph still resolve to one version, not a character-level merge.
+paragraphs in place. When two people edit the **same** paragraph from the same
+revision, the server three-way merges the two texts (`lib/diffmerge.js`) and
+rebuilds the runs so formatting survives; only genuinely overlapping rewrites
+fall back to one side and are reported as `conflicts`.
 
 ## SVG export and proofing
 

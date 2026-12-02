@@ -588,6 +588,19 @@
     var collabSeq = 0;
     var collabTimer = null;
     var collabPending = {};
+    var pendingRemote = {};
+    var collabBase = {};
+    var lastInputAt = {};
+    function snapshotCollabBase() {
+      if (!state.doc || !state.doc.blocks) return;
+      state.doc.blocks.forEach(function (b) {
+        if (b && b.type === 'paragraph' && collabBase[b.id] == null) {
+          collabBase[b.id] = (b.runs || []).map(function (r) { return r.text || ''; }).join('');
+        }
+      });
+    }
+    if (el && el.addEventListener) el.addEventListener('dock:ready', snapshotCollabBase);
+    var remoteTimer = null;
     var cloudList = [];
     var cloudMsg = '';
 
@@ -747,22 +760,94 @@
     // The server keeps the last accepted runs per block; a client only applies
     // a remote block it is not currently typing in, and patches that one node
     // instead of re-rendering the page, so the local caret never moves.
+    function setCaretOffset(pEl, offset) {
+      var sel = window.getSelection && window.getSelection();
+      if (!sel) return;
+      var range = document.createRange();
+      var acc = 0;
+      var done = false;
+      (function walk(node) {
+        if (done) return;
+        if (node.nodeType === 3) {
+          var len = node.nodeValue.length;
+          if (acc + len >= offset) { range.setStart(node, Math.max(0, offset - acc)); done = true; return; }
+          acc += len;
+        } else if (node.nodeType === 1 && node.tagName === 'IMG') {
+          acc += 1;
+        } else {
+          for (var i = 0; i < node.childNodes.length; i++) { walk(node.childNodes[i]); if (done) return; }
+        }
+      })(pEl);
+      if (!done) { range.selectNodeContents(pEl); range.collapse(false); }
+      else range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
+    function shiftCaret(oldText, newText, offset) {
+      if (offset == null) return null;
+      var i = 0;
+      var max = Math.min(oldText.length, newText.length);
+      while (i < max && oldText.charAt(i) === newText.charAt(i)) i++;
+      if (offset <= i) return offset;
+      return Math.max(i, Math.min(newText.length, offset + (newText.length - oldText.length)));
+    }
+
     function applyRemoteBlocks(list) {
       var focused = currentParagraphEl();
       var focusedId = focused && focused.dataset.blockId;
+      var caret = null;
       var changed = false;
       list.forEach(function (rec) {
         var block = DK.ops.findBlockDeep(state.doc, rec.id);
         if (!block || block.type !== 'paragraph') return;
-        if (block.id === focusedId) return;
         if ((block._rev || 0) >= rec.rev) return;
+        if (block.id === focusedId) {
+          // Never rewrite the paragraph under the caret: remember that a remote
+          // version arrived and reconcile through the server once the user pauses.
+          block._remotePending = true;
+          pendingRemote[block.id] = true;
+          return;
+        }
         block.runs = rec.runs || [];
         block._rev = rec.rev;
+        block._syncText = block.runs.map(function (r) { return r.text || ''; }).join('');
         var node = pages.querySelector('[data-block-id="' + block.id + '"]');
         if (node) node.replaceWith(renderParagraph(block));
         changed = true;
       });
       if (changed) { updateStatus(); setDirty(true); }
+    }
+
+    function syncBlock(id) {
+      if (!cloud || !collabSource || !id) return;
+      fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc) + '/block/' + encodeURIComponent(id), { credentials: 'same-origin' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (remote) {
+          if (!remote || remote.text == null) return;
+          var target = DK.ops.findBlockDeep(state.doc, id);
+          if (!target || target.type !== 'paragraph') return;
+          var localText = (target.runs || []).map(function (r) { return r.text || ''; }).join('');
+          if (localText === remote.text) { target._rev = remote.rev; target._syncText = remote.text; return; }
+          var focusedNow = currentParagraphEl();
+          var wasFocused = focusedNow && focusedNow.dataset.blockId === id;
+          var caret = null;
+          if (wasFocused) { var offs = selectionOffsets(focusedNow); caret = offs ? offs.start : null; }
+          var node = pages.querySelector('[data-block-id="' + id + '"]');
+          target.runs = remote.runs || target.runs;
+          target._rev = remote.rev;
+          target._syncText = remote.text;
+          if (node) {
+            var fresh = renderParagraph(target);
+            node.replaceWith(fresh);
+            if (wasFocused) {
+              fresh.focus();
+              setCaretOffset(fresh, caret == null ? remote.text.length : Math.min(remote.text.length, caret));
+            }
+          }
+          updateStatus();
+          setDirty(true);
+        }).catch(function () {});
     }
 
     function sendBlock(id) {
@@ -771,15 +856,28 @@
       if (!block || block.type !== 'paragraph') return;
       var el0 = pages.querySelector('[data-block-id="' + id + '"]');
       if (!el0) return;
+      var baseText = block._syncText != null ? block._syncText : (collabBase[block.id] != null ? collabBase[block.id] : (block._origText != null ? block._origText : ''));
       var runs = readParagraphEl(el0, block.runs);
+      var baseRev = block._rev || 0;
       block.runs = runs;
       var rev = Date.now() * 1000 + (++collabSeq % 1000);
       block._rev = rev;
+      block._syncText = runs.map(function (r) { return r.text || ''; }).join('');
       collabPending[id] = null;
+      pendingRemote[id] = false;
       fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc), {
         method: 'POST', credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: peerId, blocks: [{ id: block.id, runs: runs, rev: rev }] }),
+        body: JSON.stringify({
+          id: peerId, baseRev: baseRev,
+          blocks: [{ id: block.id, runs: runs, text: runs.map(function (r) { return r.text || ''; }).join(''), baseRev: baseRev, baseText: baseText, rev: rev }],
+        }),
+      }).then(function () {
+        // Adopt the server's merged version after the writer pauses, so two
+        // people in one paragraph both end up with the combined text.
+        setTimeout(function () {
+          if (Date.now() - (lastInputAt[id] || 0) > 900) syncBlock(id);
+        }, 1200);
       }).catch(function () {});
     }
 
@@ -789,16 +887,39 @@
       if (!cloud || typeof EventSource === 'undefined' || collabSource) return;
       if (!collabBound) {
         collabBound = true;
+        var seedPoll = setInterval(function () {
+          if (!state.doc) return;
+          seedCollabTexts();
+          clearInterval(seedPoll);
+        }, 80);
         canvas.addEventListener('input', function (e) {
           if (!collabSource) return;
           var pEl = e.target && e.target.closest ? e.target.closest('.dock-p') : null;
           if (!pEl || !pEl.dataset.blockId) return;
           var id = pEl.dataset.blockId;
+          lastInputAt[id] = Date.now();
           collabPending[id] = true;
           clearTimeout(collabTimer);
           collabTimer = setTimeout(function () {
             Object.keys(collabPending).forEach(function (key) { if (collabPending[key]) sendBlock(key); });
+            Object.keys(pendingRemote).forEach(function (key) {
+              if (pendingRemote[key]) { pendingRemote[key] = false; sendBlock(key); }
+            });
           }, 350);
+          // While a remote version is waiting, reconcile after a pause so the
+          // merge happens without the user having to leave the paragraph.
+          clearTimeout(remoteTimer);
+          remoteTimer = setTimeout(function () {
+            Object.keys(pendingRemote).forEach(function (key) {
+              if (pendingRemote[key]) { pendingRemote[key] = false; syncBlock(key); }
+            });
+          }, 1500);
+        });
+        canvas.addEventListener('focusout', function (e) {
+          var pEl = e.target && e.target.closest ? e.target.closest('.dock-p') : null;
+          if (!pEl || !pEl.dataset.blockId) return;
+          var id = pEl.dataset.blockId;
+          if (pendingRemote[id]) { pendingRemote[id] = false; syncBlock(id); }
         });
       }
       var url = cloud.base + '/collab/' + encodeURIComponent(cloud.doc) + '?id=' + encodeURIComponent(peerId);
@@ -1932,8 +2053,18 @@
       stWords.textContent = wc.words + ' ' + t.words;
     }
 
+    function seedCollabTexts() {
+      if (!state.doc || !state.doc.blocks) return;
+      state.doc.blocks.forEach(function (b) {
+        if (b && b.type === 'paragraph' && b._origText == null) {
+          b._origText = (b.runs || []).map(function (r) { return r.text || ''; }).join('');
+        }
+      });
+    }
+
     function rerender() {
       if (!state.doc) return;
+      seedCollabTexts();
       listLabels = DK.ops.listLabels(state.doc);
       footnoteNums = DK.ops.footnoteNumbers(state.doc);
       commentNums = DK.ops.commentNumbers(state.doc);

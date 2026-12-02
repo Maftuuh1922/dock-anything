@@ -87,6 +87,19 @@ test('an accepted block reaches the other client', async () => {
   assert.equal(update.blocks[0].runs[0].text, 'Halo dari penulis');
 });
 
+test('two edits in the same paragraph merge instead of one winning', async () => {
+  const base = 'Rapat dimulai pukul sembilan di ruang utama.';
+  const a = await post('rapat', { id: 'a', blocks: [{ id: 'dk9', runs: [{ text: 'Rapat dimulai pukul SEPULUH di ruang utama.' }], text: 'Rapat dimulai pukul SEPULUH di ruang utama.', baseText: base, baseRev: 0, rev: 1000 }] });
+  assert.equal((await a.json()).accepted, 1);
+
+  const b = await post('rapat', { id: 'b', blocks: [{ id: 'dk9', runs: [{ text: 'Rapat dimulai pukul sembilan di ruang rapat utama.' }], text: 'Rapat dimulai pukul sembilan di ruang rapat utama.', baseText: base, baseRev: 0, rev: 2000 }] });
+  const body = await b.json();
+  assert.equal(body.accepted, 1);
+  assert.equal(body.block.merged, true, 'merge reported');
+  assert.match(body.block.text, /SEPULUH/);
+  assert.match(body.block.text, /ruang rapat utama/);
+});
+
 test('a stale revision never overwrites a newer one', async () => {
   await post('versi', { id: 'a', blocks: [{ id: 'dk2', runs: [{ text: 'baru' }], rev: 5000 }] });
   const res = await post('versi', { id: 'b', blocks: [{ id: 'dk2', runs: [{ text: 'lama' }], rev: 4000 }] });

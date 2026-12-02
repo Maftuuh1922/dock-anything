@@ -372,6 +372,18 @@ async function handle(req, res, url) {
   const route = p.replace(/\/+$/, '');
 
   // --- live collaboration ----------------------------------------------
+  if (route.startsWith('/api/v1/collab/') && route.includes('/block/')) {
+    const rest = route.slice('/api/v1/collab/'.length);
+    const cut = rest.indexOf('/block/');
+    const doc = decodeURIComponent(rest.slice(0, cut));
+    const bid = decodeURIComponent(rest.slice(cut + '/block/'.length));
+    if (req.method === 'GET') {
+      const b = COLLAB.block(doc, bid);
+      if (!b) return fail(res, 404, 'no such block'), true;
+      return json(res, 200, b), true;
+    }
+  }
+
   if (route.startsWith('/api/v1/collab/')) {
     const doc = decodeURIComponent(route.slice('/api/v1/collab/'.length));
     if (req.method === 'GET') { COLLAB.sse(req, res, doc, url); return true; }

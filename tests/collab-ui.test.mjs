@@ -89,3 +89,36 @@ test('two people typing in different paragraphs keep both edits', async (t) => {
   assert.match(textB0, /EDIT-A/);
   assert.match(textB2, /EDIT-B/);
 });
+
+test('two people typing in the same paragraph merge both edits', async (t) => {
+  if (!pw || !fs.existsSync(CHROME)) { t.skip('playwright/chromium not available'); return; }
+  browser = browser || await pw.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const a = await browser.newPage();
+  const b = await browser.newPage();
+  await ready(a);
+  await ready(b);
+  await a.waitForTimeout(700);
+
+  const id = await a.evaluate(() => document.querySelectorAll('.dock-p')[1].dataset.blockId);
+
+  await a.click(`[data-block-id="${id}"]`);
+  await a.keyboard.press('End');
+  await a.keyboard.type(' TAIL-A', { delay: 20 });
+
+  await b.click(`[data-block-id="${id}"]`);
+  await b.keyboard.press('Home');
+  await b.keyboard.type('HEAD-B ', { delay: 20 });
+  await a.waitForTimeout(3200);
+
+  const textA = await a.evaluate((x) => document.querySelector(`[data-block-id="${x}"]`).textContent, id);
+  const textB = await b.evaluate((x) => document.querySelector(`[data-block-id="${x}"]`).textContent, id);
+
+  const countA = (textA.match(/TAIL-A/g) || []).length;
+  const countB = (textB.match(/TAIL-A/g) || []).length;
+  assert.match(textA, /HEAD-B/);
+  assert.match(textA, /TAIL-A/);
+  assert.match(textB, /HEAD-B/);
+  assert.match(textB, /TAIL-A/);
+  assert.equal(countA, 1, 'no duplicated tail insert');
+  assert.equal(countB, 1, 'no duplicated tail insert');
+});
