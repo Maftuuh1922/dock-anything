@@ -6,9 +6,12 @@ COPY bin ./bin
 COPY engine ./engine
 COPY editor ./editor
 COPY server ./server
-COPY examples ./examples
-COPY prompts ./prompts
+COPY lib ./lib
 COPY scripts ./scripts
+COPY prompts ./prompts
+COPY examples ./examples
+COPY demo ./demo
+COPY dist/dock-anything.embed.js ./dist/dock-anything.embed.js
 
 ENV PORT=8000
 ENV HOST=0.0.0.0

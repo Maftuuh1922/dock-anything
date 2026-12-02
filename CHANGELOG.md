@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.4 — 2026-12-02
+
+### Fixed
+- **Docker image crashed on start** (`Cannot find module /app/lib/proof.js`): the Dockerfile
+  copied the pre-merge layout and never learned about `lib/`, `demo/` or the embed bundle.
+  All runtime directories are copied now; the container answers `/api/v1/health` and renders
+  a DOCX through the mapped port.
+
+
 ## 1.6.3 — 2026-12-02
 
 ### Fixed
