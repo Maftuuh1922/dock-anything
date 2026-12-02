@@ -211,6 +211,37 @@ try {
     r.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+  // 11a. outline / navigation panel
+  await page.click('.dock-tbtn:has-text("Navigasi")');
+  await page.waitForSelector('.dock-outline-item', { timeout: 5000 });
+  const headings = await page.locator('.dock-outline-item').count();
+  await page.locator('.dock-outline-item').first().click();
+  const flashed = await page.waitForSelector('.dock-flash', { timeout: 4000 }).then(() => true).catch(() => false);
+  check('outline lists headings and jumps to one', headings >= 2 && flashed, `${headings} heading(s)`);
+
+  // 11b. drag selection across paragraphs (each block is its own editable host)
+  const dragSel = await page.evaluate(() => {
+    const ps = [...document.querySelectorAll('.dock-p')].slice(0, 3);
+    if (ps.length < 3) return { ok: false, why: 'need 3 paragraphs' };
+    return { ok: true, boxes: ps.map((p) => { const r = p.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }) };
+  });
+  if (dragSel.ok) {
+    const [a, , c] = dragSel.boxes;
+    await page.mouse.move(a.x + 20, a.y + a.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(c.x + 320, c.y + c.h / 2, { steps: 20 });
+    await page.mouse.up();
+    const painted = await page.evaluate(() => {
+      const hl = window.CSS && CSS.highlights && CSS.highlights.get('dock-drag');
+      const dt = new DataTransfer();
+      document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return { ranges: hl ? hl.size : 0, text: dt.getData('text/plain') || '' };
+    });
+    check('drag selection spans paragraphs', painted.ranges >= 2 && painted.text.length > 20,
+      `${painted.ranges} range(s), ${painted.text.length} chars`);
+    await page.mouse.click(10, 10);
+  }
+
   // 12. save
   const savedDir = path.join(ROOT, 'server', 'saved');
   if (fs.existsSync(savedDir)) fs.rmSync(savedDir, { recursive: true });

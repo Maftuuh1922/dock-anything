@@ -51,7 +51,7 @@
       helpBody: 'DockAnything renders and edits DOCX with its own engine — no Office, no wrapper. ' +
         'Shortcuts: Ctrl+B/I/U format, Ctrl+Z/Y undo/redo, Ctrl+F find, Ctrl+H replace, Ctrl+S save.',
       wordsCounted: 'Word count', pagesCounted: 'Pages', characters: 'Characters',
-      language: 'English (US)', search: 'Search', comments: 'Comments', editingMode: 'Editing',
+      language: 'English (US)', search: 'Search', comments: 'Comments', outline: 'Outline', editingMode: 'Editing',
       share: 'Share', growFont: 'Grow Font', shrinkFont: 'Shrink Font', pagesGroup: 'Pages',
       changes: 'Changes', pageSetup: 'Page Setup', notFound: 'Not found', selectTarget: 'Select target text',
       trackOn: 'Tracking: ON', fitToWidth: 'Fit to width',
@@ -114,7 +114,7 @@
       helpBody: 'DockAnything menampilkan dan menyunting DOCX dengan engine sendiri — tanpa Office, ' +
         'tanpa wrapper. Pintasan: Ctrl+B/I/U format, Ctrl+Z/Y urungkan/ulangi, Ctrl+F cari, ' +
         'Ctrl+H ganti, Ctrl+S simpan.', wordsCounted: 'Jumlah kata', pagesCounted: 'Halaman',
-      characters: 'Karakter', language: 'Indonesia', search: 'Cari', comments: 'Komentar',
+      characters: 'Karakter', language: 'Indonesia', search: 'Cari', comments: 'Komentar', outline: 'Navigasi',
       editingMode: 'Menyunting', share: 'Bagikan', growFont: 'Perbesar Font',
       shrinkFont: 'Perkecil Font', pagesGroup: 'Halaman', changes: 'Perubahan',
       pageSetup: 'Penyiapan Halaman', notFound: 'Tidak ditemukan', selectTarget: 'Pilih teks tujuan',
@@ -241,6 +241,12 @@
   display:flex;flex-direction:column;height:100%;min-height:420px;background:var(--dk-wall);
   color:var(--dk-ink);font:400 13px/1.45 "Segoe UI",system-ui,-apple-system,Arial,sans-serif;
   position:relative;border:1px solid var(--dk-line);border-radius:6px;overflow:hidden;user-select:none}
+.dock-pagebody,.dock-pagebody *{user-select:text;-webkit-user-select:text}
+::highlight(dock-drag){background:rgba(24,90,189,.24)}
+.dock-outline{min-width:240px;max-height:320px;overflow:auto}
+.dock-outline-item{padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-outline-item[data-level="2"]{font-weight:500}
+.dock-flash{background:#fff3c4;transition:background .3s}
 .dock-titlebar{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;background:#fff;flex:0 0 auto}
 .dock-appicon{width:20px;height:20px;border-radius:3px;background:var(--dk-blue);color:#fff;display:grid;place-items:center;font-weight:700;font-size:11px;flex:0 0 auto}
 .dock-docname{font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
@@ -520,6 +526,47 @@
       }
     });
     var commentsBtn = h('button', 'dock-tbtn', t.comments);
+    var outlineBtn = h('button', 'dock-tbtn', t.outline);
+    var outlinePop = popover(function (pop) {
+      var list = h('div', 'dock-menu dock-outline');
+      var heads = (state.doc ? state.doc.blocks : []).filter(function (b) {
+        if (b.type !== 'paragraph') return false;
+        if (/^Heading[1-3]$/.test(b.style || '') || b.style === 'Title') return true;
+        // Documents typed without styles still deserve an outline: short lines
+        // that read like headings (ALL CAPS, Title Case, or bold runs).
+        var text = (b.runs || []).map(function (r) { return r.text || ''; }).join('').trim();
+        if (!text || text.length > 80 || /[.!?]$/.test(text)) return false;
+        var words = text.split(/\s+/).length;
+        var caps = text === text.toUpperCase() && /[A-Z]/.test(text) && words <= 8;
+        var title = words <= 10 && /^[A-Z]/.test(text) && !/:/.test(text);
+        var bold = (b.runs || []).some(function (r) { return r.fmt && r.fmt.b; });
+        return caps || bold || title;
+      });
+      if (!heads.length) {
+        var empty = h('div', null, 'Belum ada Heading 1-3');
+        empty.style.cssText = 'padding:7px 9px;font-size:12.5px;color:var(--dk-muted)';
+        list.appendChild(empty);
+      }
+      heads.forEach(function (b) {
+        var lvl = b.style === 'Title' ? 1 : (Number((b.style || 'Heading1').slice(-1)) || 1);
+        var text = (b.runs || []).map(function (r) { return r.text || ''; }).join('') || '(tanpa judul)';
+        var item = h('button', 'dock-outline-item', text);
+        item.type = 'button';
+        item.style.paddingLeft = (8 + (lvl - 1) * 14) + 'px';
+        item.setAttribute('data-level', String(lvl));
+        item.addEventListener('click', function () {
+          outlinePop.close();
+          var target = pages.querySelector('[data-block-id="' + b.id + '"]');
+          if (!target) return;
+          target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          target.classList.add('dock-flash');
+          setTimeout(function () { target.classList.remove('dock-flash'); }, 900);
+        });
+        list.appendChild(item);
+      });
+      pop.append(list);
+    });
+    outlineBtn.addEventListener('click', function () { outlinePop.toggle(outlineBtn); });
     var editingBtn = h('button', 'dock-tbtn', t.editingMode);
     var shareBtn = h('button', 'dock-tbtn', t.share);
     var avatar = h('div', 'dock-avatar', (cfg.userName || 'D')[0].toUpperCase());
@@ -769,7 +816,7 @@
       restoreSelection(found.id, 0, 0);
     }
 
-    titlebar.append(appicon, docname, savehint, spacer1, search, commentsBtn, editingBtn, shareBtn, avatar);
+    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, editingBtn, shareBtn, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -1867,6 +1914,113 @@
         if (block && block.type === 'paragraph') block.runs = readParagraphEl(pEl, block.runs);
       });
     }
+
+
+    // --- drag selection across blocks ------------------------------------
+    // Every paragraph is its own contenteditable host, so Chrome cannot extend a
+    // native selection across two of them. Track the drag ourselves and paint it
+    // with the CSS Custom Highlight API (no DOM mutation, no model change).
+    var dragSel = null;
+
+    function docTextNodes(root) {
+      var out = [];
+      var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      var n;
+      while ((n = w.nextNode())) out.push(n);
+      return out;
+    }
+
+    function caretAt(x, y) {
+      if (!document.caretRangeFromPoint) return null;
+      var r = document.caretRangeFromPoint(x, y);
+      if (!r) return null;
+      var node = r.startContainer;
+      var elNode = node.nodeType === 1 ? node : node.parentNode;
+      var pEl = elNode && elNode.closest ? elNode.closest('.dock-p') : null;
+      return pEl ? { p: pEl, node: node, offset: r.startOffset } : null;
+    }
+
+    function rangeForBlock(pEl, from, to) {
+      var nodes = docTextNodes(pEl);
+      if (!nodes.length) return null;
+      var range = document.createRange();
+      try {
+        if (!from) range.setStart(nodes[0], 0);
+        else range.setStart(from.node, Math.min(from.offset, (from.node.textContent || '').length));
+        if (!to) {
+          var last = nodes[nodes.length - 1];
+          range.setEnd(last, (last.textContent || '').length);
+        } else {
+          range.setEnd(to.node, Math.min(to.offset, (to.node.textContent || '').length));
+        }
+      } catch (e) { return null; }
+      return range;
+    }
+
+    function paintDragSelection() {
+      if (!dragSel || !window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return;
+      var all = Array.prototype.slice.call(pages.querySelectorAll('.dock-p'));
+      var i0 = all.indexOf(dragSel.anchor.p);
+      var i1 = all.indexOf(dragSel.focus.p);
+      if (i0 === -1 || i1 === -1) return;
+      if (i0 > i1) { var t = i0; i0 = i1; i1 = t; }
+      var ranges = [];
+      for (var i = i0; i <= i1; i++) {
+        var first = i === i0 ? dragSel.anchor : null;
+        var last = i === i1 ? dragSel.focus : null;
+        if (i0 === i1) {
+          if (first.offset <= last.offset) ranges.push(rangeForBlock(all[i], first, last));
+          else ranges.push(rangeForBlock(all[i], last, first));
+        } else if (i === i0) ranges.push(rangeForBlock(all[i], first, null));
+        else if (i === i1) ranges.push(rangeForBlock(all[i], null, last));
+        else ranges.push(rangeForBlock(all[i], null, null));
+      }
+      var hl = new Highlight();
+      ranges.filter(Boolean).forEach(function (r) { hl.add(r); });
+      CSS.highlights.set('dock-drag', hl);
+      dragSel.ranges = ranges.filter(Boolean);
+      dragSel.text = dragSel.ranges.map(function (r) { return r.toString(); }).join('\n');
+    }
+
+    function clearDragSelection() {
+      dragSel = null;
+      if (window.CSS && CSS.highlights) CSS.highlights.delete('dock-drag');
+    }
+
+    canvas.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      clearDragSelection();
+      var caret = caretAt(e.clientX, e.clientY);
+      if (!caret) return;
+      dragSel = { anchor: caret, focus: caret, ranges: [], text: '', moved: false, x: e.clientX, y: e.clientY };
+    });
+
+    document.addEventListener('mousemove', function (e) {
+      if (!dragSel) return;
+      var caret = caretAt(e.clientX, e.clientY);
+      if (!caret) return;
+      if (!dragSel.moved) {
+        var dx = Math.abs((e.clientX || 0) - (dragSel.x || 0));
+        var dy = Math.abs((e.clientY || 0) - (dragSel.y || 0));
+        if (dx < 3 && dy < 3) return;
+        dragSel.moved = true;
+      }
+      dragSel.focus = caret;
+      paintDragSelection();
+    });
+
+    document.addEventListener('mouseup', function () {
+      if (!dragSel) return;
+      if (!dragSel.moved) { clearDragSelection(); return; }
+      var sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    });
+
+    document.addEventListener('copy', function (e) {
+      if (!dragSel || !dragSel.text) return;
+      e.clipboardData.setData('text/plain', dragSel.text);
+      e.preventDefault();
+    });
 
     // --- selection --------------------------------------------------------
 
