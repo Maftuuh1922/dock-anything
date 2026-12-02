@@ -51,7 +51,6 @@ const outPath = (name) => path.join(tmp, name);
 const FIXTURE_SPEC = {
   title: 'Laporan Uji Import',
   blocks: [
-    { type: 'title', text: 'Laporan Uji Import' },
     { type: 'heading', level: 1, text: 'Ringkasan' },
     { type: 'paragraph', text: 'Dokumen ini dibuat untuk menguji import universal.' },
     { type: 'heading', level: 2, text: 'Daftar' },
@@ -72,6 +71,103 @@ before(async () => {
   await buildFixtureDocx();
   const verify = ok(run('verify', 'clean.docx'), 'fixture must verify PASS');
   assert.match(verify, /PASS/, 'fixture clean.docx must verify PASS before import tests run');
+  buildConverterFixtures();
+});
+
+// --- slice 4: real converter fixtures (LibreOffice) --------------------------
+// The same clean document, converted by LibreOffice into each converter
+// format — so the import test proves a genuine round-trip, not a toy file.
+// Skipped (with a clear message) when no converter is installed.
+
+const { findRenderer } = require(path.join(ROOT, 'lib', 'pdf.js'));
+const { pathToFileURL } = require('node:url');
+
+let hasConverter = false;
+function buildConverterFixtures() {
+  const renderer = findRenderer();
+  if (!renderer) return;
+  const profileDir = path.join(tmp, 'lo-profile');
+  fs.mkdirSync(profileDir, { recursive: true });
+  for (const fmt of ['pdf', 'odt', 'rtf', 'doc']) {
+    const res = spawnSync(renderer.command, [
+      `-env:UserInstallation=${pathToFileURL(profileDir).href}`,
+      '--headless', '--convert-to', fmt, '--outdir', tmp,
+      path.join(tmp, 'clean.docx'),
+    ], { encoding: 'utf8', timeout: 120000 });
+    assert.equal(res.status, 0, `LibreOffice must convert clean.docx to ${fmt}\n${res.stdout}\n${res.stderr}`);
+    assert.ok(fs.existsSync(path.join(tmp, `clean.${fmt}`)), `clean.${fmt} fixture must exist`);
+  }
+  hasConverter = true;
+}
+
+const skipNoConverter = (t) => {
+  if (!hasConverter) {
+    t.skip('no converter installed (install LibreOffice to run this test: sudo apt install libreoffice-writer — see README "Import")');
+    return true;
+  }
+  return false;
+};
+
+test('import .pdf keeps the text and verifies PASS', (t) => {
+  if (skipNoConverter(t)) return;
+  const j = importJson('clean.pdf', 'clean-pdf.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'pdf');
+  assert.equal(j.via, 'libreoffice');
+  assert.equal(j.renderer, 'LibreOffice');
+  assert.equal(j.verify.ok, true);
+  const text = ok(run('text', 'clean-pdf.docx'), 'text of imported pdf');
+  for (const s of ['Laporan Uji Import', 'Ringkasan', 'Satu', 'Kopi', 'Penutup yang rapi']) {
+    assert.match(text, new RegExp(s), `imported PDF must keep the text ${JSON.stringify(s)}`);
+  }
+});
+
+test('import .odt keeps headings, list and table, verify PASS', (t) => {
+  if (skipNoConverter(t)) return;
+  const j = importJson('clean.odt', 'clean-odt.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'odt');
+  assert.equal(j.via, 'libreoffice');
+  assert.equal(j.verify.ok, true);
+  assert.equal(j.structure.headings[1], 1, 'one level-1 heading');
+  assert.equal(j.structure.headings[2], 2, 'two level-2 headings');
+  assert.equal(j.structure.lists, 1, 'one list');
+  assert.equal(j.structure.tables, 1, 'one table');
+  const text = ok(run('text', 'clean-odt.docx'), 'text of imported odt');
+  assert.match(text, /Ringkasan/);
+  assert.match(text, /Kopi/);
+});
+
+test('import .rtf keeps headings, list and table, verify PASS', (t) => {
+  if (skipNoConverter(t)) return;
+  const j = importJson('clean.rtf', 'clean-rtf.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'rtf');
+  assert.equal(j.via, 'libreoffice');
+  assert.equal(j.verify.ok, true);
+  assert.equal(j.structure.headings[1], 1, 'one level-1 heading');
+  assert.equal(j.structure.headings[2], 2, 'two level-2 headings');
+  assert.equal(j.structure.lists, 1, 'one list');
+  assert.equal(j.structure.tables, 1, 'one table');
+  const text = ok(run('text', 'clean-rtf.docx'), 'text of imported rtf');
+  assert.match(text, /Ringkasan/);
+  assert.match(text, /Kopi/);
+});
+
+test('import legacy .doc keeps headings, list and table, verify PASS', (t) => {
+  if (skipNoConverter(t)) return;
+  const j = importJson('clean.doc', 'clean-doc.docx');
+  assert.equal(j.ok, true);
+  assert.equal(j.format, 'doc');
+  assert.equal(j.via, 'libreoffice');
+  assert.equal(j.verify.ok, true);
+  assert.equal(j.structure.headings[1], 1, 'one level-1 heading');
+  assert.equal(j.structure.headings[2], 2, 'two level-2 headings');
+  assert.equal(j.structure.lists, 1, 'one list');
+  assert.equal(j.structure.tables, 1, 'one table');
+  const text = ok(run('text', 'clean-doc.docx'), 'text of imported doc');
+  assert.match(text, /Ringkasan/);
+  assert.match(text, /Kopi/);
 });
 
 // --- slice 1: usage + docx passthrough ---------------------------------------

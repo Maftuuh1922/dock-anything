@@ -79,7 +79,7 @@ const enc = (s) => new TextEncoder().encode(s);
 const ALIGN = { left: 'left', center: 'center', right: 'right', justify: 'both', both: 'both' };
 
 function newDoc(spec) {
-  return {
+  const doc = {
     blocks: [],
     page: DK.docx.parseSectPr(null),
     numbering: { abstract: [], nums: {} },
@@ -94,6 +94,12 @@ function newDoc(spec) {
     ]),
     rootAttrs: [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']],
   };
+  // Define the styles the model references (Title, Heading1-3) so other
+  // applications recognise them instead of flattening them to Normal on a
+  // round-trip — without this, an ODT/RTF/DOC import of an engine-built
+  // document loses every heading (see tests/engine.test.mjs §11).
+  DK.docx.ensureStyles(doc);
+  return doc;
 }
 
 function para(text, style, opts) {
