@@ -24,6 +24,7 @@
  *   dock pdf <file.docx> [out.pdf]  export a PDF through local Chrome/Chromium
  *   dock compare <a.docx> <b.docx>  block-level diff (--json)
  *   dock merge <tpl.docx> <data.csv>  mail merge ({{field}} placeholders)
+ *   dock proof <file.docx>         mechanical proofing checks (--json)
  *   dock verify <file.docx>        check package, empty cells, placeholders
  *   dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path p]
  *                                  bind a paragraph/table cell to a data
@@ -145,6 +146,7 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 const DK = globalThis.DockAnything;
 const COMPARE = require(path.join(ROOT, 'lib', 'compare.js'));
 const MERGE = require(path.join(ROOT, 'lib', 'merge.js'));
+const PROOFING = require(path.join(ROOT, 'lib', 'proofing.js'));
 const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
 const VERIFY = require(path.join(ROOT, 'lib', 'verify.js'));
@@ -586,6 +588,16 @@ async function main() {
     fs.writeFileSync(out, html);
     if (flag('--json')) console.log(JSON.stringify({ file, preview: out, bytes: Buffer.byteLength(html) }, null, 2));
     else console.log(`preview → ${path.relative(process.cwd(), out)} (${Buffer.byteLength(html)} bytes)`);
+    return;
+  }
+
+  if (cmd === 'proof') {
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock proof <file.docx> [--json]');
+    const report = await PROOFING.checkFile(path.resolve(file));
+    if (flag('--json')) console.log(JSON.stringify(report, null, 2));
+    else console.log(PROOFING.toText(report));
+    if (!report.ok) process.exitCode = 1;
     return;
   }
 

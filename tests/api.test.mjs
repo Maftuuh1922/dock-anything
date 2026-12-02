@@ -137,6 +137,18 @@ test('render png through the local browser', async () => {
   assert.ok(bytes.length > 4000, 'png has content: ' + bytes.length);
 });
 
+test('render svg keeps text as text', async () => {
+  const r = await fetch(BASE + '/api/v1/render?format=svg', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(SPEC),
+  });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /image\/svg\+xml/);
+  const svg = await r.text();
+  assert.match(svg, /^<\?xml/);
+  assert.match(svg, /<foreignObject/);
+  assert.match(svg, /Faktur Uji/);
+});
+
 test('render markdown and html', async () => {
   const md = await (await fetch(BASE + '/api/v1/render?format=md', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(SPEC),

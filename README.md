@@ -699,6 +699,18 @@ curl -X POST localhost:8000/api/v1/merge -H 'content-type: application/json' \
   -d '{"template":"surat.docx","csv":"nama,kota\nBudi,Bandung\n"}' -o hasil.zip
 ```
 
+## SVG export and proofing
+
+```bash
+curl -X POST 'localhost:8000/api/v1/render?format=svg' -H 'content-type: application/json' \
+  -d '{"title":"Faktur","blocks":[]}' -o faktur.svg      # text stays selectable
+
+dock proof surat.docx        # doubled words, spacing, brackets, quotes
+dock proof surat.docx --json # { ok, issues:[{blockId, rule, message, sample}] }
+```
+
+`/api/v1/render` now answers `docx`, `html`, `md`, `json`, `pdf`, `png` and `svg`.
+
 ## Tests
 
 Run the suite with `npm test` (exit 0), or one suite with

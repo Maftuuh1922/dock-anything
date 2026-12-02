@@ -31,6 +31,7 @@ const ACC = require('../lib/accounts');
 const COMPARE = require('../lib/compare');
 const PRESENCE = require('./presence');
 const MERGE = require('../lib/merge');
+const SVG = require('./render-svg');
 
 let ACCOUNTS = null;
 function accounts() {
@@ -127,6 +128,11 @@ async function specTo(format, spec, opts) {
   if (fmt === 'html' || fmt === 'htm') return { type: TYPES.html, body: B.toHtml(spec, opts), ext: 'html' };
   if (fmt === 'md' || fmt === 'markdown') return { type: TYPES.md, body: B.toMarkdown(spec), ext: 'md' };
   if (fmt === 'json') return { type: TYPES.json, body: JSON.stringify(spec, null, 2), ext: 'json' };
+  if (fmt === 'svg') {
+    const html = B.toHtml(spec, opts);
+    const svg = SVG.htmlToSvg(html, { title: (opts && opts.title) || 'document' });
+    return { type: 'image/svg+xml; charset=utf-8', body: svg, ext: 'svg' };
+  }
   if (fmt === 'png') {
     const html = B.toHtml(spec, opts);
     const bytes = await PDF.htmlToPng(html);
@@ -571,7 +577,7 @@ async function handle(req, res, url) {
   }
 
   if (req.method === 'GET' && route === '/api/v1/health') {
-    const formats = ['docx', 'html', 'md', 'json'];
+    const formats = ['docx', 'html', 'md', 'json', 'svg'];
     if (PDF.findChrome()) { formats.push('pdf'); formats.push('png'); }
     json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats, chrome: PDF.findChrome() || null });
     return true;
