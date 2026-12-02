@@ -51,7 +51,7 @@
       language: 'English (US)', search: 'Search', comments: 'Comments', editingMode: 'Editing',
       share: 'Share', growFont: 'Grow Font', shrinkFont: 'Shrink Font', pagesGroup: 'Pages',
       changes: 'Changes', pageSetup: 'Page Setup', notFound: 'Not found', selectTarget: 'Select target text',
-      trackOn: 'Tracking: ON',
+      trackOn: 'Tracking: ON', fitToWidth: 'Fit to width',
       aiChat: 'AI Chat', chatPlaceholder: 'Ask about this document…',
       send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
       chatThinking: 'Thinking…', chatVerify: 'verify', pictures: 'Pictures',
@@ -87,7 +87,7 @@
       editingMode: 'Menyunting', share: 'Bagikan', growFont: 'Perbesar Font',
       shrinkFont: 'Perkecil Font', pagesGroup: 'Halaman', changes: 'Perubahan',
       pageSetup: 'Penyiapan Halaman', notFound: 'Tidak ditemukan', selectTarget: 'Pilih teks tujuan',
-      trackOn: 'Lacak: AKTIF',
+      trackOn: 'Lacak: AKTIF', fitToWidth: 'Sesuaikan lebar',
       aiChat: 'Chat AI', chatPlaceholder: 'Tanya tentang dokumen ini…',
       send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
       chatThinking: 'Berpikir…', chatVerify: 'verify', pictures: 'Gambar',
@@ -173,7 +173,7 @@
     cssInjected = true;
     var css = `
 .dock{--dk-blue:#185abd;--dk-ink:#1f2328;--dk-muted:#5f6368;--dk-line:#dadce0;
-  --dk-wall:#f3f3f3;--dk-hover:#f1f3f4;--dk-active:#e8f0fe;
+  --dk-wall:#f3f3f3;--dk-hover:#f1f3f4;--dk-active:#e8f0fe;--dk-touch:44px;
   display:flex;flex-direction:column;height:100%;min-height:420px;background:var(--dk-wall);
   color:var(--dk-ink);font:400 13px/1.45 "Segoe UI",system-ui,-apple-system,Arial,sans-serif;
   position:relative;border:1px solid var(--dk-line);border-radius:6px;overflow:hidden;user-select:none}
@@ -194,6 +194,7 @@
 .dock-tab.file{color:#fff;background:var(--dk-blue);margin-right:6px}
 .dock-tab.file:hover{background:#12458f}
 .dock-ribbon{background:#fff;border-bottom:1px solid var(--dk-line);padding:5px 6px 0;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;position:relative}
+.dock-ribbon.has-more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%)}
 .dock-panel{display:none;align-items:stretch;min-height:80px}
 .dock-panel.on{display:flex}
 .dock-group{display:flex;flex-direction:column;justify-content:space-between;padding:0 7px;border-right:1px solid #e6e8eb;flex:0 0 auto}
@@ -267,17 +268,17 @@
 .dock-grid{display:grid;grid-template-columns:repeat(8,18px);gap:2px}
 .dock-grid i{width:18px;height:16px;border:1px solid #cfd3d8;border-radius:2px;cursor:pointer}
 .dock-grid i.on{background:#cfe0fb;border-color:#8ab4f8}
-.dock-dialog{position:absolute;z-index:70;right:18px;top:12px;width:300px;background:#fff;border:1px solid #d0d3d7;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px;display:none}
+.dock-dialog{position:absolute;z-index:70;right:18px;top:12px;width:300px;max-width:calc(100% - 24px);box-sizing:border-box;background:#fff;border:1px solid #d0d3d7;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px;display:none}
 .dock-dialog.on{display:block}
 .dock-dialog h4{margin:0 0 8px;font-size:13px;font-weight:600}
 .dock-dialog label{display:block;font-size:11.5px;color:var(--dk-muted);margin:6px 0 2px}
-.dock-dialog input{width:100%;height:26px;border:1px solid var(--dk-line);border-radius:3px;padding:0 6px;font:inherit;font-size:12.5px;user-select:text}
+.dock-dialog input{width:100%;height:26px;box-sizing:border-box;border:1px solid var(--dk-line);border-radius:3px;padding:0 6px;font:inherit;font-size:12.5px;user-select:text}
 .dock-dialog .row{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .dock-dialog .primary{background:var(--dk-blue);color:#fff;border:1px solid var(--dk-blue)}
 .dock-dialog .primary:hover{background:#12458f}
 .dock-modal{position:absolute;inset:0;z-index:80;display:none;place-items:center;background:rgba(15,20,25,.28)}
 .dock-modal.on{display:grid}
-.dock-modal .card{background:#fff;border-radius:8px;padding:16px 18px;max-width:420px;box-shadow:0 18px 44px rgba(0,0,0,.24)}
+.dock-modal .card{background:#fff;border-radius:8px;padding:16px 18px;width:min(420px,calc(100% - 32px));min-width:min(280px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;box-sizing:border-box;box-shadow:0 18px 44px rgba(0,0,0,.24)}
 .dock-modal h3{margin:0 0 8px;font-size:15px}
 .dock-modal p{margin:0;font-size:12.5px;line-height:1.5;color:#3c4043;white-space:pre-line;max-height:220px;overflow:auto}
 .dock-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
@@ -285,13 +286,26 @@
 .dock-badge.on{display:block}
 @media (max-width:820px){
   .dock{min-width:0}
-  .dock-search,.dock-tbtn,.dock-avatar{display:none}
-  .dock-titlebar{gap:6px;padding:0 8px}
-  .dock-docname{max-width:42vw}
+  .dock-search,.dock-avatar{display:none}
+  .dock-tbtn{display:none}
+  .dock-tbtn.dock-chatbtn{display:inline-flex;min-width:var(--dk-touch);min-height:var(--dk-touch);justify-content:center;padding:4px}
+  .dock-tbtn.dock-chatbtn span{display:none}
+  .dock-titlebar{gap:6px;padding:0 8px;height:48px}
+  .dock-docname{max-width:30vw}
   .dock-tabs{overflow-x:auto;scrollbar-width:none}
-  .dock-tab{padding:7px 9px 8px;font-size:12px;white-space:nowrap}
-  .dock-statusbar{gap:10px;font-size:11px}
+  .dock-tab{padding:7px 9px 8px;font-size:12px;white-space:nowrap;min-height:var(--dk-touch)}
+  .dock-btn{min-height:var(--dk-touch);min-width:var(--dk-touch)}
+  .dock-select{height:var(--dk-touch)}
+  .dock-stylechip{min-height:var(--dk-touch)}
+  .dock-menu button{min-height:var(--dk-touch)}
+  .dock-chat-input button{height:var(--dk-touch)}
+  .dock-chat-input input{height:var(--dk-touch)}
+  .dock-dialog input{height:var(--dk-touch)}
+  .dock-statusbar{gap:10px;font-size:11px;height:auto;min-height:var(--dk-touch)}
   .dock-statusbar .item:nth-child(3){display:none}
+  .dock-zoom input[type=range]{width:64px}
+  .dock-color{width:28px;height:28px}
+  .dock-grid i{width:28px;height:28px}
   .dock-canvas{padding:10px 8px 18px}
 }
 .dock-chat{position:absolute;top:0;right:0;bottom:30px;width:320px;max-width:88%;background:#fff;
@@ -420,10 +434,21 @@
     var zoomOut = h('button', 'dock-btn sq', '−');
     var zoomRange = document.createElement('input');
     zoomRange.type = 'range';
-    zoomRange.min = '50'; zoomRange.max = '200'; zoomRange.step = '10'; zoomRange.value = '100';
+    zoomRange.min = '25'; zoomRange.max = '200'; zoomRange.step = '10'; zoomRange.value = '100';
     var zoomIn = h('button', 'dock-btn sq', '+');
     var zoomPct = h('span', 'item', '100%');
     zoomWrap.append(zoomOut, zoomRange, zoomIn, zoomPct);
+    // The zoom label doubles as the fit-to-width reset: click it (or focus
+    // it and press Enter/Space) to drop a manual zoom and fit the page to
+    // the canvas again.
+    zoomPct.style.cursor = 'pointer';
+    zoomPct.title = t.fitToWidth;
+    zoomPct.setAttribute('role', 'button');
+    zoomPct.setAttribute('tabindex', '0');
+    zoomPct.addEventListener('click', function () { fitToWidth(); });
+    zoomPct.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fitToWidth(); }
+    });
     statusbar.append(stPage, stWords, stLang, spacer2, zoomWrap);
 
     el.append(titlebar, tabs, ribbon, canvas, statusbar);
@@ -473,7 +498,7 @@
     }
     chatClose.addEventListener('click', function () { chatToggle(false); });
 
-    var chatBtn = h('button', 'dock-tbtn', '');
+    var chatBtn = h('button', 'dock-tbtn dock-chatbtn', '');
     chatBtn.type = 'button';
     chatBtn.title = t.aiChat;
     chatBtn.innerHTML = IC.chat + '<span>' + t.aiChat + '</span>';
@@ -559,6 +584,7 @@
       doc: null,
       dirty: false,
       zoom: 1,
+      zoomManual: false,
       track: !!cfg.trackChanges,
       history: [],
       future: [],
@@ -845,8 +871,49 @@
         current.body.appendChild(cz);
       }
       state.pageCount = pages.childNodes.length;
-      applyZoom();
+      // Fit-to-width (responsive): unless the user set a zoom by hand, the
+      // page is scaled down so its full width is visible — on a phone the
+      // Letter page would otherwise show only its middle slice and force a
+      // horizontal scroll to read from the left edge.
+      if (!state.zoomManual) fitToWidth();
+      else applyZoom();
       updateStatus();
+    }
+
+    // The zoom that makes the whole page width fit the canvas (never above
+    // 100%). Canvas padding comes from the computed style, so the ≤820px
+    // media query's narrower gutters are honoured. Returns 1 when the canvas
+    // has no size yet (hidden mount) or there is no document.
+    function computeFitZoom() {
+      if (!state.doc) return 1;
+      var avail = canvas.clientWidth;
+      if (!avail || avail <= 0) return 1;
+      // Desktop gutters (24px/side) when the computed style is unavailable.
+      var DEFAULT_GUTTER = 48;
+      var pad = DEFAULT_GUTTER;
+      if (typeof getComputedStyle === 'function') {
+        try {
+          var cs = getComputedStyle(canvas);
+          pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        } catch (e) { /* keep the default gutters */ }
+      }
+      var pageW = pageSizePx().w;
+      if (!pageW || pageW <= 0) return 1;
+      var z = (avail - pad) / pageW;
+      if (!Number.isFinite(z) || z <= 0) return 1;
+      return Math.min(1, Math.round(z * 100) / 100);
+    }
+
+    function fitToWidth() {
+      state.zoomManual = false;
+      state.zoom = computeFitZoom();
+      applyZoom();
+      // The scaled pages wrapper is (100/zoom)% wide, so centre the canvas
+      // on it — otherwise the fitted page sits off to the right.
+      if (state.zoom < 1 && canvas.scrollWidth > canvas.clientWidth) {
+        canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+      }
+      return state.zoom;
     }
 
     function applyZoom() {
@@ -855,6 +922,18 @@
       zoomPct.textContent = Math.round(state.zoom * 100) + '%';
       zoomRange.value = String(Math.round(state.zoom * 100));
     }
+
+    // The ribbon scrolls horizontally on narrow screens; fade its right edge
+    // while more groups hide off-screen so the scroll is discoverable. The
+    // mask paints on the ribbon's own box, so it stays on the visible edge
+    // as the user scrolls (an ::after would scroll away with the content).
+    function updateRibbonFade() {
+      if (!ribbon || typeof ribbon.scrollWidth !== 'number' || typeof ribbon.clientWidth !== 'number') return;
+      var more = ribbon.scrollWidth > ribbon.clientWidth + 1 &&
+        ribbon.scrollLeft < ribbon.scrollWidth - ribbon.clientWidth - 1;
+      ribbon.classList.toggle('has-more', more);
+    }
+    ribbon.addEventListener('scroll', updateRibbonFade);
 
     function updateStatus() {
       var wc = DK.ops.wordCount(state.doc);
@@ -1867,12 +1946,26 @@
       '<button class="dock-btn" data-act="one">' + t.replaceOne + '</button>' +
       '<button class="dock-btn" data-act="all">' + t.replaceAll + '</button>' +
       '<button class="dock-btn" data-act="close">' + t.close + '</button></div>';
-    canvas.appendChild(dialog);
     var findIn = dialog.querySelector('.find-in');
     var replIn = dialog.querySelector('.repl-in');
 
-    function openFind() { dialog.classList.add('on'); findIn.focus(); findIn.select(); }
-    function openFindReplace() { dialog.classList.add('on'); findIn.focus(); }
+    // The dialog lives on the editor shell, not inside the scrolling canvas:
+    // fit-to-width centres the canvas (scrollLeft > 0), which would push a
+    // canvas child off-screen. Its top tracks the canvas (below the ribbon)
+    // and is refreshed whenever a tab switch changes the ribbon height.
+    el.appendChild(dialog);
+    function positionDialog() {
+      dialog.style.top = ((canvas.offsetTop || 0) + 12) + 'px';
+    }
+
+    function openDialog(select) {
+      positionDialog();
+      dialog.classList.add('on');
+      findIn.focus();
+      if (select) findIn.select();
+    }
+    function openFind() { openDialog(true); }
+    function openFindReplace() { openDialog(false); }
 
     dialog.addEventListener('click', function (e) {
       var act = e.target instanceof HTMLElement ? e.target.getAttribute('data-act') : null;
@@ -1933,12 +2026,28 @@
     // --- zoom & status ----------------------------------------------------
 
     function setZoom(z) {
-      state.zoom = Math.max(0.5, Math.min(2, z));
+      state.zoomManual = true;
+      state.zoom = Math.max(0.25, Math.min(2, z));
       applyZoom();
     }
     zoomRange.addEventListener('input', function () {
       setZoom(parseInt(zoomRange.value, 10) / 100);
     });
+
+    // Re-fit when the canvas changes size (window resize, rotation, host
+    // element resize) — but never override a manual zoom. ResizeObserver
+    // watches the canvas itself; the window listener is the fallback for
+    // environments without it. Both are torn down in destroy().
+    var fitObserver = null;
+    var onWindowResize = null;
+    function refitIfAuto() { if (!state.zoomManual) fitToWidth(); updateRibbonFade(); }
+    if (typeof ResizeObserver !== 'undefined') {
+      fitObserver = new ResizeObserver(refitIfAuto);
+      fitObserver.observe(canvas);
+    } else if (typeof window !== 'undefined' && window.addEventListener) {
+      onWindowResize = refitIfAuto;
+      window.addEventListener('resize', onWindowResize);
+    }
     zoomOut.addEventListener('click', function () { setZoom(state.zoom - 0.1); });
     zoomIn.addEventListener('click', function () { setZoom(state.zoom + 0.1); });
 
@@ -1992,6 +2101,8 @@
         Object.keys(panels).forEach(function (k) {
           panels[k].classList.toggle('on', k === key);
         });
+        updateRibbonFade();
+        if (dialog.classList.contains('on')) positionDialog();
       });
     });
 
@@ -2134,6 +2245,7 @@
         return res;
       },
       setZoom: setZoom,
+      fitToWidth: fitToWidth,
       find: openFind,
       replace: openFindReplace,
       reload: load,
@@ -2154,6 +2266,11 @@
         return api;
       },
       destroy: function () {
+        if (fitObserver) { fitObserver.disconnect(); fitObserver = null; }
+        if (onWindowResize && typeof window !== 'undefined' && window.removeEventListener) {
+          window.removeEventListener('resize', onWindowResize);
+          onWindowResize = null;
+        }
         delete el.__dock;
         el.innerHTML = '';
         el.removeAttribute('data-dock-state');
@@ -2162,6 +2279,7 @@
     el.__dock = api;
 
     load();
+    updateRibbonFade();
     return api;
   }
 

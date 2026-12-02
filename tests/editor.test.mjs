@@ -139,6 +139,7 @@ class El {
     this.childNodes = [];
     this.children = [];
     this._text = null;
+    parseHtmlInto(this, this._html);
   }
   getAttribute(name) {
     return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null;
@@ -219,6 +220,31 @@ class CustomEventShim {
   }
 }
 
+// Minimal HTML parser for the editor's innerHTML templates (the find
+// dialog, the title-bar search box): tags with class/data-*/type attributes,
+// text, and void <input>. Without it, dialog.querySelector('.find-in')
+// finds nothing and openFind() cannot run in this harness.
+function parseHtmlInto(parent, html) {
+  const VOID = { input: true, br: true, img: true, hr: true };
+  const stack = [parent];
+  const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[a-zA-Z-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g;
+  let match;
+  while ((match = tagRe.exec(html))) {
+    if (match[5] !== undefined) {
+      if (match[5].trim()) stack[stack.length - 1].appendChild(new TextNode(match[5]));
+      continue;
+    }
+    if (match[1] === '/') { if (stack.length > 1) stack.pop(); continue; }
+    const el = new El(match[2].toLowerCase());
+    for (const attrMatch of (match[3] || '').matchAll(/([a-zA-Z-]+)="([^"]*)"/g)) {
+      if (attrMatch[1] === 'class') el.className = attrMatch[2];
+      else el.setAttribute(attrMatch[1], attrMatch[2]);
+    }
+    stack[stack.length - 1].appendChild(el);
+    if (!VOID[el.tagName.toLowerCase()] && match[4] !== '/') stack.push(el);
+  }
+}
+
 const head = new El('head');
 const body = new El('body');
 const docListeners = {};
@@ -252,6 +278,13 @@ globalThis.getSelection = () => ({
   removeAllRanges() {}, addRange() {}, toString() { return ''; },
 });
 globalThis.fetch = async () => { throw new Error('fetch must not be called in this test'); };
+globalThis.getComputedStyle = (el) => ({
+  paddingLeft: (el && el._padL) || '24px',
+  paddingRight: (el && el._padR) || '24px',
+  display: 'block',
+  overflowX: 'auto',
+  overflowY: 'auto',
+});
 
 const editorSrc = fs.readFileSync(path.join(ROOT, 'editor', 'dock-anything.js'), 'utf8');
 new Function(editorSrc)();
@@ -471,6 +504,149 @@ if (headingEl) {
     tocAfter.length === 2 && tocAfter[0].textContent.includes('Pembukaan'),
     tocAfter[0] ? tocAfter[0].textContent : 'no TOC');
 }
+
+// --- responsive: fit-to-width ----------------------------------------------
+// Seam: the public widget API (api.fitToWidth / api.setZoom) plus the zoom
+// label and the pages transform — the same values a user sees. The canvas
+// width and padding are driven through the shim (clientWidth + the
+// getComputedStyle stub), mimicking a 390px viewport (364px canvas, 8px
+// gutters) and a wide desktop canvas.
+const canvasEl = container.querySelector('.dock-canvas');
+const pagesEl = container.querySelector('.dock-pages');
+const zoomLabel = container.querySelector('.dock-zoom .item');
+const zoomRangeEl = container.querySelector('.dock-zoom input[type=range]');
+check('fitToWidth: API exposes fitToWidth', typeof api.fitToWidth === 'function');
+if (typeof api.fitToWidth === 'function') {
+  canvasEl.clientWidth = 364;
+  canvasEl.scrollWidth = 825;
+  canvasEl._padL = '8px';
+  canvasEl._padR = '8px';
+  api.fitToWidth();
+  check('fitToWidth: narrow canvas zooms out so the Letter page fits',
+    zoomLabel.textContent === '43%', 'label=' + zoomLabel.textContent);
+  check('fitToWidth: pages scaled to the fit zoom',
+    pagesEl.style.transform === 'scale(0.43)', 'transform=' + pagesEl.style.transform);
+  check('fitToWidth: canvas is centred on the fitted page',
+    canvasEl.scrollLeft === 230.5, 'scrollLeft=' + canvasEl.scrollLeft);
+  check('fitToWidth: zoom slider minimum reaches the fit zoom',
+    zoomRangeEl.min === '25', 'min=' + zoomRangeEl.min);
+  api.setZoom(1);
+  check('fitToWidth: manual zoom sets 100%', zoomLabel.textContent === '100%',
+    'label=' + zoomLabel.textContent);
+  api.loadDoc(api.document);
+  check('fitToWidth: manual zoom survives a rerender', zoomLabel.textContent === '100%',
+    'label=' + zoomLabel.textContent);
+  api.fitToWidth();
+  check('fitToWidth: explicit fit resets to the fit zoom', zoomLabel.textContent === '43%',
+    'label=' + zoomLabel.textContent);
+  canvasEl.clientWidth = 1400;
+  canvasEl._padL = '24px';
+  canvasEl._padR = '24px';
+  api.fitToWidth();
+  check('fitToWidth: wide canvas stays at 100%', zoomLabel.textContent === '100%',
+    'label=' + zoomLabel.textContent);
+}
+
+// --- responsive: zoom label is keyboard-operable ------------------------------
+// The fit reset is a <span>, so it needs button semantics + an Enter/Space
+// handler — otherwise the reset is mouse/touch-only.
+canvasEl.clientWidth = 364;
+canvasEl._padL = '8px';
+canvasEl._padR = '8px';
+api.setZoom(1);
+zoomLabel.dispatchEvent({ type: 'keydown', key: 'Enter', preventDefault() {} });
+check('responsive: zoom label refits on Enter', zoomLabel.textContent === '43%',
+  'label=' + zoomLabel.textContent);
+check('responsive: zoom label exposes button semantics',
+  zoomLabel.getAttribute('role') === 'button' && zoomLabel.getAttribute('tabindex') === '0',
+  'role=' + zoomLabel.getAttribute('role') + ' tabindex=' + zoomLabel.getAttribute('tabindex'));
+
+// --- responsive: chat toggle reachable on mobile ---------------------------
+// Seam: the injected stylesheet (read back from the <style> the widget
+// injected) plus the marker class on the toggle button. On master the
+// ≤820px media query hides every .dock-tbtn — including the AI Chat toggle
+// — so the chat panel is unreachable on a phone.
+const injectedCss = head.children.map((c) => c.textContent || '').join('\n');
+check('responsive: chat toggle has its marker class',
+  !!container.querySelector('.dock-chatbtn'));
+const chatPanelEl = container.querySelector('.dock-chat');
+api.chat.open();
+check('responsive: chat panel opens through the widget API',
+  chatPanelEl.classList.contains('on'));
+api.chat.close();
+check('responsive: chat panel closes through the widget API',
+  !chatPanelEl.classList.contains('on'));
+check('responsive: chat toggle stays visible in the mobile media query',
+  injectedCss.includes('.dock-tbtn.dock-chatbtn{display:inline-flex;min-width:var(--dk-touch);min-height:var(--dk-touch);justify-content:center;padding:4px}'),
+  'chatbtn rule present: ' + injectedCss.includes('.dock-tbtn.dock-chatbtn{display:inline-flex'));
+
+// --- responsive: ribbon scroll fade ----------------------------------------
+// Seam: the .more class on the ribbon (toggled by the real tab-click and
+// scroll wiring) plus the mask rule in the injected CSS. The Home panel is
+// ~1161px wide, so on a 364px canvas the ribbon scrolls with no hint.
+const ribbonEl = container.querySelector('.dock-ribbon');
+const homeTab = container.querySelector('.dock-tab[data-tab="home"]');
+function setRibbon(sw, cw, sl) {
+  ribbonEl.scrollWidth = sw;
+  ribbonEl.clientWidth = cw;
+  ribbonEl.scrollLeft = sl;
+  homeTab.dispatchEvent({ type: 'click' });
+}
+check('responsive: ribbon fade rule exists in the injected CSS',
+  injectedCss.includes('.dock-ribbon.has-more{') &&
+  injectedCss.includes('mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%)'));
+setRibbon(1161, 364, 0);
+check('responsive: ribbon shows the fade while groups hide off-screen',
+  ribbonEl.classList.contains('has-more'));
+setRibbon(1161, 364, 797);
+check('responsive: ribbon hides the fade once scrolled to the end',
+  !ribbonEl.classList.contains('has-more'));
+setRibbon(364, 364, 0);
+check('responsive: ribbon hides the fade when everything fits',
+  !ribbonEl.classList.contains('has-more'));
+
+// --- responsive: 44px touch targets at ≤820px --------------------------------
+// Seam: the injected CSS. Buttons and text controls get a 44px minimum in
+// the mobile media query; the dense picker grids (colour swatches, table
+// cells) get a smaller bump instead — 44px cells would make the 8×8 table
+// picker wider than a 390px viewport.
+check('responsive: buttons get a 44px minimum in the mobile media query',
+  injectedCss.includes('.dock-btn{min-height:var(--dk-touch);min-width:var(--dk-touch)}'));
+check('responsive: selects and tabs get 44px in the mobile media query',
+  injectedCss.includes('.dock-select{height:var(--dk-touch)}') &&
+  injectedCss.includes('.dock-tab{padding:7px 9px 8px;font-size:12px;white-space:nowrap;min-height:var(--dk-touch)}'));
+check('responsive: titlebar and statusbar grow to fit 44px controls',
+  injectedCss.includes('.dock-titlebar{gap:6px;padding:0 8px;height:48px}') &&
+  injectedCss.includes('.dock-statusbar{gap:10px;font-size:11px;height:auto;min-height:var(--dk-touch)}'));
+check('responsive: zoom slider shrinks so the 44px zoom buttons fit',
+  injectedCss.includes('.dock-zoom input[type=range]{width:64px}'));
+
+// --- responsive: find dialog and modal fit narrow screens ------------------
+// Seam: the injected CSS. The dialog is 300px wide with 12px padding and
+// its inputs are width:100% with padding — without border-box the inputs
+// stick out 12px past the dialog (measured scrollW 338 vs clientW 326 at
+// 390px). The modal card is content-sized, so a short word-count modal
+// renders as a 127px sliver.
+check('responsive: find dialog fits the canvas and its inputs fit the dialog',
+  injectedCss.includes('.dock-dialog{position:absolute;z-index:70;right:18px;top:12px;width:300px;max-width:calc(100% - 24px);box-sizing:border-box;') &&
+  injectedCss.includes('.dock-dialog input{width:100%;height:26px;box-sizing:border-box;'));
+check('responsive: modal card has margins, a minimum width, and a scroll cap',
+  injectedCss.includes('.dock-modal .card{background:#fff;border-radius:8px;padding:16px 18px;width:min(420px,calc(100% - 32px));min-width:min(280px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;box-sizing:border-box;'));
+
+// The find dialog must not live inside the scrolling canvas: fit-to-width
+// centres the canvas (scrollLeft > 0), which pushes an absolutely
+// positioned canvas child off-screen to the left (measured x=-171 at
+// 390px). It belongs to the editor shell, positioned below the ribbon.
+const dialogEl = container.querySelector('.dock-dialog');
+check('responsive: find dialog is a child of the editor, not the canvas',
+  dialogEl.parentNode === container);
+// A realistic ribbon height: the dialog top must be canvas offset + 12px,
+// not a vacuous 12px from a zero offsetTop.
+canvasEl.offsetTop = 200;
+api.find();
+check('responsive: find dialog positions below the ribbon when opened',
+  dialogEl.classList.contains('on') && dialogEl.style.top === '212px',
+  'top=' + dialogEl.style.top);
 
 const failed = results.filter((r) => !r.ok);
 console.log(`=== EDITOR: ${results.length - failed.length}/${results.length} passed ===`);
