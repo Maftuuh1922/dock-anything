@@ -30,7 +30,7 @@
       styles: 'Styles', editing: 'Editing', bold: 'Bold', italic: 'Italic',
       underline: 'Underline', strike: 'Strikethrough', subscript: 'Subscript',
       superscript: 'Superscript', fontColor: 'Font Color', highlight: 'Text Highlight Color',
-      clearFormat: 'Clear All Formatting', bullets: 'Bullets', numbering: 'Numbering',
+      clearFormat: 'Clear All Formatting', ribbonMore: 'More ribbon groups', bullets: 'Bullets', numbering: 'Numbering',
       decreaseIndent: 'Decrease Indent', increaseIndent: 'Increase Indent',
       alignLeft: 'Align Left', alignCenter: 'Center', alignRight: 'Align Right',
       justify: 'Justify', lineSpacing: 'Line and Paragraph Spacing', shading: 'Shading',
@@ -93,7 +93,7 @@
       styles: 'Gaya', editing: 'Pengeditan', bold: 'Tebal', italic: 'Miring',
       underline: 'Garis bawah', strike: 'Coret', subscript: 'Subskrip',
       superscript: 'Superskrip', fontColor: 'Warna Font', highlight: 'Warna Sorot',
-      clearFormat: 'Hapus Semua Format', bullets: 'Poin', numbering: 'Penomoran',
+      clearFormat: 'Hapus Semua Format', ribbonMore: 'Grup ribbon lainnya', bullets: 'Poin', numbering: 'Penomoran',
       decreaseIndent: 'Kurangi Inden', increaseIndent: 'Tambah Inden',
       alignLeft: 'Rata Kiri', alignCenter: 'Tengah', alignRight: 'Rata Kanan',
       justify: 'Rata Kanan-Kiri', lineSpacing: 'Spasi Baris', shading: 'Warna Latar',
@@ -261,6 +261,8 @@
 .dock-ribbon.has-more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%)}
 
 .dock-ribbon.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%)}
+.dock-ribbon-more{position:absolute;z-index:6;display:none;width:28px;height:28px;border-radius:50%;border:1px solid #d0d3d7;background:#fff;color:#1a73e8;font-size:18px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);align-items:center;justify-content:center;padding:0}
+.dock-ribbon-more.on{display:flex}
 .dock-panel{display:none;align-items:stretch;min-height:80px}
 .dock-panel.on{display:flex}
 .dock-group{display:flex;flex-direction:column;justify-content:space-between;padding:0 7px;border-right:1px solid #e6e8eb;flex:0 0 auto}
@@ -405,6 +407,21 @@
   .dock-color{width:28px;height:28px}
   .dock-grid i{width:28px;height:28px}
   .dock-canvas{padding:10px 8px 18px}
+  .dock-ribbon.has-more,.dock-ribbon.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 64px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 64px),transparent 100%)}
+}
+@media (max-width:480px){
+  .dock-tabs{padding:0 4px;gap:1px}
+  .dock-tab{padding:7px 5px 8px;font-size:12px}
+  .dock-ribbon{padding:5px 4px 0}
+  .dock-ribbon .dock-group{padding:0 4px;min-width:0 !important;max-width:216px;box-sizing:border-box}
+  .dock-ribbon .dock-grow{gap:2px;flex-wrap:wrap}
+  .dock-ribbon .dock-btn{min-width:26px;min-height:26px;height:26px;box-sizing:border-box}
+  .dock-ribbon .dock-btn.sq{width:26px;padding:0}
+  .dock-ribbon .dock-btn.wide{min-width:30px;padding:0 2px}
+  .dock-ribbon .dock-btn .lbl{display:none}
+  .dock-ribbon .dock-select{box-sizing:border-box}
+  .dock-ribbon .dock-select.font{width:96px}
+  .dock-ribbon .dock-select.size{width:48px}
 }
 .dock-chat{position:absolute;top:0;right:0;bottom:30px;width:320px;max-width:88%;background:#fff;
   border-left:1px solid var(--dk-line);box-shadow:-4px 0 14px rgba(0,0,0,.08);z-index:50;
@@ -626,6 +643,17 @@
       ribbon.appendChild(p);
     });
 
+    // Scroll cue for narrow ribbons: a chevron pinned to the ribbon's
+    // right edge while more groups hide off-screen (see updateRibbonFade).
+    // It lives outside the ribbon so the ribbon's fade mask never dims it.
+    var ribbonMore = h('button', 'dock-ribbon-more', '›');
+    ribbonMore.type = 'button';
+    ribbonMore.setAttribute('aria-label', t.ribbonMore);
+    ribbonMore.title = t.ribbonMore;
+    ribbonMore.addEventListener('click', function () {
+      ribbon.scrollLeft += Math.max(120, Math.round(ribbon.clientWidth * 0.6));
+    });
+
     var canvas = h('div', 'dock-canvas');
     var pages = h('div', 'dock-pages');
     canvas.appendChild(pages);
@@ -658,7 +686,7 @@
     });
     statusbar.append(stPage, stWords, stLang, spacer2, zoomWrap);
 
-    el.append(titlebar, tabs, ribbon, canvas, statusbar);
+    el.append(titlebar, tabs, ribbon, ribbonMore, canvas, statusbar);
 
     // --- AI chat panel ----------------------------------------------------
     // Toggleable sidebar (title-bar button). Sends the current document as
@@ -1563,6 +1591,17 @@
       // editor branch renamed it `has-more`; the CSS defines both rules.
       ribbon.classList.toggle('has-more', more);
       ribbon.classList.toggle('more', more);
+      // The scroll cue: a chevron pinned to the ribbon's right edge, shown
+      // only on narrow ribbons (<=820px) while more groups hide off-screen.
+      // Desktop keeps the plain fade (no new element there). The chevron is
+      // centred on the ribbon; without layout numbers (DOM shim) it stays
+      // hidden in place instead of guessing a position.
+      var cue = more && ribbon.clientWidth <= 820;
+      ribbonMore.classList.toggle('on', cue);
+      if (cue && ribbon.offsetHeight) {
+        ribbonMore.style.top = (ribbon.offsetTop + ribbon.offsetHeight / 2 - 14) + 'px';
+        ribbonMore.style.right = '4px';
+      }
     }
     ribbon.addEventListener('scroll', updateRibbonFade);
 

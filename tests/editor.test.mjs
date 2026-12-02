@@ -1878,11 +1878,172 @@ setRibbon(364, 364, 0);
 check('responsive: ribbon hides the fade when everything fits',
   !ribbonEl.classList.contains('has-more'));
 
+// --- ribbon 390 fit: Clipboard + Font fit, tabs fit, scroll cue -------------
+// Bug (owner report, live 390px screenshot): the Font group was cut at the
+// right edge (the "A" colour button half-visible, the size dropdown
+// clipped) and the last tab ("Bantuan") was half-cut. The fix compresses
+// the ribbon at <=480px (26px buttons, 96px font select, wrapped Font
+// row, icon-only Paste) so Clipboard + Font fit the 364px ribbon, and
+// adds an obvious scroll cue (64px fade + chevron) for the rest.
+// These tests measure the ribbon from the real injected CSS + the real
+// mounted DOM (Indonesian labels are the longest). They FAIL on master,
+// where the <=480px block does not exist and the ribbon is 44px buttons
+// with a 128px font select, and PASS on the fix. Widths are border-box:
+// the compact rules set box-sizing on the ribbon controls.
+// The 390px viewport geometry (demo wraps the editor with 8px padding):
+// editor 374px, ribbon/tab content width 364px.
+const m480 = injectedCss.match(/@media \(max-width:480px\)\{([\s\S]*?)\n\}/);
+const css480 = m480 ? m480[1] : '';
+function css480Px(re) {
+  const m = css480.match(re);
+  return m ? parseInt(m[1], 10) : null;
+}
+const fitVals = {
+  btn: css480Px(/\.dock-ribbon \.dock-btn\{min-width:(\d+)px/),
+  wideBtn: css480Px(/\.dock-ribbon \.dock-btn\.wide\{min-width:(\d+)px/),
+  gap: css480Px(/\.dock-ribbon \.dock-grow\{gap:(\d+)px/),
+  gpad: css480Px(/\.dock-ribbon \.dock-group\{padding:0 (\d+)px/),
+  gmax: css480Px(/\.dock-ribbon \.dock-group\{[^}]*max-width:(\d+)px/),
+  fontSel: css480Px(/\.dock-ribbon \.dock-select\.font\{width:(\d+)px/),
+  sizeSel: css480Px(/\.dock-ribbon \.dock-select\.size\{width:(\d+)px/),
+  tabPad: css480Px(/\.dock-tab\{padding:7px (\d+)px 8px/),
+};
+check('ribbon 390 fit: compact rules exist in the injected CSS',
+  m480 !== null &&
+  css480.includes('.dock-ribbon .dock-btn .lbl{display:none}') &&
+  css480.includes('.dock-ribbon .dock-grow{gap:2px;flex-wrap:wrap}') &&
+  css480.includes('.dock-ribbon .dock-select{box-sizing:border-box}') &&
+  Object.values(fitVals).every((v) => typeof v === 'number'),
+  'parsed: ' + JSON.stringify(fitVals));
+// The strong fade (64px) lives in the <=820px block; desktop keeps 28px.
+check('ribbon 390 fit: strong fade rule exists at <=820px',
+  injectedCss.includes('.dock-ribbon.has-more,.dock-ribbon.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 64px),transparent 100%)'));
+const fitContainer = new El('div');
+fitContainer.dataset = {};
+const fitApi = Editor.mount(fitContainer, { locale: 'id', fileName: 'fit390.docx' });
+const fitRibbon = fitContainer.querySelector('.dock-ribbon');
+const fitTabs = fitContainer.querySelector('.dock-tabs');
+fitRibbon.clientWidth = 364;
+fitTabs.clientWidth = 364;
+function fitRowWidth(row, v) {
+  let w = 0;
+  let n = 0;
+  row.childNodes.forEach((ch) => {
+    if (ch.nodeType !== 1) return;
+    n++;
+    if (ch.className.indexOf('dock-stylechip') !== -1) {
+      w += 80; // style chip: 62px min-width + padding + border (border-box)
+    } else if (ch.tagName === 'SELECT') {
+      w += ch.className.indexOf('font') !== -1 ? v.fontSel : v.sizeSel;
+    } else if (ch.className.indexOf('wide') !== -1) {
+      w += v.wideBtn;
+    } else {
+      w += v.btn;
+    }
+  });
+  return w + Math.max(0, n - 1) * v.gap;
+}
+function fitGroupWidth(groupEl, v) {
+  let widest = 0;
+  groupEl.querySelectorAll('.dock-grow').forEach((row) => {
+    widest = Math.max(widest, fitRowWidth(row, v));
+  });
+  // Border-box group: content + padding + border, capped at max-width.
+  return Math.min(widest + v.gpad * 2 + 1, v.gmax);
+}
+function fitGroupByLabel(panelEl, label) {
+  const groups = panelEl.querySelectorAll('.dock-group');
+  for (const g of groups) {
+    const lab = g.querySelector('.dock-glabel');
+    if (lab && lab.textContent === label) return g;
+  }
+  return null;
+}
+const homePanel = fitContainer.querySelector('.dock-panel[data-panel="home"]');
+const clipGroup = fitGroupByLabel(homePanel, 'Papan Klip');
+const fontGroup = fitGroupByLabel(homePanel, 'Font');
+const fitOk = clipGroup && fontGroup && Object.values(fitVals).every((v) => typeof v === 'number');
+let clipW = 0;
+let fontW = 0;
+if (fitOk) {
+  clipW = fitGroupWidth(clipGroup, fitVals);
+  fontW = fitGroupWidth(fontGroup, fitVals);
+}
+check('ribbon 390 fit: Clipboard + Font groups fit the 364px ribbon',
+  fitOk && clipW + fontW <= 364,
+  'clipboard=' + clipW + 'px font=' + fontW + 'px total=' + (clipW + fontW) + 'px');
+// Tabs: conservative text width, 6.5px/char at 12px (real Segoe UI averages
+// ~5.5px/char for these labels). File tab carries a 6px right margin;
+// the strip has 4px padding each side.
+let tabTotal = 0;
+if (fitOk) {
+  const tabEls = fitTabs.querySelectorAll('.dock-tab');
+  tabEls.forEach((tab, i) => {
+    tabTotal += Math.ceil(tab.textContent.length * 6.5) + fitVals.tabPad * 2;
+    if (i > 0) tabTotal += 1; // strip gap
+  });
+  tabTotal += 6 + 4 * 2; // File margin + strip padding
+}
+check('ribbon 390 fit: all tabs fit the 364px strip',
+  fitOk && tabTotal <= 364, 'tabs=' + tabTotal + 'px');
+// Every other tab is narrower than Home; its first group must be fully
+// visible too, and a tab whose whole panel fits must show it all.
+let allTabsOk = true;
+const tabReport = [];
+for (const key of ['file', 'home', 'insert', 'layout', 'review', 'help']) {
+  const panel = fitContainer.querySelector('.dock-panel[data-panel="' + key + '"]');
+  if (!panel) { allTabsOk = false; tabReport.push(key + ':no-panel'); continue; }
+  const groups = panel.querySelectorAll('.dock-group');
+  let total = 0;
+  let first = 0;
+  groups.forEach((g, i) => {
+    const w = fitGroupWidth(g, fitVals);
+    total += w;
+    if (i === 0) first = w;
+  });
+  if (!(total <= 364 || first <= 364)) allTabsOk = false;
+  tabReport.push(key + ':' + total + 'px');
+}
+check('ribbon 390 fit: every tab shows its first group fully (whole panel when it fits)',
+  fitOk && allTabsOk, tabReport.join(' '));
+// The scroll cue: a chevron pinned to the ribbon's right edge.
+const cueBtn = fitContainer.querySelector('.dock-ribbon-more');
+check('ribbon 390 fit: scroll cue button exists in the editor', !!cueBtn);
+if (cueBtn) {
+  fitRibbon.scrollWidth = 1161;
+  fitRibbon.clientWidth = 364;
+  fitRibbon.scrollLeft = 0;
+  fitRibbon.offsetTop = 86;
+  fitRibbon.offsetHeight = 110;
+  fitApi.updateRibbonFade();
+  check('ribbon 390 fit: cue shows while groups hide off-screen',
+    cueBtn.classList.contains('on'), 'on=' + cueBtn.classList.contains('on'));
+  check('ribbon 390 fit: cue is centred on the ribbon',
+    cueBtn.style.top === '127px', 'top=' + cueBtn.style.top);
+  const before = fitRibbon.scrollLeft;
+  cueBtn.dispatchEvent({ type: 'click' });
+  check('ribbon 390 fit: clicking the cue scrolls the ribbon',
+    fitRibbon.scrollLeft > before, 'scrollLeft=' + fitRibbon.scrollLeft);
+  fitRibbon.scrollLeft = fitRibbon.scrollWidth - fitRibbon.clientWidth;
+  fitApi.updateRibbonFade();
+  check('ribbon 390 fit: cue hides at the end of the scroll',
+    !cueBtn.classList.contains('on'));
+  fitRibbon.clientWidth = 1200;
+  fitRibbon.scrollWidth = 1161;
+  fitRibbon.scrollLeft = 0;
+  fitApi.updateRibbonFade();
+  check('ribbon 390 fit: cue stays hidden on a wide ribbon',
+    !cueBtn.classList.contains('on'));
+}
+
 // --- responsive: 44px touch targets at ≤820px --------------------------------
 // Seam: the injected CSS. Buttons and text controls get a 44px minimum in
 // the mobile media query; the dense picker grids (colour swatches, table
 // cells) get a smaller bump instead — 44px cells would make the 8×8 table
-// picker wider than a 390px viewport.
+// picker wider than a 390px viewport. Exception: the ribbon itself
+// compresses at <=480px (26px buttons, narrower selects) so Clipboard +
+// Font fit a 390px viewport — see the "ribbon 390 fit" checks below;
+// the 44px rule still governs the titlebar, dialogs and pickers there.
 check('responsive: buttons get a 44px minimum in the mobile media query',
   injectedCss.includes('.dock-btn{min-height:var(--dk-touch);min-width:var(--dk-touch)}'));
 check('responsive: selects and tabs get 44px in the mobile media query',
