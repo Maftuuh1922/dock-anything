@@ -23,6 +23,7 @@
  *   dock preview <file.docx>        render a standalone HTML preview
  *   dock pdf <file.docx> [out.pdf]  export a PDF through local Chrome/Chromium
  *   dock compare <a.docx> <b.docx>  block-level diff (--json)
+ *   dock merge <tpl.docx> <data.csv>  mail merge ({{field}} placeholders)
  *   dock verify <file.docx>        check package, empty cells, placeholders
  *   dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path p]
  *                                  bind a paragraph/table cell to a data
@@ -143,6 +144,7 @@ for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
 }
 const DK = globalThis.DockAnything;
 const COMPARE = require(path.join(ROOT, 'lib', 'compare.js'));
+const MERGE = require(path.join(ROOT, 'lib', 'merge.js'));
 const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
 const TEMPLATES = require(path.join(ROOT, 'server', 'templates.js'));
 const VERIFY = require(path.join(ROOT, 'lib', 'verify.js'));
@@ -584,6 +586,28 @@ async function main() {
     fs.writeFileSync(out, html);
     if (flag('--json')) console.log(JSON.stringify({ file, preview: out, bytes: Buffer.byteLength(html) }, null, 2));
     else console.log(`preview → ${path.relative(process.cwd(), out)} (${Buffer.byteLength(html)} bytes)`);
+    return;
+  }
+
+  if (cmd === 'merge') {
+    const tpl = process.argv[3], csvFile = process.argv[4];
+    if (!tpl || !csvFile) throw new Error('usage: dock merge <template.docx> <data.csv> [--out dir|file.zip] [--name "surat-{nama}.docx"]');
+    const data = fs.readFileSync(path.resolve(csvFile), 'utf8');
+    const outArg = arg('--out', null);
+    const pattern = arg('--name', undefined);
+    if (outArg && /\.zip$/i.test(outArg)) {
+      const res = await MERGE.mergeZip(path.resolve(tpl), data, { namePattern: pattern });
+      fs.writeFileSync(path.resolve(outArg), res.zip);
+      if (flag('--json')) console.log(JSON.stringify({ zip: path.resolve(outArg), count: res.count, names: res.names }, null, 2));
+      else console.log(`${res.count} dokumen → ${outArg} (${res.zip.length} bytes)`);
+      return;
+    }
+    const docs = await MERGE.merge(path.resolve(tpl), data, { namePattern: pattern });
+    const dir = path.resolve(outArg || 'merged');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const d of docs) fs.writeFileSync(path.join(dir, d.name), Buffer.from(d.bytes));
+    if (flag('--json')) console.log(JSON.stringify({ dir, count: docs.length, files: docs.map((d) => d.name) }, null, 2));
+    else console.log(`${docs.length} dokumen → ${dir}`);
     return;
   }
 

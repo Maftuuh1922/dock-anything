@@ -126,6 +126,17 @@ test('render pdf through the local browser', async () => {
   assert.ok(bytes.length > 5000, 'pdf has content: ' + bytes.length);
 });
 
+test('render png through the local browser', async () => {
+  const r = await fetch(BASE + '/api/v1/render?format=png', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(SPEC),
+  });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /image\/png/);
+  const bytes = Buffer.from(await r.arrayBuffer());
+  assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
+  assert.ok(bytes.length > 4000, 'png has content: ' + bytes.length);
+});
+
 test('render markdown and html', async () => {
   const md = await (await fetch(BASE + '/api/v1/render?format=md', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(SPEC),

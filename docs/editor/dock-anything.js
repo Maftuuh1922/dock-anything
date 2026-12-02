@@ -243,6 +243,9 @@
   position:relative;border:1px solid var(--dk-line);border-radius:6px;overflow:hidden;user-select:none}
 .dock-pagebody,.dock-pagebody *{user-select:text;-webkit-user-select:text}
 ::highlight(dock-drag){background:rgba(24,90,189,.24)}
+.dock-peers{display:flex;align-items:center}
+.dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
+.dock-peer:first-child{margin-left:0}
 .dock-outline{min-width:240px;max-height:320px;overflow:auto}
 .dock-outline-item{padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock-outline-item[data-level="2"]{font-weight:500}
@@ -577,6 +580,10 @@
       ? { base: String(cfg.commentsApi).replace(/\/$/, ''), doc: cfg.docId || cfg.fileName || 'document' }
       : null;
     var cloudUser = null;
+    var peers = {};
+    var peerId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2, 10);
+    var presenceSource = null;
+    var peerBox = null;
     var cloudList = [];
     var cloudMsg = '';
 
@@ -690,6 +697,65 @@
         box.appendChild(err);
       }
     }
+
+    function renderPeers() {
+      if (!peerBox) return;
+      peerBox.innerHTML = '';
+      Object.keys(peers).forEach(function (id) {
+        if (id === peerId) return;
+        var person = peers[id];
+        var chip = h('div', 'dock-peer', ((person.name || '?')[0] || '?').toUpperCase());
+        chip.style.background = person.color || '#185abd';
+        chip.title = (person.name || 'Tamu') + (person.cursor && person.cursor.blockId ? ' · ' + person.cursor.blockId : '');
+        chip.setAttribute('data-peer', id);
+        peerBox.appendChild(chip);
+      });
+    }
+
+    function presenceStart() {
+      if (!cloud || typeof EventSource === 'undefined' || presenceSource) return;
+      var url = cloud.base + '/presence/' + encodeURIComponent(cloud.doc) +
+        '?id=' + encodeURIComponent(peerId) + '&name=' + encodeURIComponent(cfg.userName || 'Tamu');
+      presenceSource = new EventSource(url);
+      presenceSource.addEventListener('presence', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        peers = {};
+        (data.people || []).forEach(function (p) { peers[p.id] = p; });
+        renderPeers();
+      });
+      presenceSource.addEventListener('cursor', function (ev) {
+        var p = JSON.parse(ev.data || '{}');
+        if (p && p.id) { peers[p.id] = p; renderPeers(); }
+      });
+      presenceSource.addEventListener('join', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        peers = {};
+        (data.people || []).forEach(function (p) { peers[p.id] = p; });
+        renderPeers();
+      });
+      presenceSource.addEventListener('leave', function (ev) {
+        var d = JSON.parse(ev.data || '{}');
+        if (d && d.id) { delete peers[d.id]; renderPeers(); }
+      });
+    }
+
+    var lastPresenceAt = 0;
+    document.addEventListener('selectionchange', function () {
+      if (!cloud || !presenceSource) return;
+      var now = Date.now();
+      if (now - lastPresenceAt < 400) return;
+      lastPresenceAt = now;
+      var block = currentParagraphEl();
+      if (!block) return;
+      var cursor = { blockId: block.dataset.blockId };
+      var offs = selectionOffsets(block);
+      if (offs) cursor.offset = offs.start;
+      fetch(cloud.base + '/presence/' + encodeURIComponent(cloud.doc), {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: peerId, name: cfg.userName || 'Tamu', cursor: cursor }),
+      }).catch(function () {});
+    });
 
     function cloudLoad(pop) {
       cloudJson('/auth/me').then(function (out) {
@@ -816,7 +882,8 @@
       restoreSelection(found.id, 0, 0);
     }
 
-    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, editingBtn, shareBtn, avatar);
+    peerBox = h('div', 'dock-peers');
+    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -3796,6 +3863,7 @@
         return api;
       },
       destroy: function () {
+        try { if (presenceSource) presenceSource.close(); } catch (e) { /* ignore */ }
         if (fitObserver) { fitObserver.disconnect(); fitObserver = null; }
         if (onWindowResize && typeof window !== 'undefined' && window.removeEventListener) {
           window.removeEventListener('resize', onWindowResize);
@@ -3811,6 +3879,7 @@
     };
     el.__dock = api;
 
+    if (cloud) presenceStart();
     load();
     updateRibbonFade();
     return api;

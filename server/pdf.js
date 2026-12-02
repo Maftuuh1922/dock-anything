@@ -58,8 +58,11 @@ async function viaPlaywright(html, opts) {
   if (exe) launchOpts.executablePath = exe;
   const browser = await chromium.launch(launchOpts);
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 900, height: 1200 } });
     await page.setContent(html, { waitUntil: 'load' });
+    if (opts && opts.png) {
+      return await page.screenshot({ type: 'png', fullPage: true });
+    }
     return await page.pdf({
       format: opts && opts.format ? opts.format : 'A4',
       printBackground: true,
@@ -103,6 +106,23 @@ function viaChrome(html) {
   });
 }
 
+/** Rasterise the HTML render to a PNG (whole page), through the same browser. */
+async function htmlToPng(html) {
+  const chromium = loadPlaywright();
+  if (!chromium) throw Object.assign(new Error('no browser for PNG export (set DOCK_CHROME or install playwright-core)'), { code: 'NO_CHROME' });
+  const launchOpts = { args: ['--no-sandbox', '--disable-dev-shm-usage'] };
+  const exe = findChrome();
+  if (exe) launchOpts.executablePath = exe;
+  const browser = await chromium.launch(launchOpts);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 2 });
+    await page.setContent(html, { waitUntil: 'load' });
+    return await page.screenshot({ type: 'png', fullPage: true });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function htmlToPdf(html, opts) {
   try {
     const buf = await viaPlaywright(html, opts || {});
@@ -111,4 +131,4 @@ async function htmlToPdf(html, opts) {
   return viaChrome(html);
 }
 
-module.exports = { htmlToPdf, findChrome, loadPlaywright };
+module.exports = { htmlToPdf, htmlToPng, findChrome, loadPlaywright };

@@ -681,6 +681,24 @@ curl -X POST localhost:8000/api/v1/docs/kontrak/versions/1/restore -H "authoriza
 The editor's **Bagikan** button creates the share link and copies it (falling back to a modal);
 `data-share-base` overrides where the link points on a commercial site.
 
+## Presence, PNG export, mail merge
+
+```bash
+# who is in the document (server-sent events) and where their caret is
+curl -N "localhost:8000/api/v1/presence/kontrak?id=p1&name=Ror"
+curl -X POST localhost:8000/api/v1/presence/kontrak -H 'content-type: application/json' \
+  -d '{"id":"p1","name":"Ror","cursor":{"blockId":"dk4","offset":12}}'
+
+# raster export of the same block model
+curl -X POST 'localhost:8000/api/v1/render?format=png' -H 'content-type: application/json' \
+  -d '{"title":"Faktur","blocks":[]}' -o faktur.png
+
+# mail merge: {{field}} placeholders + CSV → one docx per row
+dock merge surat.docx penerima.csv --out hasil --name "surat-{nama}.docx"
+curl -X POST localhost:8000/api/v1/merge -H 'content-type: application/json' \
+  -d '{"template":"surat.docx","csv":"nama,kota\nBudi,Bandung\n"}' -o hasil.zip
+```
+
 ## Tests
 
 Run the suite with `npm test` (exit 0), or one suite with

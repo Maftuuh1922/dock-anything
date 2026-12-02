@@ -29,6 +29,8 @@ const T = require('./templates');
 const PDF = require('./pdf');
 const ACC = require('../lib/accounts');
 const COMPARE = require('../lib/compare');
+const PRESENCE = require('./presence');
+const MERGE = require('../lib/merge');
 
 let ACCOUNTS = null;
 function accounts() {
@@ -125,6 +127,11 @@ async function specTo(format, spec, opts) {
   if (fmt === 'html' || fmt === 'htm') return { type: TYPES.html, body: B.toHtml(spec, opts), ext: 'html' };
   if (fmt === 'md' || fmt === 'markdown') return { type: TYPES.md, body: B.toMarkdown(spec), ext: 'md' };
   if (fmt === 'json') return { type: TYPES.json, body: JSON.stringify(spec, null, 2), ext: 'json' };
+  if (fmt === 'png') {
+    const html = B.toHtml(spec, opts);
+    const bytes = await PDF.htmlToPng(html);
+    return { type: 'image/png', body: Buffer.from(bytes), ext: 'png' };
+  }
   if (fmt === 'pdf') {
     const html = B.toHtml(spec, opts);
     const bytes = await PDF.htmlToPdf(html);
@@ -357,6 +364,19 @@ async function handle(req, res, url) {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
   const route = p.replace(/\/+$/, '');
 
+  // --- presence (SSE) --------------------------------------------------
+  if (route.startsWith('/api/v1/presence/')) {
+    const doc = decodeURIComponent(route.slice('/api/v1/presence/'.length));
+    if (req.method === 'GET') { PRESENCE.sse(req, res, url); return true; }
+    if (req.method === 'POST') {
+      let body;
+      try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+      try { json(res, 200, { ok: true, presence: PRESENCE.update(doc, body) }); }
+      catch (e) { return fail(res, 400, e.message, { code: e.code }), true; }
+      return true;
+    }
+  }
+
   // --- accounts -------------------------------------------------------
   // Sessions are cookies (HttpOnly) or `Authorization: Bearer <token>`,
   // so a commercial embed can call the API from its own origin.
@@ -552,7 +572,7 @@ async function handle(req, res, url) {
 
   if (req.method === 'GET' && route === '/api/v1/health') {
     const formats = ['docx', 'html', 'md', 'json'];
-    if (PDF.findChrome()) formats.push('pdf');
+    if (PDF.findChrome()) { formats.push('pdf'); formats.push('png'); }
     json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats, chrome: PDF.findChrome() || null });
     return true;
   }
@@ -872,6 +892,24 @@ async function handle(req, res, url) {
       'Cache-Control': 'no-store',
     });
     res.end(result.docBytes);
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/merge') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (!body.template) return fail(res, 400, 'body needs { template }'), true;
+    if (!body.csv && !Array.isArray(body.rows)) return fail(res, 400, 'body needs { csv } or { rows }'), true;
+    try {
+      const res2 = await MERGE.mergeZip(path.resolve(CWD, body.template), body.rows || body.csv, { namePattern: body.namePattern });
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Length': res2.zip.length,
+        'Content-Disposition': 'inline; filename="merged.zip"',
+        'X-Documents': String(res2.count),
+      });
+      res.end(res2.zip);
+    } catch (e) { return fail(res, 422, e.message), true; }
     return true;
   }
 
