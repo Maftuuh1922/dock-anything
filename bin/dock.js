@@ -105,6 +105,14 @@
  *   dock chat <file.docx> [-m "..."] [--json]
  *                                  AI chat saat pengeditan (mode lokal bila
  *                                  tanpa DOCK_AI_API_KEY; tanpa -m = interaktif)
+ *   dock update [--check] [--json] one-command self-update: check the latest
+ *                                  GitHub release and bring this install to
+ *                                  it (git checkout → git pull; global install
+ *                                  → release tarball or shallow clone + npm
+ *                                  i -g); --check only reports, changes
+ *                                  nothing; the new binary is verified
+ *                                  (--version) before success is reported;
+ *                                  user data is never touched
  *   Global: --dry-run              mutating commands only print what they
  *                                  would do; no files are written, no snapshot
  *   dock version
@@ -344,6 +352,40 @@ async function main() {
 
   if (cmd === 'version' || cmd === '-v' || cmd === '--version') {
     console.log(`dock-anything ${pkg.version}`);
+    return;
+  }
+
+  if (cmd === 'update') {
+    // One-command self-update: check the latest GitHub release and bring
+    // this install to it. --check only reports. Errors carry a hint with
+    // the manual equivalent, printed here (the global catch prints only
+    // the message).
+    const UPDATE = require(path.join(ROOT, 'lib', 'update.js'));
+    if (dryRun('check the latest release and update this install to it')) return;
+    const checkOnly = flag('--check');
+    const asJson = flag('--json');
+    try {
+      const res = await UPDATE.runUpdate({ root: ROOT, current: pkg.version, checkOnly });
+      if (asJson) {
+        console.log(JSON.stringify(res, null, 2));
+        return;
+      }
+      if (checkOnly) {
+        console.log(`terinstal: ${res.current}`);
+        console.log(`terbaru:   ${res.latest} (${res.tag})`);
+        console.log(res.available ? 'update tersedia: ya — jalankan `dock update`' : 'update tersedia: tidak — sudah versi terbaru');
+        return;
+      }
+      if (!res.updated) {
+        console.log(`dock-anything ${res.current} — sudah versi terbaru (${res.tag})`);
+        return;
+      }
+      console.log(`updated: ${res.current} → ${res.newVersion} (terverifikasi: dock-anything ${res.newVersion})`);
+    } catch (e) {
+      console.error(e.message);
+      if (e.hint) console.error(e.hint);
+      return 1;
+    }
     return;
   }
 

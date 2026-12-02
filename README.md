@@ -92,6 +92,17 @@ dock replace notes.docx --find Draft --replace Final --all
 
 Node 18+ is the only requirement — there are **no dependencies to install**.
 
+## Update
+
+One command, from any terminal:
+
+```bash
+dock update --check   # only check: installed vs latest, changes nothing
+dock update           # update to the latest release automatically
+```
+
+A git checkout updates with `git pull --ff-only` (only from `master`/`main` — on a feature branch it refuses and tells you to switch first); a global install updates from the latest release (the release `.tgz` asset when it has one, otherwise a shallow clone of the tag, packed and installed with `npm i -g`). The new binary is verified (`--version`) before success is reported. User data — documents, `~/.config/dock-anything` — is never touched. When the install kind is not recognised, or an update step fails, the command says so and prints the manual equivalent. `dock update` needs network; without it, it fails clearly. The package is not on the npm registry, so `npm install -g dock-anything` does not work — use `dock update` or `install.sh`.
+
 ## What's in v1.6.0
 
 | Capability | One-liner |

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`dock update` / `dock update --check`** (`lib/update.js`, `tests/update.test.mjs`): one-command self-update to the latest GitHub release — a git checkout updates with `git pull --ff-only` (master/main only), a global install updates from the release `.tgz` asset or a shallow clone of the tag (`npm pack` + `npm i -g`); the new binary is verified (`--version`) before success is reported; `--check` only reports; an unknown install kind or a failed step refuses with the manual equivalent. User data is never touched. The package is not on the npm registry, so `npm install -g dock-anything@latest` is never attempted.
+
 ## 1.6.0 — 2026-12-02
 
 Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).

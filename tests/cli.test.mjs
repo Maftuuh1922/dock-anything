@@ -260,3 +260,13 @@ test('legacy commands still work', () => {
   const saved = ok(run('document', 'save', 'legacy.docx'), 'document save');
   assert.match(saved, /saved → legacy\.docx/);
 });
+
+test('version prints the installed version', () => {
+  assert.match(ok(run('version'), 'dock version'), /dock-anything 1\.6\.0/);
+  assert.match(ok(run('--version'), 'dock --version'), /dock-anything 1\.6\.0/);
+});
+
+test('update --dry-run prints the plan and changes nothing', () => {
+  const out = ok(run('update', '--dry-run'), 'update dry-run');
+  assert.match(out, /DRY-RUN: would check the latest release and update this install to it/);
+});
