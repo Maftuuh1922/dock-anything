@@ -47,8 +47,8 @@ test('every feature has a switch that persists and takes effect', async (t) => {
   assert.equal(rows, 8);
 
   // turn off comments and outline
-  await page.locator('.dock-feature-row', { hasText: 'Komentar' }).locator('input').uncheck();
-  await page.locator('.dock-feature-row', { hasText: 'Navigasi' }).locator('input').uncheck();
+  await page.locator('.dock-feature-row', { hasText: 'Komentar' }).click();
+  await page.locator('.dock-feature-row', { hasText: 'Navigasi' }).click();
   await page.waitForTimeout(250);
 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('dock.features.v1')));

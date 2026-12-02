@@ -253,7 +253,16 @@
 .dock-draft-meta{font-size:11px;color:var(--dk-muted)}
 .dock-draft-del{border:0;background:transparent;color:#b3261e;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:4px}
 .dock-draft-del:hover{background:#fdecea}
-.dock-features{border:1px solid var(--dk-rule,#e3e3e3);border-radius:8px;padding:10px 12px;margin-bottom:14px}
+.dock-features{margin-bottom:18px}
+.dock-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:560px){.dock-feature-grid{grid-template-columns:1fr}}
+.dock-feature-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:10px;background:#fafbfd;cursor:pointer}
+.dock-switch-input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.dock-switch{position:relative;width:36px;height:20px;border-radius:999px;background:#cfd6e3;transition:background .15s ease;flex:0 0 auto}
+.dock-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s ease}
+.dock-switch-input:checked + .dock-switch{background:#185abd}
+.dock-switch-input:checked + .dock-switch::after{left:18px}
+.dock-switch-input:focus-visible + .dock-switch{outline:2px solid #185abd;outline-offset:2px}
 .dock-features h4{margin:0 0 8px;font-size:13px}
 .dock-feature-row{display:flex;align-items:flex-start;gap:9px;padding:6px 2px;cursor:pointer}
 .dock-feature-row input{margin-top:2px;width:16px;height:16px;accent-color:#185abd}
@@ -534,16 +543,25 @@
     var docname = h('span', 'dock-docname', cfg.fileName.replace(/\.docx$/i, ''));
     var savehint = h('span', 'dock-savehint', '');
     var spacer1 = h('div', 'spacer');
-    var search = h('div', 'dock-search');
-    search.innerHTML = IC.find + '<span>' + t.search + '</span>';
-    search.setAttribute('role', 'button');
-    search.tabIndex = 0;
-    search.addEventListener('click', function () { openFind(); });
+    // A real search field: typing opens Find and jumps live, Enter goes to the
+    // next match, Escape closes the dialog.
+    var search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'dock-search';
+    search.placeholder = t.search;
+    search.setAttribute('aria-label', t.search);
+    search.setAttribute('autocomplete', 'off');
+    function searchJump() {
+      if (typeof findIn === 'undefined' || !findIn) return;
+      findIn.value = search.value;
+      try { findIn.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* older browsers */ }
+      if (search.value && typeof goToMatch === 'function') goToMatch(1);
+    }
+    search.addEventListener('focus', function () { openFind(); });
+    search.addEventListener('input', function () { openFind(); searchJump(); });
     search.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        if (e.preventDefault) e.preventDefault();
-        openFind();
-      }
+      if (e.key === 'Enter') { e.preventDefault(); searchJump(); }
+      else if (e.key === 'Escape') { if (typeof closeFind === 'function') closeFind(); search.blur(); }
     });
     var commentsBtn = h('button', 'dock-tbtn', t.comments);
     var outlineBtn = h('button', 'dock-tbtn', t.outline);
@@ -1263,10 +1281,13 @@
       var box = h('div', 'dock-features');
       var head = h('h4', null, 'Fitur');
       box.appendChild(head);
+      var grid = h('div', 'dock-feature-grid');
+      box.appendChild(grid);
       FEATURES.forEach(function (f) {
         var row = h('label', 'dock-feature-row');
         var cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.className = 'dock-switch-input';
         cb.checked = featureOn(f.id);
         cb.setAttribute('data-feature', f.id);
         cb.addEventListener('change', function () { setFeature(f.id, cb.checked); });
@@ -1274,8 +1295,9 @@
         var name = h('b', null, f.label);
         var desc = h('span', 'dock-feature-desc', f.desc);
         txt.append(name, desc);
-        row.append(cb, txt);
-        box.appendChild(row);
+        var sw = h('span', 'dock-switch');
+        row.append(cb, sw, txt);
+        grid.appendChild(row);
       });
       card.insertBefore(box, card.firstChild);
     }
@@ -4130,6 +4152,18 @@
     });
     draftsBtn.addEventListener('click', function () { draftsPop.toggle(draftsBtn); });
     setInterval(function () { if (state.dirty && featureOn('drafts')) saveDraft(true); }, 6000);
+    // Autosave must not depend on collaboration being enabled: every edit is
+    // written to a local draft after a short pause, with a visible status.
+    var autoSaveTimer = null;
+    canvas.addEventListener('input', function () {
+      if (!featureOn('drafts')) return;
+      clearTimeout(autoSaveTimer);
+      if (savehint) savehint.textContent = 'Menyimpan…';
+      autoSaveTimer = setTimeout(function () {
+        saveDraft(true);
+        if (savehint) savehint.textContent = 'Tersimpan ' + new Date().toLocaleTimeString();
+      }, 1200);
+    });
 
     function applyNewDoc(doc, fileName, templateId) {
       state.doc = doc;
