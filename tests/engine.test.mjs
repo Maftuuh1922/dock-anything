@@ -215,6 +215,8 @@ check('content types declares styles',
   (builtXml['[Content_Types].xml'] || '').includes('/word/styles.xml'));
 check('rels link styles',
   (builtXml['word/_rels/document.xml.rels'] || '').includes('styles.xml'));
+check('styles rel keeps a stable id that does not renumber content rels',
+  (builtXml['word/_rels/document.xml.rels'] || '').includes('Id="rIdStyles"'));
 const builtDoc = await DK.docx.parseDocx(new Uint8Array(builtBytes));
 const builtRt = await xmlOf(builtDoc);
 check('styles.xml survives a round-trip byte-identical',

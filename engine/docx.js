@@ -1990,9 +1990,16 @@
       if (rel.type && rel.type.indexOf('/styles') !== -1) hasStyles = true;
     });
     if (!hasStyles) {
-      addRelationship(doc,
-        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles',
-        'styles.xml');
+      // Stable, non-numeric id: the styles part is document infrastructure
+      // added at creation, and it must not renumber the content
+      // relationships (images, headers, ...) that take rId1, rId2, ...
+      // after it — those ids are observed by existing tests and tooling.
+      rels.set('rIdStyles', {
+        type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles',
+        target: 'styles.xml',
+        targetMode: null,
+      });
+      writeRels(doc);
     }
     return true;
   }

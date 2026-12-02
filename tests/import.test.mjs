@@ -342,3 +342,49 @@ test('import .pdf without a converter reports the failure as JSON', () => {
   assert.match(json.error, /LibreOffice/);
   assert.ok(!fs.existsSync(outPath('fake3-out.docx')));
 });
+
+// --- slice 5: the verify gate (FAIL refuses, --force overrides) ------------
+// A table with an empty cell: the engine's own verify flags "no empty table
+// cells", so an import of it must fail the gate.
+const BAD_MD = [
+  '# Laporan Rusak',
+  '',
+  '| Barang | Banyak |',
+  '| --- | --- |',
+  '| Kopi | |',
+  '',
+].join('\n');
+
+test('import that fails verify writes no file and reports the failing check', () => {
+  fs.writeFileSync(path.join(tmp, 'bad.md'), BAD_MD);
+  const res = run('import', 'bad.md', 'bad-out.docx');
+  assert.equal(res.status, 1, `must exit non-zero\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+  const combined = res.stdout + res.stderr;
+  assert.match(combined, /verify/i, 'failure must say it is a verify failure');
+  assert.match(combined, /empty/i, 'failure must name the failing check (empty table cell)');
+  assert.ok(!fs.existsSync(outPath('bad-out.docx')), 'no output file may be created when verify FAILs');
+});
+
+test('import that fails verify reports the failure as JSON', () => {
+  fs.writeFileSync(path.join(tmp, 'bad2.md'), BAD_MD);
+  const res = run('import', 'bad2.md', 'bad2-out.docx', '--json');
+  assert.equal(res.status, 1);
+  const json = JSON.parse(res.stdout);
+  assert.equal(json.ok, false);
+  assert.equal(json.code, 'VERIFY_FAILED');
+  assert.equal(json.verify.ok, false);
+  const failed = json.verify.checks.filter((c) => c.ok === false);
+  assert.ok(failed.length > 0, 'JSON must list the failing check');
+  assert.match(failed.map((c) => c.name).join(', '), /empty/i, 'failing check must be the empty-cell check');
+  assert.ok(!fs.existsSync(outPath('bad2-out.docx')));
+});
+
+test('--force writes the output anyway and says so', () => {
+  fs.writeFileSync(path.join(tmp, 'bad3.md'), BAD_MD);
+  const out = ok(run('import', 'bad3.md', 'bad3-out.docx', '--force'), 'import --force');
+  assert.match(out, /forced/i, 'output must say the verify failure was forced');
+  assert.ok(fs.existsSync(outPath('bad3-out.docx')), '--force must write the file');
+  const verify = run('verify', 'bad3-out.docx');
+  assert.equal(verify.status, 1, 'the forced output really does fail verify on its own');
+  assert.match(verify.stdout + verify.stderr, /FAIL/);
+});
