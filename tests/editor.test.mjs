@@ -640,10 +640,24 @@ check('settings: auto-connect after the key switches to the Anthropic base URL +
   settingsInputs[0].value === 'https://api.anthropic.com/v1' && settingsInputs[1].value === 'claude-sonnet-5-5');
 check('settings: auto-connect result says Connected: Claude',
   container2.querySelector('.dock-settings .result').textContent.includes('Connected: Claude'));
+// Typing/pasting the key connects by itself once typing pauses — no
+// Enter, no click. Custom still needs a key here.
+const customCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Custom'));
+customCard.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+settingsInputs[2].value = 'debounced-custom-key';
+settingsInputs[2].dispatchEvent({ type: 'input' });
+await waitFor(() => settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'custom' && c.body.apiKey === 'debounced-custom-key'), 3000);
+check('settings: typing/pasting the key probes automatically once typing pauses',
+  settingsCalls.some((c) => c.url === '/api/v1/settings/ai/test' && c.body.provider === 'custom' && c.body.apiKey === 'debounced-custom-key'));
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Connected: Custom'));
+check('settings: the paused-typing connect switches the brain by itself',
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: Custom'));
 // A failed probe does NOT switch the brain: the old brain stays, and
 // the error names the provider that failed.
 settingsTestFail = { error: 'provider error: HTTP 401' };
 const hermesCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes'));
+const activeBeforeFail = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent;
 const callsBeforeFail = settingsCalls.length;
 hermesCard.dispatchEvent({ type: 'click' });
 await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Could not connect'));
@@ -651,7 +665,7 @@ check('settings: a failed probe does not switch the brain',
   container2.querySelector('.dock-settings .result').textContent.includes('Could not connect') &&
   container2.querySelector('.dock-settings .result').textContent.includes('Hermes') &&
   !settingsCalls.slice(callsBeforeFail).some((c) => c.url === '/api/v1/settings/ai' && c.method === 'POST') &&
-  container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent.includes('Claude'));
+  container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent === activeBeforeFail);
 settingsTestFail = null;
 // ...and the next click, with the probe passing again, does switch.
 const hermesCardRetry = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes'));
@@ -668,8 +682,29 @@ await waitFor(() => container2.querySelector('.dock-settings .result').textConte
 check('settings: an unreachable server shows the run command from the provider hint',
   container2.querySelector('.dock-settings .result').textContent.includes('is the server running') &&
   container2.querySelector('.dock-settings .result').textContent.includes('OpenCode hint') &&
+  container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode')).textContent.includes('Server unreachable') &&
   container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active')).textContent.includes('Hermes'));
 settingsTestFail = null;
+// A key typed for one provider is never spent on another: the pending
+// key request belongs to the card that asked for it.
+const openaiCard = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenAI'));
+openaiCard.dispatchEvent({ type: 'click' });
+await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('press Enter'));
+settingsInputs[2].value = 'key-meant-for-openai';
+const opencodeCard3 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode'));
+opencodeCard3.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsInputs[0].value === 'http://127.0.0.1:8080/v1');
+check('settings: a key typed for one provider is not spent on another card',
+  !settingsCalls.some((c) => c.body && c.body.apiKey === 'key-meant-for-openai') &&
+  container2.querySelector('.dock-settings .result').textContent.includes('Connected: OpenCode'));
+// A stray value in the key field is ignored by a stored-key click too.
+settingsInputs[2].value = 'stray-key-not-for-hermes';
+const callsBeforeStray = settingsCalls.length;
+const hermesCard3 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Hermes'));
+hermesCard3.dispatchEvent({ type: 'click' });
+await waitFor(() => settingsInputs[0].value === 'http://localhost:8642/v1');
+check('settings: clicking a provider with a stored key ignores a stray value in the key field',
+  !settingsCalls.slice(callsBeforeStray).some((c) => c.body && c.body.apiKey === 'stray-key-not-for-hermes'));
 // The chat-header gear opens Settings too (second .dock-settings-btn).
 const getsBefore = settingsCalls.filter((c) => c.url === '/api/v1/settings/ai' && c.method === 'GET').length;
 gearBtns[1].dispatchEvent({ type: 'click' });
@@ -689,6 +724,8 @@ await waitFor(() => {
   const a = container2.querySelectorAll('.dock-provider-card').find((c) => c.classList.contains('active'));
   return !!a && a.textContent.includes('Hermes');
 });
+check('settings: reopening the modal clears the stale unreachable mark',
+  !container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('OpenCode')).textContent.includes('Server unreachable'));
 const claudeCard2 = container2.querySelectorAll('.dock-provider-card').find((c) => c.textContent.includes('Claude'));
 claudeCard2.dispatchEvent({ type: 'click' });
 await waitFor(() => container2.querySelector('.dock-settings .result').textContent.includes('Saved, but the active brain stays'));

@@ -271,6 +271,9 @@ still switches without probing, for the CLI and API.) A brain set up
 once connects with no retyping — its key is stored per provider —
 except the first time a provider still needs its key, when the card
 asks for it once and pressing Enter connects automatically.
+"Connected: <name>" is what the card reports when the probe passes
+and the brain switches; "Server unreachable" is the card's status
+when the probe finds no server at all.
 Not: the model (one setting of a brain), nor local mode (no brain at all).
 _Avoid_: engine (that is Dock's own OOXML engine, not the AI)
 
