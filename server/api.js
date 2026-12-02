@@ -30,6 +30,7 @@ const PDF = require('./pdf');
 const ACC = require('../lib/accounts');
 const COMPARE = require('../lib/compare');
 const PRESENCE = require('./presence');
+const COLLAB = require('./collab');
 const MERGE = require('../lib/merge');
 const SVG = require('./render-svg');
 
@@ -369,6 +370,19 @@ async function handle(req, res, url) {
   cors(res, req);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
   const route = p.replace(/\/+$/, '');
+
+  // --- live collaboration ----------------------------------------------
+  if (route.startsWith('/api/v1/collab/')) {
+    const doc = decodeURIComponent(route.slice('/api/v1/collab/'.length));
+    if (req.method === 'GET') { COLLAB.sse(req, res, doc, url); return true; }
+    if (req.method === 'POST') {
+      let body;
+      try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+      try { json(res, 200, Object.assign({ ok: true }, COLLAB.update(doc, body))); }
+      catch (e) { return fail(res, 400, e.message, { code: e.code }), true; }
+      return true;
+    }
+  }
 
   // --- presence (SSE) --------------------------------------------------
   if (route.startsWith('/api/v1/presence/')) {

@@ -584,6 +584,10 @@
     var peerId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2, 10);
     var presenceSource = null;
     var peerBox = null;
+    var collabSource = null;
+    var collabSeq = 0;
+    var collabTimer = null;
+    var collabPending = {};
     var cloudList = [];
     var cloudMsg = '';
 
@@ -736,6 +740,80 @@
       presenceSource.addEventListener('leave', function (ev) {
         var d = JSON.parse(ev.data || '{}');
         if (d && d.id) { delete peers[d.id]; renderPeers(); }
+      });
+    }
+
+    // --- live block collaboration ----------------------------------------
+    // The server keeps the last accepted runs per block; a client only applies
+    // a remote block it is not currently typing in, and patches that one node
+    // instead of re-rendering the page, so the local caret never moves.
+    function applyRemoteBlocks(list) {
+      var focused = currentParagraphEl();
+      var focusedId = focused && focused.dataset.blockId;
+      var changed = false;
+      list.forEach(function (rec) {
+        var block = DK.ops.findBlockDeep(state.doc, rec.id);
+        if (!block || block.type !== 'paragraph') return;
+        if (block.id === focusedId) return;
+        if ((block._rev || 0) >= rec.rev) return;
+        block.runs = rec.runs || [];
+        block._rev = rec.rev;
+        var node = pages.querySelector('[data-block-id="' + block.id + '"]');
+        if (node) node.replaceWith(renderParagraph(block));
+        changed = true;
+      });
+      if (changed) { updateStatus(); setDirty(true); }
+    }
+
+    function sendBlock(id) {
+      if (!cloud || !collabSource || !id) return;
+      var block = DK.ops.findBlockDeep(state.doc, id);
+      if (!block || block.type !== 'paragraph') return;
+      var el0 = pages.querySelector('[data-block-id="' + id + '"]');
+      if (!el0) return;
+      var runs = readParagraphEl(el0, block.runs);
+      block.runs = runs;
+      var rev = Date.now() * 1000 + (++collabSeq % 1000);
+      block._rev = rev;
+      collabPending[id] = null;
+      fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc), {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: peerId, blocks: [{ id: block.id, runs: runs, rev: rev }] }),
+      }).catch(function () {});
+    }
+
+    var collabBound = false;
+
+    function collabStart() {
+      if (!cloud || typeof EventSource === 'undefined' || collabSource) return;
+      if (!collabBound) {
+        collabBound = true;
+        canvas.addEventListener('input', function (e) {
+          if (!collabSource) return;
+          var pEl = e.target && e.target.closest ? e.target.closest('.dock-p') : null;
+          if (!pEl || !pEl.dataset.blockId) return;
+          var id = pEl.dataset.blockId;
+          collabPending[id] = true;
+          clearTimeout(collabTimer);
+          collabTimer = setTimeout(function () {
+            Object.keys(collabPending).forEach(function (key) { if (collabPending[key]) sendBlock(key); });
+          }, 350);
+        });
+      }
+      var url = cloud.base + '/collab/' + encodeURIComponent(cloud.doc) + '?id=' + encodeURIComponent(peerId);
+      collabSource = new EventSource(url);
+      collabSource.addEventListener('init', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        (data.blocks || []).forEach(function (rec) {
+          var block = DK.ops.findBlockDeep(state.doc, rec.id);
+          if (block) block._rev = rec.rev;
+        });
+      });
+      collabSource.addEventListener('update', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        if (!data || data.by === peerId) return;
+        applyRemoteBlocks(data.blocks || []);
       });
     }
 
@@ -3864,6 +3942,7 @@
       },
       destroy: function () {
         try { if (presenceSource) presenceSource.close(); } catch (e) { /* ignore */ }
+        try { if (collabSource) collabSource.close(); } catch (e) { /* ignore */ }
         if (fitObserver) { fitObserver.disconnect(); fitObserver = null; }
         if (onWindowResize && typeof window !== 'undefined' && window.removeEventListener) {
           window.removeEventListener('resize', onWindowResize);
@@ -3879,7 +3958,7 @@
     };
     el.__dock = api;
 
-    if (cloud) presenceStart();
+    if (cloud) { presenceStart(); collabStart(); }
     load();
     updateRibbonFade();
     return api;

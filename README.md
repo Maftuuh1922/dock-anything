@@ -699,6 +699,23 @@ curl -X POST localhost:8000/api/v1/merge -H 'content-type: application/json' \
   -d '{"template":"surat.docx","csv":"nama,kota\nBudi,Bandung\n"}' -o hasil.zip
 ```
 
+## Live co-editing (block-level)
+
+```bash
+# stream a document room (SSE): init snapshot, then update events
+curl -N "localhost:8000/api/v1/collab/kontrak?id=p1"
+
+# publish the paragraphs this client just edited (last-write-wins per block)
+curl -X POST localhost:8000/api/v1/collab/kontrak -H 'content-type: application/json' \
+  -d '{"id":"p1","blocks":[{"id":"dk4","runs":[{"text":"Halo"}],"rev":1700000000000}]}'
+```
+
+The editor joins the room automatically when it is mounted with a `cloud` config,
+sends the focused paragraph 350 ms after typing stops, and patches remote
+paragraphs in place — the local caret is never moved and a remote edit never
+re-renders the whole page. Edits are last-write-wins **per block**; two people in
+the same paragraph still resolve to one version, not a character-level merge.
+
 ## SVG export and proofing
 
 ```bash
