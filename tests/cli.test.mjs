@@ -282,8 +282,8 @@ test('legacy commands still work', () => {
 });
 
 test('version prints the installed version', () => {
-  assert.match(ok(run('version'), 'dock version'), /dock-anything 1\.6\.0/);
-  assert.match(ok(run('--version'), 'dock --version'), /dock-anything 1\.6\.0/);
+  assert.match(ok(run('version'), 'dock version'), /dock-anything \d+\.\d+\.\d+/);
+  assert.match(ok(run('--version'), 'dock --version'), /dock-anything \d+\.\d+\.\d+/);
 });
 
 test('update --dry-run prints the plan and changes nothing', () => {

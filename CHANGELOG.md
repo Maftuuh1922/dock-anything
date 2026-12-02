@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.2 — 2026-12-02
+
+### Fixed
+- **`install.sh` works for non-root users.** `npm i -g` fails without write access to the global
+  prefix; the script now retries into `$HOME/.local`, prints the PATH line, and verifies the binary.
+  It also reports the version it installed instead of the previous one.
+- **Release resolution without the GitHub API.** Anonymous API calls are rate-limited (403); the
+  fallback used to build `.../download/vlatest/dock-anything.tgz` and 404. The script now follows
+  the `releases/latest` redirect to learn the tag, so the download works with no API quota.
+
+
 ## 1.6.1 — 2026-12-02
 
 ### Added

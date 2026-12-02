@@ -36,12 +36,12 @@ if [ "$VERSION" = "latest" ]; then
             if(!a){process.exit(1)};process.stdout.write(a.browser_download_url);}catch(e){process.exit(1)}
         });
       }).on("error",()=>process.exit(1));' 2>/dev/null || true)"
-  [ -n "$ASSET" ] || ASSET="https://github.com/$REPO/releases/download/v$(node -e '
-    const https=require("https");
-    https.get("https://api.github.com/repos/Maftuuh1922/dock-anything/releases/latest",
-      {headers:{"user-agent":"dock-install"}}, r=>{let b="";r.on("data",d=>b+=d);
-      r.on("end",()=>{try{process.stdout.write(JSON.parse(b).tag_name.replace(/^v/,""))}catch(e){process.exit(1)}});
-    }).on("error",()=>process.exit(1));' 2>/dev/null || echo latest)/dock-anything.tgz"
+  if [ -z "$ASSET" ]; then
+    # The API is rate-limited for anonymous callers; the release redirect is not.
+    TAG="$(curl -sI "https://github.com/$REPO/releases/latest" | tr -d '\r' | awk -F'/tag/' '/^location:/{print $2}')"
+    [ -n "$TAG" ] || die "could not resolve the latest release tag"
+    ASSET="https://github.com/$REPO/releases/download/$TAG/dock-anything-${TAG#v}.tgz"
+  fi
   URL="$ASSET"
 else
   URL="https://github.com/$REPO/releases/download/v$VERSION/dock-anything-$VERSION.tgz"
@@ -58,8 +58,16 @@ if [ -n "${PREFIX:-}" ]; then
   BIN="$PREFIX/bin/dock"
 else
   say "installing globally (npm i -g)"
-  npm i -g "$TGZ" >/dev/null
-  BIN="$(command -v dock || true)"
+  if ! npm i -g "$TGZ" >/dev/null 2>&1; then
+    PREFIX="$HOME/.local"
+    say "global install not permitted; installing into $PREFIX instead"
+    mkdir -p "$PREFIX"
+    npm i -g --prefix "$PREFIX" "$TGZ" >/dev/null
+    BIN="$PREFIX/bin/dock"
+    say "add to PATH: export PATH=\"$PREFIX/bin:\$PATH\""
+  else
+    BIN="$(command -v dock || true)"
+  fi
 fi
 
 [ -n "$BIN" ] && [ -x "$BIN" ] || die "install finished but the dock binary was not found"
