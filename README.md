@@ -394,6 +394,36 @@ presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
   is rendered for display, the document stores `w:numPr` pointing at injected
   `abstractNum` definitions.
 
+## Publishing to npm (owner only)
+
+Publishing is done by the owner only — never by an agent, and never
+without the owner's go-ahead. The package name `dock-anything` is
+unclaimed on the npm registry, so the first publish claims it.
+
+```bash
+npm login                     # owner npm account, once per machine
+npm run build:embed           # refresh dist/dock-anything.embed.js
+npm test                      # includes tests/npm-package.test.mjs:
+                              # the tarball must contain every runtime file
+npm publish --dry-run         # inspect the tarball; prepublishOnly runs
+                              # the packaging test first and aborts on failure
+npm publish                   # publishes the version in package.json
+```
+
+After publishing, users install with:
+
+```bash
+npm install -g dock-anything
+dock --version
+```
+
+Version rules: bump `version` in `package.json` for every publish, add a
+`CHANGELOG.md` entry, and tag the release on GitHub (`vX.Y.Z`) per the
+repo release flow. Never publish a version that is already on the
+registry — npm rejects re-publishing the same version. Never store npm
+credentials in the repo or in any config file; `npm login` keeps the
+token in the user's own `~/.npmrc`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

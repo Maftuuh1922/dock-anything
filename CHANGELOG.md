@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **npm packaging** (`package.json`, `.npmignore`, `tests/npm-package.test.mjs`): the published tarball now contains every file `dock` reads at runtime — `demo/` (the page `dock serve` serves at `/` and `/doc`), `dist/dock-anything.embed.js` (served at `/dock-anything.embed.js`), and `site/` (`dock build` reads it via `scripts/build-site.cjs`); previously all three were missing from the tarball, so a global npm install served a broken editor. `dist/*.tgz` stays out, and the stale committed `dist/dock-anything-1.5.0.tgz` is removed. `prepublishOnly` runs the packaging test, which fails if any runtime file is dropped from `files`. Publish guide in README ("Publishing to npm (owner only)"); publishing itself is owner-only and has not been done.
+
 ## 1.6.0 — 2026-12-02
 
 Released 2026-12-02 (merged from `feat/v1.6.0-roadmap`).

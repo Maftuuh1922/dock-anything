@@ -23,18 +23,23 @@
     "scripts/",
     "examples/",
     "prompts/",
+    "demo/",
+    "site/",
+    "dist/dock-anything.embed.js",
     "install.sh",
     "Dockerfile",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
+    "prepublishOnly": "node tests/npm-package.test.mjs",
     "build": "node scripts/build-site.mjs",
     "build:embed": "node scripts/build-embed.cjs",
     "resume": "node scripts/make-resume.mjs",
     "serve": "node server/http.js 8000",
     "mcp": "node server/mcp.js",
-    "test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/board.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/embed.test.mjs && node tests/tenant.test.mjs && node tests/openapi.test.mjs && node tests/pdf.test.mjs && node tests/precedent.test.mjs && node tests/editor.test.mjs && node tests/images.test.mjs && node tests/ooxml-parts.test.mjs && node tests/fidelity.test.mjs && node tests/chat.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs"
+    "test": "node tests/engine.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/board.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/embed.test.mjs && node tests/tenant.test.mjs && node tests/openapi.test.mjs && node tests/pdf.test.mjs && node tests/precedent.test.mjs && node tests/editor.test.mjs && node tests/images.test.mjs && node tests/ooxml-parts.test.mjs && node tests/fidelity.test.mjs && node tests/chat.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs && node tests/npm-package.test.mjs"
   },
   "keywords": [
     "docx",

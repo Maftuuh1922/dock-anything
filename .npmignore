@@ -1,5 +1,4 @@
 server/saved/
-dist/
 tests/
-site/
 docs/
+dist/*.tgz
