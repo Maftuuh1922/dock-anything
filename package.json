@@ -25,6 +25,7 @@
     "prompts/",
     "demo/",
     "site/",
+    "!site/art/PROMPTS.md",
     "dist/dock-anything.embed.js",
     "install.sh",
     "Dockerfile",

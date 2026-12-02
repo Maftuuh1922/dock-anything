@@ -58,9 +58,9 @@ function missing(files) {
   return files.filter((f) => !set.has(f));
 }
 
-function present(files) {
-  const set = packFiles();
-  return files.filter((f) => set.has(f));
+// Fail with a readable list when `list` is not empty.
+function assertEmpty(list, label) {
+  assert.deepEqual(list, [], `${label}: ${list.join(', ')}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -71,8 +71,8 @@ test('tarball contains every runtime JS file', () => {
   const jsDirs = ['bin', 'engine', 'server', 'lib', 'editor', 'scripts'];
   const jsFiles = jsDirs.flatMap((d) => walkFiles(d)).filter((f) => f.endsWith('.js') || f.endsWith('.cjs') || f.endsWith('.mjs'));
   assert.ok(jsFiles.length > 20, `expected many runtime JS files, found ${jsFiles.length}`);
-  const gone = missing(jsFiles);
-  assert.deepEqual(gone, [], `runtime JS files missing from tarball: ${gone.join(', ')}`);
+  const missingRuntimeFiles = missing(jsFiles);
+  assertEmpty(missingRuntimeFiles, 'runtime JS files missing from tarball');
 });
 
 // ---------------------------------------------------------------------------
@@ -82,12 +82,15 @@ test('tarball contains every runtime JS file', () => {
 test('tarball contains every static file read at runtime', () => {
   // server/http.js serves / and /doc from demo/, /dock-anything.embed.js
   // from dist/; bin/dock.js `build` reads site/ via scripts/build-site.cjs;
-  // server/api.js + bin/dock.js read prompts/.
+  // server/api.js + bin/dock.js read prompts/. demo/ and site/ are walked,
+  // so a file added to either and left out of `files` fails this test.
+  // .md files under site/ are human docs, not runtime assets (e.g.
+  // site/art/PROMPTS.md, the art-prompt doc — not referenced by the site),
+  // so they are not required here; test 3 forbids them from shipping.
   const required = [
-    'demo/index.html',
-    'demo/sample.docx',
+    ...walkFiles('demo'),
     'dist/dock-anything.embed.js',
-    ...walkFiles('site'),
+    ...walkFiles('site').filter((f) => !f.endsWith('.md')),
     ...walkFiles('prompts'),
     'README.md',
     'LICENSE',
@@ -96,8 +99,8 @@ test('tarball contains every static file read at runtime', () => {
     'install.sh',
     'Dockerfile',
   ];
-  const gone = missing(required);
-  assert.deepEqual(gone, [], `static runtime files missing from tarball: ${gone.join(', ')}`);
+  const missingRuntimeFiles = missing(required);
+  assertEmpty(missingRuntimeFiles, 'static runtime files missing from tarball');
 });
 
 // ---------------------------------------------------------------------------
@@ -106,19 +109,24 @@ test('tarball contains every static file read at runtime', () => {
 
 test('tarball excludes dev-only and junk files', () => {
   const set = packFiles();
-  const bad = [...set].filter((f) =>
+  const filesThatMustNotShip = [...set].filter((f) =>
     f.startsWith('tests/') ||
     f.startsWith('docs/') ||
     f.startsWith('specs/') ||
     f.startsWith('.github/') ||
     f.startsWith('server/saved/') ||
     f.endsWith('.tgz') ||
+    // Stray docs inside an included directory (e.g. site/art/PROMPTS.md):
+    // the only .md files that may ship are the root README/CHANGELOG,
+    // prompts/ (which the server reads at runtime), and examples/ (docs
+    // for the shipped example clients).
+    (f.endsWith('.md') && f !== 'README.md' && f !== 'CHANGELOG.md' && !f.startsWith('prompts/') && !f.startsWith('examples/')) ||
     f === 'AGENTS.md' ||
     f === 'ROADMAP.md' ||
     f === 'GLOSSARY.md' ||
     f === '.gitignore' ||
     f === '.npmignore');
-  assert.deepEqual(bad, [], `files that must not ship: ${bad.join(', ')}`);
+  assertEmpty(filesThatMustNotShip, 'files that must not ship');
 });
 
 // ---------------------------------------------------------------------------
