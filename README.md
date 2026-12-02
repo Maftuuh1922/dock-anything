@@ -43,21 +43,60 @@ demo/index.html           self-contained demo page
 
 | Ribbon tab | Groups | Controls |
 |---|---|---|
-| **File** | — | Open, Save, Download |
+| **File** | — | New, New from Template, Open, Save, Download |
 | **Home** | Clipboard | Paste, Cut, Copy, Format Painter |
 | | Font | Font family, size, grow/shrink, **B** *I* <u>U</u> ~~S~~, x₂, x², font color, highlight, clear formatting |
 | | Paragraph | Bullets, numbering, indent ±, align left/center/right/justify, line spacing, shading |
-| | Styles | Normal · No Spacing · Heading 1–3 · Title gallery |
+| | Styles | Normal · No Spacing · Heading 1–3 · Title · Subtitle gallery |
 | | Editing | Find, Replace, Select All |
 | **Insert** | Table / Pages / Symbol | 8×8 table picker, page break, date, symbol palette |
+| | References | Footnote, Link, Table of Contents (insert or update) |
 | **Layout** | Page Setup | Margins (Normal/Narrow/Wide), orientation, Letter/A4, indent |
 | **Review** | Changes | Track Changes, Accept All, Reject All, Word Count |
-| **Help** | — | About, keyboard shortcuts |
+| **Help** | — | About, keyboard shortcuts (the real list) |
 
 Also: title bar with quick access (save/undo/redo), search, Comments/Editing/Share,
 status bar with **Page x of y**, **word count**, language and **zoom slider (50–200 %)**,
-Ctrl+B/I/U, Ctrl+Z/Y, Ctrl+F, Ctrl+H, Ctrl+S, and pagination that measures content and
-splits A4/Letter pages with real margins from `sectPr`.
+Ctrl+B/I/U, Ctrl+Z/Y, Ctrl+F, Ctrl+H, Ctrl+S, Ctrl+A (select all), and pagination
+that measures content and splits A4/Letter pages with real margins from `sectPr`.
+
+### New file
+
+**File → New** opens a blank document; **File → New from Template** lists the
+eight built-in templates (invoice, surat, laporan, CV, proposal, notulen,
+kontrak, SOP) and renders the chosen one from the server
+(`GET /api/v1/templates`, `POST /api/v1/templates/<name>`). If the current
+document has unsaved changes, the editor asks first: **Save** (downloads the
+old document when no save URL is configured — and only replaces it once the
+save actually lands; a failed save keeps the old document), **Discard**, or
+**Cancel**.
+A new document resets the undo/redo stacks, the chat, the selection, the
+dirty flag and the
+title (`Untitled document`), and dispatches a `dock:new` event. The title of
+a template document comes from the server filename, which is the slug of the
+template title (invoice → `faktur.docx`). A blank document in the editor is a
+single empty paragraph (the CLI's blank has a Title plus two empty paragraphs).
+Widget API:
+`dock.newDocument()` (blank) or `dock.newDocument({ template: 'invoice' })`;
+`dock.newDocument({ force: true })` skips the dirty check. CLI:
+`dock new <file.docx> [title]` creates a valid blank `.docx` (`dock verify`
+PASS) and `dock template <name> [out.docx]` renders a template.
+
+### Find & Replace (Search)
+
+Title-bar **Search** and Ctrl+F open Find; Ctrl+H opens Find + Replace.
+Find Next / Find Previous cycle through every match (wrapping around),
+**all matches are highlighted** in the canvas (the current one distinctly),
+the dialog shows the position as **n / N** (or `Not found`), typing the query
+re-highlights live, and typing in the document or closing the dialog clears
+the highlight. The highlight is visual only — saving never splits runs or
+changes text. **Replace** changes only the current match (then moves to the
+next; a replacement that contains the query is not re-found, and an empty
+replacement deletes the match); **Replace All** replaces every occurrence and
+reports how many (`Replaced N`). In Reviewing mode, Replace records the
+change as tracked: the insertion is marked and the replaced text is kept as
+a tracked deletion. Find covers body paragraphs (tables included); headers,
+footers and footnotes are not searched yet.
 
 ### Engine features behind it
 
@@ -528,13 +567,13 @@ If LibreOffice lives outside PATH, point at it with
 ## Tests
 
 Run the suite with `npm test` (exit 0), or one suite with
-`node tests/<suite>.test.mjs`. Counts below are from the test runs for this
-release (2 December 2026, branch `feat/v1.6.0-roadmap`) — real numbers, not
-copied from an older README.
+`node tests/<suite>.test.mjs`. Counts below are from the test runs for the
+unreleased `feat/new-file-canvas` branch (2 December 2026) — real numbers,
+not copied from an older README.
 
 | Suite | Checks | What it covers |
 |---|---|---|
-| engine | 31/31 | round-trip, fonts, spacing, lists, tables, page setup |
+| engine | 60/60 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace, marker preservation, Find/Replace-All agreement) |
 | MCP | 70/70 | real JSON-RPC, 26 tools, persisted Word edits |
 | API (REST) | 28/28 | render/convert/batch/chat/goal/bind/refresh + tenant auth |
 | CLI | 15/15 | generate/verify/goal/board/keys/embed and friends |
@@ -554,7 +593,7 @@ copied from an older README.
 | e2e | SKIP | no Playwright/Chromium in this environment |
 | fidelity | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
 | chat | 22/22 | AI chat: local intents, provider envelope, verify-before-save |
-| editor | 36/36 | editor widget in a DOM shim (ribbon, TOC, footnotes) |
+| editor | 169/169 | editor widget in a DOM shim (ribbon, TOC, footnotes, New file, Search, comments, footnote/link/TOC, tracked replace, highlight offsets, backdrop dismiss, template cache, all-buttons-wired audit) |
 | images | 62/62 | OOXML images as first-class model content |
 
 Universal import (branch `feat/universal-import`, full `npm test` run
@@ -564,7 +603,7 @@ pdf 9/9. Every claimed format has a real import test with verify PASS —
 see `examples/import-sample.md` for a PDF and an ODT import from a real run.
 | ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
 
-**Total: 708 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
+**Total: 870 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
 save path is cross-checked: ZIP integrity, XML well-formedness, and the
 presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
 

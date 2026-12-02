@@ -41,6 +41,7 @@
       words: 'Words', normal: 'Normal', noSpacing: 'No Spacing', heading1: 'Heading 1',
       heading2: 'Heading 2', heading3: 'Heading 3', title: 'Title', subtitle: 'Subtitle',
       findWhat: 'Find what', replaceWith: 'Replace with', findNext: 'Find Next',
+      findPrev: 'Find Previous', replaced: 'Replaced', matches: 'matches',
       replaceOne: 'Replace', replaceAll: 'Replace All', close: 'Close', portrait: 'Portrait',
       landscape: 'Landscape', letter: 'Letter', a4: 'A4', narrow: 'Narrow', wide: 'Wide',
       loading: 'Loading…', engineError: 'Failed to load document', shortcuts: 'Keyboard shortcuts',
@@ -70,6 +71,18 @@
       switchSavedButEnv: 'Saved, but the active brain stays',
       envOverrideNote: 'Some fields are overridden by environment variables (DOCK_AI_*); the saved value is ignored for those.',
       testOk: 'Connection OK', models: 'models',
+      new: 'New', newFromTemplate: 'New from Template', untitled: 'Untitled document',
+      discard: 'Discard', cancel: 'Cancel', unsavedTitle: 'Unsaved changes',
+      unsavedChanges: 'This document has unsaved changes. Save them before starting a new document?',
+      templatesFailed: 'Could not load templates', templateFailed: 'Could not load the template',
+      reviewingMode: 'Reviewing', noComments: 'No comments yet', addComment: 'Add a comment…',
+      add: 'Add', footnote: 'Footnote', footnoteText: 'Footnote text', insertLink: 'Link',
+      linkUrl: 'Link URL', tableOfContents: 'Table of Contents',
+      noHeadings: 'This document has no headings yet.', linkCopied: 'Link copied',
+      references: 'References',
+      shortcutsBody: 'Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+Z undo, Ctrl+Y redo, ' +
+        'Ctrl+F find, Ctrl+H replace, Ctrl+A select all, Ctrl+S save. ' +
+        'Use the ribbon tabs for styles, tables, images, and review tools.',
     },
     id: {
       save: 'Simpan', saved: 'Tersimpan', saving: 'Menyimpan…', failed: 'Gagal', open: 'Buka',
@@ -91,6 +104,7 @@
       words: 'Kata', normal: 'Normal', noSpacing: 'Tanpa Spasi', heading1: 'Judul 1',
       heading2: 'Judul 2', heading3: 'Judul 3', title: 'Judul Utama', subtitle: 'Subjudul',
       findWhat: 'Cari', replaceWith: 'Ganti dengan', findNext: 'Cari Berikutnya',
+      findPrev: 'Cari Sebelumnya', replaced: 'Diganti', matches: 'kecocokan',
       replaceOne: 'Ganti', replaceAll: 'Ganti Semua', close: 'Tutup', portrait: 'Potret',
       landscape: 'Lanskap', letter: 'Letter', a4: 'A4', narrow: 'Sempit', wide: 'Lebar',
       loading: 'Memuat…', engineError: 'Gagal memuat dokumen', shortcuts: 'Pintasan papan tombol',
@@ -121,6 +135,18 @@
       switchSavedButEnv: 'Tersimpan, tapi otak aktif tetap',
       envOverrideNote: 'Sebagian kolom ditimpa environment variable (DOCK_AI_*); nilai tersimpan diabaikan untuk kolom itu.',
       testOk: 'Koneksi OK', models: 'model',
+      new: 'Baru', newFromTemplate: 'Baru dari Template', untitled: 'Dokumen tanpa judul',
+      discard: 'Buang', cancel: 'Batal', unsavedTitle: 'Perubahan belum disimpan',
+      unsavedChanges: 'Dokumen ini ada perubahan yang belum disimpan. Simpan dulu sebelum membuat dokumen baru?',
+      templatesFailed: 'Template gagal dimuat', templateFailed: 'Template gagal dimuat',
+      reviewingMode: 'Meninjau', noComments: 'Belum ada komentar', addComment: 'Tambah komentar…',
+      add: 'Tambah', footnote: 'Catatan kaki', footnoteText: 'Isi catatan kaki', insertLink: 'Tautan',
+      linkUrl: 'URL tautan', tableOfContents: 'Daftar Isi',
+      noHeadings: 'Dokumen ini belum memiliki heading.', linkCopied: 'Tautan disalin',
+      references: 'Referensi',
+      shortcutsBody: 'Ctrl+B tebal, Ctrl+I miring, Ctrl+U garis bawah, Ctrl+Z urungkan, Ctrl+Y ulangi, ' +
+        'Ctrl+F cari, Ctrl+H ganti, Ctrl+A pilih semua, Ctrl+S simpan. ' +
+        'Gunakan tab ribbon untuk gaya, tabel, gambar, dan alat tinjau.',
     },
   };
 
@@ -148,6 +174,7 @@
     { id: 'Heading2', label: 'heading2', cls: 'h2' },
     { id: 'Heading3', label: 'heading3', cls: 'h2' },
     { id: 'Title', label: 'title', cls: 'title' },
+    { id: 'Subtitle', label: 'subtitle' },
   ];
 
   // --- icons (16px, stroke = currentColor) ----------------------------------
@@ -187,6 +214,11 @@
     save: svg('<path d="M3 2.5h8.5L13.5 4.5V13a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z"/><path d="M5 2.5v4h5v-4M5 13.5V9h6v4.5"/>'),
     download: svg('<path d="M8 2v8M5 7l3 3 3-3M3 13h10"/>'),
     open: svg('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 2H13a1 1 0 0 1 1 1v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5Z"/>'),
+    newDoc: svg('<rect x="2.5" y="2" width="8" height="12" rx="1"/><path d="M11.5 12h4M13.5 10v4"/>'),
+    template: svg('<rect x="3" y="2" width="10" height="12" rx="1"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>'),
+    footnote: svg('<rect x="3" y="2" width="10" height="12" rx="1"/><path d="M6 6h4M6 9h4M5 12h6"/>'),
+    link: svg('<path d="M6.5 9.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-1 1M9.5 6.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l1-1"/>'),
+    toc: svg('<path d="M3 4h2M3 8h2M3 12h2M7 4h6M7 8h6M7 12h6"/>'),
     track: svg('<path d="M3 8h10M8 3v10"/><circle cx="8" cy="8" r="5.5"/>'),
     chat: svg('<path d="M2.5 3h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 9h4"/>'),
     gear: svg('<circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3"/>'),
@@ -295,6 +327,15 @@
 .dock-menu{display:flex;flex-direction:column;min-width:190px}
 .dock-menu button{border:0;background:transparent;text-align:left;padding:7px 9px;border-radius:4px;font:inherit;font-size:12.5px;cursor:pointer}
 .dock-menu button:hover{background:var(--dk-hover)}
+.dock-template-item{border:0;background:transparent;text-align:left;padding:7px 9px;border-radius:4px;font:inherit;font-size:12.5px;cursor:pointer;display:block;width:100%}
+.dock-template-item:hover{background:var(--dk-hover)}
+.dock-findmark{background:#ffe58a;border-radius:2px}
+.dock-findmark-current{background:#ffb020;outline:1px solid #e07b00}
+.dock-find-count{font-size:11.5px;color:var(--dk-muted);min-height:15px;margin:2px 0}
+.dock-prompt-input{width:100%;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;margin:8px 0}
+.dock-comment-item{display:block;width:100%;border:0;background:transparent;text-align:left;padding:7px 9px;border-radius:4px;font:inherit;font-size:12.5px;cursor:pointer;white-space:normal}
+.dock-comment-item:hover{background:var(--dk-hover)}
+.dock-comment-input{flex:1;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;min-width:0}
 .dock-grid{display:grid;grid-template-columns:repeat(8,18px);gap:2px}
 .dock-grid i{width:18px;height:16px;border:1px solid #cfd3d8;border-radius:2px;cursor:pointer}
 .dock-grid i.on{background:#cfe0fb;border-color:#8ab4f8}
@@ -406,6 +447,7 @@
       chatUrl: d.chatUrl || '/api/v1/chat',
       importUrl: d.importUrl || '/api/v1/import',
       settingsUrl: d.settingsUrl || '/api/v1/settings/ai',
+      templatesUrl: d.templatesUrl || '/api/v1/templates',
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -426,10 +468,116 @@
     var spacer1 = h('div', 'spacer');
     var search = h('div', 'dock-search');
     search.innerHTML = IC.find + '<span>' + t.search + '</span>';
+    search.setAttribute('role', 'button');
+    search.tabIndex = 0;
+    search.addEventListener('click', function () { openFind(); });
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.preventDefault) e.preventDefault();
+        openFind();
+      }
+    });
     var commentsBtn = h('button', 'dock-tbtn', t.comments);
     var editingBtn = h('button', 'dock-tbtn', t.editingMode);
     var shareBtn = h('button', 'dock-tbtn', t.share);
     var avatar = h('div', 'dock-avatar', (cfg.userName || 'D')[0].toUpperCase());
+
+    // Comments panel: list the document's comments, jump to one, add a new
+    // comment at the current paragraph (last paragraph when no caret).
+    var commentsPop = popover(function (pop) {
+      var list = h('div', 'dock-menu');
+      var comments = state.doc ? (state.doc.comments || []) : [];
+      if (!comments.length) {
+        var empty = h('div', null, t.noComments);
+        empty.style.cssText = 'padding:7px 9px;font-size:12.5px;color:var(--dk-muted)';
+        list.appendChild(empty);
+      } else {
+        comments.forEach(function (c) {
+          var item = h('button', 'dock-comment-item',
+            (c.author || '') + ': ' + (DK.ops.commentText(state.doc, c.id) || ''));
+          item.type = 'button';
+          item.addEventListener('click', function () {
+            commentsPop.close();
+            jumpToComment(c.id);
+          });
+          list.appendChild(item);
+        });
+      }
+      var addRow = h('div', 'row');
+      var addInput = h('input', 'dock-comment-input');
+      addInput.type = 'text';
+      addInput.placeholder = t.addComment;
+      var addBtn = h('button', 'dock-btn primary', t.add);
+      addBtn.type = 'button';
+      addBtn.addEventListener('click', function () {
+        var text = (addInput.value || '').trim();
+        if (!text) return;
+        flush();
+        var block = selectedBlock();
+        if (!block) {
+          var all = DK.ops.allParagraphs(state.doc);
+          block = all.length ? all[all.length - 1].block : null;
+        }
+        if (!block) return;
+        snap();
+        DK.ops.addComment(state.doc, block.id, text, cfg.userName, {});
+        rerender();
+        setDirty(true);
+        commentsPop.close();
+        dispatch(el, 'dock:change', { reason: 'comment' });
+      });
+      addRow.append(addInput, addBtn);
+      pop.append(list, addRow);
+    });
+    commentsBtn.addEventListener('click', function () { commentsPop.toggle(commentsBtn); });
+
+    // Editing mode: Editing (track off) / Reviewing (track on). Shares the
+    // setter with the Review tab's Track Changes button.
+    var editingPop = popover(function (pop) {
+      var menu = h('div', 'dock-menu');
+      [[t.editingMode, false], [t.reviewingMode, true]].forEach(function (o) {
+        var b = h('button', null, (state.track === o[1] ? '✓ ' : '') + o[0]);
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          setTrack(o[1]);
+          editingPop.close();
+        });
+        menu.appendChild(b);
+      });
+      pop.appendChild(menu);
+    });
+    editingBtn.addEventListener('click', function () { editingPop.toggle(editingBtn); });
+
+    // Share: copy the page link; when the clipboard is unavailable, show
+    // the link so it can be copied by hand.
+    shareBtn.addEventListener('click', function () {
+      var url = (typeof location !== 'undefined' && location.href) ? location.href : '';
+      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+          setStatusHint(t.linkCopied);
+        }, function () {
+          showModal(t.share, url || cfg.fileName);
+        });
+      } else {
+        showModal(t.share, url || cfg.fileName);
+      }
+    });
+
+    function jumpToComment(id) {
+      var found = null;
+      DK.ops.allParagraphs(state.doc).forEach(function (e) {
+        if (found) return;
+        if ((e.block.runs || []).some(function (r) { return r.commentId === id; })) found = e.block;
+      });
+      if (!found) return;
+      var node = pages.querySelector('.dock-p[data-block-id="' + found.id + '"]');
+      if (node) {
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        node.focus();
+      }
+      restoreSelection(found.id, 0, 0);
+    }
+
     titlebar.append(appicon, docname, savehint, spacer1, search, commentsBtn, editingBtn, shareBtn, avatar);
 
     var tabs = h('div', 'dock-tabs');
@@ -1351,6 +1499,9 @@
           }
           if (n.nodeType !== 1) continue;
           if (n.classList && n.classList.contains('dock-listmark')) continue;
+          // Find highlights are visual only: walk through them with the
+          // surrounding format so flush() merges the text back into one run.
+          if (n.classList && n.classList.contains('dock-findmark')) { walk(n, fmt); continue; }
           if (n.tagName === 'BR') { runs.push(Object.assign({ text: '\n' }, fmt)); continue; }
           if (n.tagName === 'IMG') {
             var relId = n.dataset ? n.dataset.relId : null;
@@ -1942,7 +2093,14 @@
       insertImageFile(f);
       picInput.value = '';
     });
-    panels.insert.append(gTable.root, gPages.root, gSym.root, gPic.root);
+
+    var gRef = group(t.references, 300);
+    gRef.grow.append(
+      textBtn(IC.footnote, t.footnote, t.footnote, footnoteCmd),
+      textBtn(IC.link, t.insertLink, t.insertLink, linkCmd),
+      textBtn(IC.toc, t.tableOfContents, t.tableOfContents, tocCmd)
+    );
+    panels.insert.append(gTable.root, gPages.root, gSym.root, gPic.root, gRef.root);
 
     // --- LAYOUT -----------------------------------------------------------
 
@@ -2017,11 +2175,15 @@
     // --- REVIEW -----------------------------------------------------------
 
     var gChanges = group(t.changes, 320);
-    var trackBtn = textBtn(IC.track, t.trackChanges, t.trackChanges, function () {
-      state.track = !state.track;
+    function setTrack(on) {
+      state.track = !!on;
       trackBtn.setAttribute('aria-pressed', state.track ? 'true' : 'false');
       badge.textContent = state.track ? t.trackOn : '';
       badge.classList.toggle('on', state.track);
+      editingBtn.textContent = state.track ? t.reviewingMode : t.editingMode;
+    }
+    var trackBtn = textBtn(IC.track, t.trackChanges, t.trackChanges, function () {
+      setTrack(!state.track);
     });
     trackBtn.setAttribute('aria-pressed', state.track ? 'true' : 'false');
     var acceptBtn = textBtn(IC.accept, t.acceptAll, t.acceptAll, function () {
@@ -2041,20 +2203,62 @@
     var gCount = group(t.wordCount, 120);
     gCount.grow.appendChild(textBtn(IC.count, t.wordCount, t.wordCount, showWordCount));
     panels.review.append(gChanges.root, gCount.root);
+    setTrack(state.track); // mode button + badge follow data-track on load
 
     // --- HELP -------------------------------------------------------------
 
     var gHelp = group(t.help, 200);
     gHelp.grow.append(
       textBtn('?', t.about, t.about, function () { showModal(t.about, t.helpBody); }),
-      textBtn('⌨', t.shortcuts, t.shortcuts, function () { showModal(t.shortcuts, t.helpBody); })
+      textBtn('⌨', t.shortcuts, t.shortcuts, function () { showModal(t.shortcuts, t.shortcutsBody); })
     );
     panels.help.append(gHelp.root);
 
     // --- FILE -------------------------------------------------------------
 
     var gFile = group(t.file, 200);
+    var templateBtn = textBtn(IC.template, t.newFromTemplate, t.newFromTemplate,
+      function () { templatePop.toggle(templateBtn); });
+    // The template list is cached after the first successful load; a
+    // failed load is never cached, so the next open retries the server.
+    var templateCache = null;
+    var templatePop = popover(function (pop) {
+      var list = h('div', 'dock-menu');
+      pop.appendChild(list);
+      function renderTemplateList(templates) {
+        list.innerHTML = '';
+        (templates || []).forEach(function (tpl) {
+          var b = h('button', 'dock-template-item', tpl.label || tpl.id);
+          b.type = 'button';
+          b.addEventListener('click', function () {
+            templatePop.close();
+            newDocument({ template: tpl.id });
+          });
+          list.appendChild(b);
+        });
+        if (!list.childNodes.length) list.textContent = t.templatesFailed;
+      }
+      if (templateCache) { renderTemplateList(templateCache); return; }
+      var loading = h('div', null, t.loading);
+      loading.style.cssText = 'padding:7px 9px;font-size:12.5px;color:var(--dk-muted)';
+      list.appendChild(loading);
+      fetch(cfg.templatesUrl || '/api/v1/templates', { credentials: 'same-origin' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          templateCache = data.templates || [];
+          renderTemplateList(templateCache);
+        })
+        .catch(function () {
+          list.innerHTML = '';
+          list.textContent = t.templatesFailed;
+        });
+    });
     gFile.grow.append(
+      textBtn(IC.newDoc, t.new, t.new, function () { newDocument(); }),
+      templateBtn,
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload)
@@ -2214,6 +2418,74 @@
       setDirty(true);
     }
 
+    function footnoteCmd() {
+      var block = selectedBlock();
+      if (!block) {
+        var all = DK.ops.allParagraphs(state.doc);
+        block = all.length ? all[all.length - 1].block : null;
+      }
+      if (!block) return;
+      showPrompt(t.footnote, t.footnoteText, '', function (text) {
+        if (!text || !text.trim()) return;
+        flush();
+        snap();
+        DK.ops.addFootnote(state.doc, block.id, text.trim());
+        rerender();
+        setDirty(true);
+        dispatch(el, 'dock:change', { reason: 'footnote' });
+      });
+    }
+
+    function linkCmd() {
+      showPrompt(t.insertLink, t.linkUrl, 'https://', function (url) {
+        url = (url || '').trim();
+        if (!url) return;
+        flush();
+        var pEl = currentParagraphEl();
+        var block = pEl ? DK.ops.findBlockDeep(state.doc, pEl.dataset.blockId) : null;
+        var visible = block ? DK.ops.paragraphText(block).replace(/\n/g, '').trim() : '';
+        if (!visible) {
+          // Empty paragraph: the rendered <br> left a placeholder newline
+          // run; replace it with the linked URL instead of linking the
+          // newline. Marker runs (footnote/comment/image/field) are kept:
+          // the paragraph may hold references although it has no text.
+          if (block) {
+            snap();
+            var kept = (block.runs || []).filter(function (r) {
+              return !!(r.image ||
+                (r.footnoteId !== null && r.footnoteId !== undefined) ||
+                (r.commentId !== null && r.commentId !== undefined) ||
+                r.fldChar ||
+                (r.instrText !== null && r.instrText !== undefined));
+            });
+            block.runs = [{ text: url, link: url }].concat(kept);
+            rerender();
+            restoreSelection(block.id, url.length, url.length);
+            setDirty(true);
+            dispatch(el, 'dock:change', { reason: 'link' });
+          }
+          return;
+        }
+        // Selection (or the whole paragraph when the selection cannot be
+        // measured) gets the link; with no text to link, insert the URL
+        // itself as a linked run at the caret.
+        if (applyRunAttr({ link: url })) return;
+        insertText(url, { link: url });
+        dispatch(el, 'dock:change', { reason: 'link' });
+      });
+    }
+
+    function tocCmd() {
+      flush();
+      var heads = DK.ops.headings(state.doc);
+      if (!heads.length) { showModal(t.tableOfContents, t.noHeadings); return; }
+      snap();
+      DK.ops.updateToc(state.doc); // inserts when missing, rebuilds when present
+      rerender();
+      setDirty(true);
+      dispatch(el, 'dock:change', { reason: 'toc' });
+    }
+
     // Insert a picture file at the caret's paragraph (or at the end when
     // nothing is selected). The same ops.insertImage the CLI and MCP use,
     // so the result is identical on every surface.
@@ -2242,7 +2514,7 @@
       }));
     }
 
-    function insertText(text) {
+    function insertText(text, attrs) {
       var pEl = currentParagraphEl();
       if (!pEl) return;
       flush();
@@ -2267,6 +2539,7 @@
       var run = { text: text };
       ['bold', 'italic', 'underline', 'strike', 'color', 'size', 'font', 'highlight']
         .forEach(function (k) { if (proto[k]) run[k] = proto[k]; });
+      if (attrs) Object.assign(run, attrs);
       if (state.track) { run.insAuthor = cfg.userName; run.insDate = new Date().toISOString(); }
       block.runs = before.concat([run], after);
       rerender();
@@ -2362,61 +2635,247 @@
     }
 
     // --- find & replace ---------------------------------------------------
+    // Real nodes (not innerHTML) so the dialog is drivable in tests and by
+    // assistive tech. Find state: matches from DK.ops.findInDoc, the current
+    // index, and anchorPos — the global offset of the last shown match, so
+    // next/prev survive a re-scan after an edit.
 
     var dialog = h('div', 'dock-dialog');
-    dialog.innerHTML =
-      '<h4>' + t.find + ' / ' + t.replace + '</h4>' +
-      '<label>' + t.findWhat + '</label><input class="find-in" type="text">' +
-      '<label>' + t.replaceWith + '</label><input class="repl-in" type="text">' +
-      '<div class="row">' +
-      '<button class="dock-btn primary" data-act="next">' + t.findNext + '</button>' +
-      '<button class="dock-btn" data-act="one">' + t.replaceOne + '</button>' +
-      '<button class="dock-btn" data-act="all">' + t.replaceAll + '</button>' +
-      '<button class="dock-btn" data-act="close">' + t.close + '</button></div>';
+    var findTitle = h('h4', null, t.find + ' / ' + t.replace);
+    var findLbl = h('label', null, t.findWhat);
+    var findIn = h('input', 'find-in');
+    findIn.type = 'text';
+    var replLbl = h('label', null, t.replaceWith);
+    var replIn = h('input', 'repl-in');
+    replIn.type = 'text';
+    var findCount = h('div', 'dock-find-count', '');
+    var findRow = h('div', 'row');
+    function dlgBtn(cls, label, act) {
+      var b = h('button', cls, label);
+      b.type = 'button';
+      b.setAttribute('data-act', act);
+      return b;
+    }
+    findRow.append(
+      dlgBtn('dock-btn primary', t.findNext, 'next'),
+      dlgBtn('dock-btn', t.findPrev, 'prev'),
+      dlgBtn('dock-btn', t.replaceOne, 'one'),
+      dlgBtn('dock-btn', t.replaceAll, 'all'),
+      dlgBtn('dock-btn', t.close, 'close')
+    );
+    dialog.append(findTitle, findLbl, findIn, replLbl, replIn, findCount, findRow);
     canvas.appendChild(dialog);
-    var findIn = dialog.querySelector('.find-in');
-    var replIn = dialog.querySelector('.repl-in');
+
+    var findState = { matches: [], current: -1, anchorPos: -1 };
 
     function openFind() { dialog.classList.add('on'); findIn.focus(); findIn.select(); }
     function openFindReplace() { dialog.classList.add('on'); findIn.focus(); }
 
-    dialog.addEventListener('click', function (e) {
-      var act = e.target instanceof HTMLElement ? e.target.getAttribute('data-act') : null;
-      if (!act) return;
-      if (act === 'close') { dialog.classList.remove('on'); return; }
-      var find = findIn.value;
-      if (!find) return;
-      flush();
-      if (act === 'next') {
-        if (!findNextOccurrence(find)) setStatusHint(t.notFound);
-        return;
+    function closeFind() {
+      dialog.classList.remove('on');
+      clearFindMarks();
+      findState.matches = [];
+      findState.current = -1;
+      findState.anchorPos = -1;
+      findCount.textContent = '';
+    }
+
+    function refreshMatches() {
+      var q = findIn.value;
+      findState.matches = q ? DK.ops.findInDoc(state.doc, q) : [];
+    }
+
+    // Unwrap every highlight span, moving its text back into place. The
+    // paragraph text is unchanged; flush() merges the runs back.
+    function clearFindMarks() {
+      pages.querySelectorAll('.dock-findmark').forEach(function (m) {
+        var parent = m.parentNode;
+        if (!parent) return;
+        while (m.childNodes.length) parent.insertBefore(m.childNodes[0], m);
+        parent.removeChild(m);
+      });
+    }
+
+    function wrapTextNodeSegments(tn, segs) {
+      var text = tn.nodeValue || '';
+      var parent = tn.parentNode;
+      if (!parent) return;
+      var frag = [];
+      var at = 0;
+      segs.forEach(function (seg) {
+        if (seg.s > at) frag.push(document.createTextNode(text.slice(at, seg.s)));
+        var mark = document.createElement('span');
+        mark.className = 'dock-findmark' + (seg.current ? ' dock-findmark-current' : '');
+        mark.appendChild(document.createTextNode(text.slice(seg.s, seg.e)));
+        frag.push(mark);
+        at = seg.e;
+      });
+      if (at < text.length) frag.push(document.createTextNode(text.slice(at)));
+      frag.forEach(function (n) { parent.insertBefore(n, tn); });
+      parent.removeChild(tn);
+    }
+
+    // Text inside these spans is not searchable text, so it must not count
+    // toward match offsets — otherwise the highlight lands on the wrong
+    // characters (list labels, tracked deletions, footnote/comment markers).
+    var FIND_SKIP_CLASSES = ['dock-findmark', 'dock-listmark', 'dock-del', 'dock-fnmark', 'dock-cmark'];
+    function findSkipNode(el) {
+      if (!el.classList) return false;
+      for (var i = 0; i < FIND_SKIP_CLASSES.length; i++) {
+        if (el.classList.contains(FIND_SKIP_CLASSES[i])) return true;
       }
+      return false;
+    }
+
+    function wrapMatchesInParagraph(pEl, matches) {
+      var nodes = [];
+      (function collect(n) {
+        for (var i = 0; i < n.childNodes.length; i++) {
+          var c = n.childNodes[i];
+          if (c.nodeType === 3) nodes.push(c);
+          else if (c.nodeType === 1 && !findSkipNode(c)) collect(c);
+        }
+      })(pEl);
+      var offset = 0;
+      nodes.forEach(function (tn) {
+        var len = (tn.nodeValue || '').length;
+        var segs = [];
+        matches.forEach(function (m) {
+          var s = Math.max(m.start, offset) - offset;
+          var e = Math.min(m.end, offset + len) - offset;
+          if (s < e) segs.push({ s: s, e: e, current: m.current });
+        });
+        if (segs.length) wrapTextNodeSegments(tn, segs);
+        offset += len;
+      });
+    }
+
+    function markMatches() {
+      clearFindMarks();
+      if (!findState.matches.length) return;
+      var byBlock = {};
+      findState.matches.forEach(function (m, i) {
+        (byBlock[m.blockId] = byBlock[m.blockId] || [])
+          .push({ start: m.start, end: m.end, current: i === findState.current });
+      });
+      Object.keys(byBlock).forEach(function (blockId) {
+        var node = pages.querySelector('.dock-p[data-block-id="' + blockId + '"]');
+        if (node) wrapMatchesInParagraph(node, byBlock[blockId]);
+      });
+    }
+
+    function goToMatch(dir) {
+      var q = findIn.value;
+      if (!q) { clearFindMarks(); findCount.textContent = ''; return false; }
+      flush();
+      refreshMatches();
+      if (!findState.matches.length) {
+        findState.current = -1;
+        findState.anchorPos = -1;
+        clearFindMarks();
+        findCount.textContent = t.notFound;
+        setStatusHint(t.notFound);
+        return false;
+      }
+      var idx = -1;
+      var i;
+      if (dir > 0) {
+        for (i = 0; i < findState.matches.length; i++) {
+          if (findState.matches[i].pos > findState.anchorPos) { idx = i; break; }
+        }
+        if (idx === -1) idx = 0; // wrap to the first match
+      } else {
+        for (i = findState.matches.length - 1; i >= 0; i--) {
+          if (findState.matches[i].pos < findState.anchorPos) { idx = i; break; }
+        }
+        if (idx === -1) idx = findState.matches.length - 1; // wrap to the last match
+      }
+      findState.current = idx;
+      findState.anchorPos = findState.matches[idx].pos;
+      markMatches();
+      var m = findState.matches[idx];
+      var node = pages.querySelector('.dock-p[data-block-id="' + m.blockId + '"]');
+      if (node) {
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        node.focus();
+      }
+      restoreSelection(m.blockId, m.start, m.end);
+      findCount.textContent = (idx + 1) + ' / ' + findState.matches.length;
+      return true;
+    }
+
+    function replaceCurrentMatch() {
+      var q = findIn.value;
+      if (!q) return false;
+      flush();
+      refreshMatches();
+      if (!findState.matches.length) {
+        findCount.textContent = t.notFound;
+        setStatusHint(t.notFound);
+        return false;
+      }
+      var idx = findState.current;
+      if (idx < 0 || idx >= findState.matches.length) idx = 0;
+      var m = findState.matches[idx];
       snap();
-      DK.ops.replaceInDoc(state.doc, find, replIn.value, {
-        all: act === 'all',
+      DK.ops.replaceRange(state.doc, m.blockId, m.start, m.end, replIn.value, {
         trackInsert: state.track, trackDelete: state.track, author: cfg.userName,
       });
       rerender();
       setDirty(true);
       dispatch(el, 'dock:change', { reason: 'replace' });
+      // Continue after the inserted text so a replacement that contains the
+      // query is not immediately re-found.
+      findState.anchorPos = m.pos + replIn.value.length;
+      findState.current = -1;
+      goToMatch(1);
+      return true;
+    }
+
+    // Live highlight while typing the query.
+    findIn.addEventListener('input', function () {
+      var q = findIn.value;
+      if (!q) {
+        clearFindMarks();
+        findState.matches = [];
+        findState.current = -1;
+        findState.anchorPos = -1;
+        findCount.textContent = '';
+        return;
+      }
+      flush();
+      refreshMatches();
+      findState.current = -1;
+      findState.anchorPos = -1;
+      markMatches();
+      findCount.textContent = findState.matches.length
+        ? findState.matches.length + ' ' + t.matches
+        : t.notFound;
     });
 
-    function findNextOccurrence(find) {
-      var entries = DK.ops.allParagraphs(state.doc);
-      for (var i = 0; i < entries.length; i++) {
-        var block = entries[i].block;
-        var text = DK.ops.paragraphText(block);
-        var idx = text.toLowerCase().indexOf(find.toLowerCase());
-        if (idx === -1) continue;
-        var node = pages.querySelector('.dock-p[data-block-id="' + block.id + '"]');
-        if (!node) continue;
-        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        node.focus();
-        restoreSelection(block.id, idx, idx + find.length);
-        return true;
-      }
-      return false;
-    }
+    dialog.addEventListener('click', function (e) {
+      var act = e.target && e.target.getAttribute ? e.target.getAttribute('data-act') : null;
+      if (!act) return;
+      if (act === 'close') { closeFind(); return; }
+      var find = findIn.value;
+      if (!find) return;
+      if (act === 'next') { goToMatch(1); return; }
+      if (act === 'prev') { goToMatch(-1); return; }
+      if (act === 'one') { replaceCurrentMatch(); return; }
+      flush();
+      snap();
+      var count = DK.ops.replaceInDoc(state.doc, find, replIn.value, {
+        all: true,
+        trackInsert: state.track, trackDelete: state.track, author: cfg.userName,
+      });
+      rerender();
+      setDirty(true);
+      findState.matches = [];
+      findState.current = -1;
+      findState.anchorPos = -1;
+      findCount.textContent = t.replaced + ' ' + count;
+      dispatch(el, 'dock:change', { reason: 'replace' });
+    });
 
     function selectAllText() {
       flush();
@@ -2468,16 +2927,82 @@
     var modalBody = h('p');
     var modalRow = h('div', 'row');
     var modalOk = h('button', 'dock-btn primary', t.ok);
+    var promptInput = h('input', 'dock-prompt-input');
+    promptInput.type = 'text';
     modalRow.appendChild(modalOk);
     modalCard.append(modalTitle, modalBody, modalRow);
     modal.appendChild(modalCard);
     el.appendChild(modal);
     modalOk.addEventListener('click', function () { modal.classList.remove('on'); });
-    modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('on'); });
+    // Confirm dialogs resolve a promise (New with unsaved changes): a
+    // backdrop click must resolve it too, or the promise never settles.
+    var modalOnDismiss = null;
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) {
+        modal.classList.remove('on');
+        if (modalOnDismiss) { var d = modalOnDismiss; modalOnDismiss = null; d(); }
+      }
+    });
+
+    function detachPromptInput() {
+      if (promptInput.parentNode) promptInput.parentNode.removeChild(promptInput);
+    }
 
     function showModal(title, body) {
+      detachPromptInput();
+      modalOnDismiss = null;
       modalTitle.textContent = title;
       modalBody.textContent = body;
+      modalRow.innerHTML = '';
+      modalRow.appendChild(modalOk);
+      modal.classList.add('on');
+    }
+
+    // Prompt dialog (footnote text, link URL): the modal shell with a text
+    // input. OK runs onOk(value); Cancel just closes. Empty input cancels
+    // silently — callers decide what an empty value means.
+    function showPrompt(title, label, initial, onOk) {
+      detachPromptInput();
+      modalOnDismiss = null;
+      modalTitle.textContent = title;
+      modalBody.textContent = label;
+      modalRow.innerHTML = '';
+      promptInput.value = initial || '';
+      var okBtn = h('button', 'dock-btn primary', t.ok);
+      var cancelBtn = h('button', 'dock-btn', t.cancel);
+      okBtn.type = 'button';
+      cancelBtn.type = 'button';
+      okBtn.addEventListener('click', function () {
+        modal.classList.remove('on');
+        onOk(promptInput.value);
+      });
+      cancelBtn.addEventListener('click', function () { modal.classList.remove('on'); });
+      modalRow.append(okBtn, cancelBtn);
+      modalCard.insertBefore(promptInput, modalRow);
+      modal.classList.add('on');
+      promptInput.focus();
+      promptInput.select();
+    }
+
+    // Confirm dialog with several actions (New with unsaved changes):
+    // each button closes the modal, then runs its action. onDismiss runs
+    // when the modal is closed without any button (backdrop click).
+    function showConfirm(title, body, buttons, onDismiss) {
+      detachPromptInput();
+      modalOnDismiss = (typeof onDismiss === 'function') ? onDismiss : null;
+      modalTitle.textContent = title;
+      modalBody.textContent = body;
+      modalRow.innerHTML = '';
+      buttons.forEach(function (b) {
+        var btn = h('button', 'dock-btn' + (b.primary ? ' primary' : ''), b.label);
+        btn.type = 'button';
+        btn.addEventListener('click', function () {
+          modal.classList.remove('on');
+          modalOnDismiss = null;
+          b.onClick();
+        });
+        modalRow.appendChild(btn);
+      });
       modal.classList.add('on');
     }
 
@@ -2503,13 +3028,17 @@
 
     // --- save / download --------------------------------------------------
 
+    // Returns a promise resolving to true when the document was actually
+    // saved (downloaded when there is no save URL), false on failure, so
+    // callers such as the New-file dirty check can keep the old document
+    // instead of discarding it after a failed save.
     function doSave() {
-      if (!state.doc) return;
-      if (!cfg.saveUrl) { doDownload(); return; }
+      if (!state.doc) return Promise.resolve(false);
+      if (!cfg.saveUrl) return doDownload();
       el.setAttribute('data-dock-save', 'saving');
       savehint.textContent = t.saving;
       flush();
-      DK.docx.serializeDocx(state.doc).then(function (bytes) {
+      return DK.docx.serializeDocx(state.doc).then(function (bytes) {
         return fetch(cfg.saveUrl, {
           method: 'POST',
           headers: {
@@ -2527,17 +3056,19 @@
         el.setAttribute('data-dock-save', 'saved');
         savehint.textContent = t.saved;
         dispatch(el, 'dock:save', { response: json });
+        return true;
       }).catch(function (err) {
         el.setAttribute('data-dock-save', 'error');
         savehint.textContent = t.failed;
         dispatch(el, 'dock:error', { phase: 'save', error: err });
+        return false;
       });
     }
 
     function doDownload() {
-      if (!state.doc) return;
+      if (!state.doc) return Promise.resolve(false);
       flush();
-      DK.docx.serializeDocx(state.doc).then(function (bytes) {
+      return DK.docx.serializeDocx(state.doc).then(function (bytes) {
         var blob = new Blob([bytes], {
           type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         });
@@ -2549,8 +3080,10 @@
         a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
         dispatch(el, 'dock:download', {});
+        return true;
       }).catch(function (err) {
         dispatch(el, 'dock:error', { phase: 'download', error: err });
+        return false;
       });
     }
 
@@ -2568,11 +3101,35 @@
       else if (k === 'b') { e.preventDefault(); toggleInline('bold'); }
       else if (k === 'i') { e.preventDefault(); toggleInline('italic'); }
       else if (k === 'u') { e.preventDefault(); toggleInline('underline'); }
-      else if (k === 'a' && currentParagraphEl()) { e.preventDefault(); selectAllText(); }
+      else if (k === 'a') {
+        // Select-all works wherever focus sits inside the editor — including
+        // the shell/canvas with no caret in any paragraph — but never hijack
+        // typing inside a form field (find/replace inputs, chat input).
+        var tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        selectAllText();
+      }
     });
 
-    canvas.addEventListener('input', function () {
+    canvas.addEventListener('input', function (e) {
+      // The Find dialog lives inside the canvas: typing a query must not
+      // mark the document dirty or clear the highlight it just built.
+      var node = e.target;
+      var inDoc = false;
+      while (node) {
+        if (node.classList && node.classList.contains('dock-p')) { inDoc = true; break; }
+        node = node.parentNode;
+      }
+      if (!inDoc) return;
       if (!state.dirty) setDirty(true);
+      if (findState.matches.length) {
+        clearFindMarks();
+        findState.matches = [];
+        findState.current = -1;
+        findState.anchorPos = -1;
+        findCount.textContent = '';
+      }
       dispatch(el, 'dock:change', { reason: 'input' });
     });
 
@@ -2586,6 +3143,109 @@
         entries: new Map(),
         rootAttrs: [['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main']],
       };
+    }
+
+    // --- new document -------------------------------------------------------
+    // Blank or from a template. Resets everything that belongs to the old
+    // document: undo/redo stacks, chat, dirty flag, title. Returns a promise
+    // that resolves to true once the new document is in place (false when
+    // the user cancels, or the template fails to load).
+
+    function applyNewDoc(doc, fileName, templateId) {
+      state.doc = doc;
+      if (fileName) {
+        cfg.fileName = fileName;
+        docname.textContent = fileName.replace(/\.docx$/i, '');
+      }
+      state.history.length = 0;
+      state.future.length = 0;
+      updateUndoButtons();
+      chatHistory.length = 0;
+      chatMsgs.innerHTML = '';
+      chatAddMsg(t.chatEmpty, 'sys');
+      setDirty(false);
+      // Find state belongs to the old document: close the dialog, clear
+      // the query, the count and the highlight (the old matches reference
+      // block ids that no longer exist).
+      closeFind();
+      findIn.value = '';
+      // The old selection points at DOM nodes that rerender() is about to
+      // remove; clear it so it cannot leak into the new document.
+      try {
+        var sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      } catch (e) { /* no selection to clear */ }
+      rerender();
+      el.setAttribute('data-dock-state', 'ready');
+      dispatch(el, 'dock:new', { template: templateId || null });
+    }
+
+    function fileNameFromTemplateRes(res, fallbackId) {
+      var disp = '';
+      try { disp = (res.headers && res.headers.get) ? (res.headers.get('content-disposition') || '') : ''; } catch (e) { /* ignore */ }
+      // RFC 5987 filename* (non-ASCII names) wins over plain filename=.
+      var mStar = /filename\*\s*=\s*([^;]+)/i.exec(disp);
+      if (mStar) {
+        var raw = mStar[1].trim().replace(/^"|"$/g, '');
+        var parts = raw.split("''");
+        var enc = parts.length === 2 ? parts[1] : raw;
+        try { return decodeURIComponent(enc); } catch (e) { return enc; }
+      }
+      var m = /filename\s*=\s*"?([^";]+)"?/.exec(disp);
+      if (m) return m[1];
+      var id = String(fallbackId || 'document');
+      return id.charAt(0).toUpperCase() + id.slice(1) + '.docx';
+    }
+
+    function loadTemplateDoc(name) {
+      var url = (cfg.templatesUrl || '/api/v1/templates') + '/' + encodeURIComponent(name);
+      return fetch(url, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: '{}',
+      })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.arrayBuffer()
+            .then(function (buf) { return DK.docx.parseDocx(new Uint8Array(buf)); })
+            .then(function (doc) { return { doc: doc, fileName: fileNameFromTemplateRes(res, name) }; });
+        })
+        .then(function (r) {
+          applyNewDoc(r.doc, r.fileName, name);
+          return true;
+        })
+        .catch(function (err) {
+          dispatch(el, 'dock:error', { phase: 'new-template', error: err });
+          showModal(t.templateFailed, err.message);
+          return false;
+        });
+    }
+
+    function finishNew(opts) {
+      if (opts.template) return loadTemplateDoc(opts.template);
+      applyNewDoc(blankDoc(), t.untitled + '.docx', null);
+      return Promise.resolve(true);
+    }
+
+    function newDocument(opts) {
+      opts = opts || {};
+      if (state.dirty && !opts.force) {
+        return new Promise(function (resolve) {
+          showConfirm(t.unsavedTitle, t.unsavedChanges, [
+            { label: t.save, primary: true, onClick: function () {
+              // Only replace the document once the save actually landed;
+              // a failed save keeps the old document (still dirty) so
+              // nothing is lost.
+              doSave().then(function (ok) {
+                if (ok) finishNew(opts).then(resolve);
+                else resolve(false);
+              });
+            } },
+            { label: t.discard, onClick: function () { finishNew(opts).then(resolve); } },
+            { label: t.cancel, onClick: function () { resolve(false); } },
+          ], function () { resolve(false); });
+        });
+      }
+      return finishNew(opts);
     }
 
     function load() {
@@ -2627,6 +3287,7 @@
       get pageCount() { return state.pageCount; },
       save: doSave,
       download: doDownload,
+      newDocument: newDocument,
       undo: undo,
       redo: redo,
       insertImage: insertImageFile,
