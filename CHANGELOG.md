@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.3 — 2026-12-02
+
+### Fixed
+- **Installer picked the previous release.** GitHub's `releases/latest` redirect is CDN-cached;
+  without a cache-buster the script installed `v1.6.1` right after `v1.6.2` shipped. The redirect
+  is now requested with `Cache-Control: no-cache` and a timestamp, so `install.sh` lands on the
+  newest tag.
+
+
 ## 1.6.2 — 2026-12-02
 
 ### Fixed

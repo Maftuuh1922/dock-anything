@@ -38,7 +38,8 @@ if [ "$VERSION" = "latest" ]; then
       }).on("error",()=>process.exit(1));' 2>/dev/null || true)"
   if [ -z "$ASSET" ]; then
     # The API is rate-limited for anonymous callers; the release redirect is not.
-    TAG="$(curl -sI "https://github.com/$REPO/releases/latest" | tr -d '\r' | awk -F'/tag/' '/^location:/{print $2}')"
+    TAG="$(curl -sI -H 'Cache-Control: no-cache' "https://github.com/$REPO/releases/latest?cb=$(date +%s)" \
+      | tr -d '\r' | awk -F'/tag/' '/^location:/{print $2}')" 
     [ -n "$TAG" ] || die "could not resolve the latest release tag"
     ASSET="https://github.com/$REPO/releases/download/$TAG/dock-anything-${TAG#v}.tgz"
   fi
