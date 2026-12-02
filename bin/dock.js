@@ -77,6 +77,12 @@
  *                                  installed — PDF is optional, the core
  *                                  stays zero-dependency
  *   dock export presets            list export formats
+ *   dock import <file> [out.docx] [--json] [--force] [--renderer <bin>]
+ *                                  universal import: pdf, docx, odt, rtf,
+ *                                  doc, txt, md, csv, html -> one clean,
+ *                                  verified .docx (PDF/ODT/RTF/DOC via an
+ *                                  external converter, LibreOffice
+ *                                  headless); writes only on verify PASS
  *   dock document import <file.md|csv|html|txt> [-o file.docx]
  *   dock document new|open|save|info|json <file.docx>
  *   dock review accept|reject <file.docx>
@@ -1191,6 +1197,55 @@ async function main() {
       return;
     }
     throw new Error('usage: dock export render <file.docx> <out> [--format md|html] | dock export pdf <file.docx> [out.pdf] [--renderer <bin>] [--json] | dock export presets');
+  }
+
+  if (cmd === 'import') {
+    // Universal import (lib/import.js): any supported file in, one clean
+    // verified .docx out. The verify gate lives in the module — this
+    // handler only reports it (and --force is the explicit override).
+    const IMPORT = require(path.join(ROOT, 'lib', 'import.js'));
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock import <file> [out.docx] [--json] [--force] [--renderer <bin>]');
+    const outArg = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : null;
+    const out = path.resolve(arg('--out', arg('-o', outArg || IMPORT.defaultOut(file))));
+    const asJson = flag('--json');
+    if (dryRun(`import ${path.relative(process.cwd(), path.resolve(file))} → ${path.relative(process.cwd(), out)}`)) return;
+    let result;
+    try {
+      result = await IMPORT.importFile(path.resolve(file), out, {
+        force: flag('--force'),
+        renderer: arg('--renderer'),
+      });
+    } catch (e) {
+      if (e && (e.code === 'CONVERTER_MISSING' || e.code === 'IMPORT_FAILED' || e.code === 'VERIFY_FAILED')) {
+        if (asJson) {
+          console.log(JSON.stringify({
+            ok: false, file: path.resolve(file), out,
+            error: e.message, code: e.code,
+            verify: e.verify ? { ok: e.verify.ok, checks: e.verify.checks } : null,
+          }, null, 2));
+          process.exitCode = 1;
+          return;
+        }
+        console.error(e.message);
+        if (e.verify) console.error(REPORT.formatReport({ file: path.resolve(file), ok: false, checks: e.verify.checks }));
+        process.exitCode = 1;
+        return;
+      }
+      throw e;
+    }
+    if (asJson) {
+      console.log(JSON.stringify({
+        ok: true, file: result.file, out: result.out, format: result.format,
+        via: result.via, bytes: result.bytes, verify: result.verify,
+        structure: result.structure, renderer: result.renderer,
+      }, null, 2));
+    } else {
+      const s = result.structure;
+      console.log(`import → ${path.relative(process.cwd(), result.out)} (${num(result.bytes)} bytes · ${s.blocks} blocks · verify: ${result.verify.ok ? 'PASS' : 'FAIL (forced)'})`);
+      console.log(`struktur: ${s.paragraphs} paragraf, ${s.headings[1] + s.headings[2] + s.headings[3]} heading, ${s.lists} list, ${s.tables} tabel, ${s.images} gambar (via ${result.via}${result.renderer ? ', ' + result.renderer : ''})`);
+    }
+    return;
   }
 
   if (cmd === 'document') {
