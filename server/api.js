@@ -110,21 +110,53 @@ function sendArtifact(res, artifact, name) {
   res.end(body);
 }
 
+// The block schema (B.SCHEMA) is a JSON Schema with its own $defs; embedded
+// under components.schemas.Document, its '#/$defs/...' refs would dangle
+// from the OpenAPI root, and a code generator would fail on them. Hoist
+// the defs to components.schemas and rewrite the refs, so the document
+// validates. GET /api/v1/schema still serves the untouched JSON Schema.
+function openApiDocumentSchemas() {
+  const clone = JSON.parse(JSON.stringify(B.SCHEMA));
+  const defs = clone.$defs || {};
+  delete clone.$defs;
+  const rewrite = (node) => {
+    if (Array.isArray(node)) { node.forEach(rewrite); return; }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) {
+        if (k === '$ref' && typeof v === 'string' && v.startsWith('#/$defs/')) {
+          node[k] = '#/components/schemas/' + v.slice('#/$defs/'.length);
+        } else rewrite(v);
+      }
+    }
+  };
+  rewrite(clone);
+  const schemas = { Document: clone };
+  for (const [name, def] of Object.entries(defs)) {
+    const d = JSON.parse(JSON.stringify(def));
+    rewrite(d);
+    schemas[name] = d;
+  }
+  return schemas;
+}
+
 const OPENAPI = {
   openapi: '3.1.0',
   info: {
     title: 'DockAnything API',
     version: VERSION,
-    description: 'One JSON document spec in; DOCX, HTML, Markdown or normalised JSON out. Own OOXML engine, zero dependencies.',
+    description: 'One JSON document spec in; DOCX, HTML, Markdown or normalised JSON out. Own OOXML engine, zero dependencies. When tenant keys exist (dock keys create), send one per request as Authorization: Bearer <key> or X-API-Key: <key> — see securitySchemes.',
     license: { name: 'MIT' },
   },
   servers: [{ url: '/api/v1' }],
   paths: {
-    '/health': { get: { responses: { 200: { description: 'Service info' } } } },
-    '/schema': { get: { responses: { 200: { description: 'Block spec JSON Schema' } } } },
+    '/health': { get: { operationId: 'getHealth', responses: { 200: { description: 'Service info' } } } },
+    '/schema': { get: { operationId: 'getSchema', responses: { 200: { description: 'Block spec JSON Schema' } } } },
+    '/openapi.json': { get: { operationId: 'getOpenApi', responses: { 200: { description: 'This OpenAPI document' } } } },
     '/render': {
       post: {
         summary: 'Render a document spec to a file',
+        operationId: 'renderDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         parameters: [{ name: 'format', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Document' } } } },
         responses: { 200: { description: 'Rendered file' }, 400: { description: 'Bad spec' } },
@@ -133,6 +165,8 @@ const OPENAPI = {
     '/convert': {
       post: {
         summary: 'Convert markdown, CSV, HTML or text into a document',
+        operationId: 'convertDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         parameters: [
           { name: 'from', in: 'query', schema: { enum: ['md', 'csv', 'html', 'txt'] } },
           { name: 'to', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } },
@@ -144,14 +178,18 @@ const OPENAPI = {
     '/batch': {
       post: {
         summary: 'Render many documents into one zip',
+        operationId: 'batchRender',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { format: { type: 'string' }, documents: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, spec: { $ref: '#/components/schemas/Document' } } } } } } } } },
         responses: { 200: { description: 'application/zip' } },
       },
     },
     '/chat': {
-      get: { summary: 'Chat capability probe: {mode: provider|local, model}', responses: { 200: { description: 'Capability probe (no key detail)' } } },
+      get: { summary: 'Chat capability probe: {mode: provider|local, model}', operationId: 'getChatCapabilities', security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }], responses: { 200: { description: 'Capability probe (no key detail)' } } },
       post: {
         summary: 'Chat with a document: {spec|file|docx_base64, message, history?}',
+        operationId: 'chatDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { spec: { $ref: '#/components/schemas/Document' }, file: { type: 'string' }, docx_base64: { type: 'string' }, message: { type: 'string' }, history: { type: 'array' } } } } } },
         responses: { 200: { description: 'Reply + applied actions + verify + updated doc' }, 400: { description: 'Bad input' }, 422: { description: 'Verify failed — nothing saved' } },
       },
@@ -159,6 +197,8 @@ const OPENAPI = {
     '/goal': {
       post: {
         summary: 'Run the goal loop: {goal, file?, max_iterations?} → generate → verify → fix → verify + final report',
+        operationId: 'runGoal',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { goal: { type: 'string' }, file: { type: 'string' }, max_iterations: { type: 'number' } } } } } },
         responses: { 200: { description: 'Loop report + docx_base64 (ok is the verify verdict, false when the loop stopped at the limit or with no fix)' }, 400: { description: 'Missing goal or escaping file' }, 422: { description: 'Goal cannot be generated (no model/provider)' } },
       },
@@ -166,6 +206,8 @@ const OPENAPI = {
     '/bind': {
       post: {
         summary: 'Bind a block to a data source: {file, target: {block_index, row?, col?}, source: {kind, ref, path?|row?, column?}} → binding + value + docx_base64',
+        operationId: 'bindBlock',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { file: { type: 'string' }, target: { type: 'object', properties: { block_index: { type: 'number' }, row: { type: 'number' }, col: { type: 'number' } } }, source: { type: 'object', properties: { kind: { type: 'string', enum: ['json', 'csv', 'url', 'command'] }, ref: { type: 'string' }, path: { type: 'string' }, row: { type: 'number' }, column: { type: ['string', 'number'] } } } } } } } },
         responses: { 200: { description: 'Binding stored + docx_base64' }, 400: { description: 'Bad input' }, 404: { description: 'File not found' }, 422: { description: 'Source cannot be resolved or target cannot be placed' } },
       },
@@ -173,12 +215,58 @@ const OPENAPI = {
     '/refresh': {
       post: {
         summary: 'Refresh every binding from its source + re-verify: {file} → updated + verify + docx_base64; a failed re-verification is a 422 and writes nothing',
+        operationId: 'refreshBindings',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { file: { type: 'string' } } } } } },
         responses: { 200: { description: 'Refreshed document + verify report' }, 400: { description: 'Bad input' }, 404: { description: 'File not found' }, 422: { description: 'Binding errors or verify FAIL — nothing written' } },
       },
     },
+    '/templates': {
+      get: {
+        summary: 'List the built-in document templates',
+        operationId: 'listTemplates',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        responses: { 200: { description: '{ok, templates: [{name, ...}]}' } },
+      },
+    },
+    '/templates/{name}': {
+      post: {
+        summary: 'Render one built-in template: POST /templates/<name> {title?, ...} → docx | html | md | json',
+        operationId: 'renderTemplate',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        parameters: [
+          { name: 'name', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'format', in: 'query', schema: { enum: ['docx', 'html', 'md', 'json'] } },
+        ],
+        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string' } } } } } },
+        responses: { 200: { description: 'Rendered template' }, 404: { description: 'Unknown template' } },
+      },
+    },
+    '/prompts': {
+      get: {
+        summary: 'List the ready-to-use agent prompts',
+        operationId: 'listPrompts',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        responses: { 200: { description: '{ok, prompts: [{name, bytes, url}]}' } },
+      },
+    },
+    '/prompts/{name}': {
+      get: {
+        summary: 'One prompt as markdown',
+        operationId: 'getPrompt',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string', enum: ['system.md', 'agents.md', 'skill.md', 'tasks.md', 'platforms.md', 'README.md'] } }],
+        responses: { 200: { description: 'Prompt markdown' }, 404: { description: 'Unknown prompt' } },
+      },
+    },
   },
-  components: { schemas: { Document: B.SCHEMA } },
+  components: {
+    schemas: openApiDocumentSchemas(),
+    securitySchemes: {
+      ApiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'Per-tenant API key (dock keys create). Also accepted as Authorization: Bearer <key>.' },
+      BearerAuth: { type: 'http', scheme: 'bearer', description: 'Per-tenant API key as a bearer token.' },
+    },
+  },
 };
 
 async function handle(req, res, url) {
@@ -207,7 +295,7 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
     });
     return true;
   }
