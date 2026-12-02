@@ -7,6 +7,7 @@
  *   GET  /api/v1/openapi.json      OpenAPI 3.1 description
  *   POST /api/v1/render            spec  -> docx | html | md | json
  *   POST /api/v1/convert           md|csv|html|txt -> docx | html | md
+ *   POST /api/v1/import            any supported file -> one clean, verified .docx
  *   POST /api/v1/batch             many specs -> one .zip
  *   GET  /api/v1/prompts           ready-to-use agent prompts
  *   GET  /api/v1/prompts/<name>    one prompt as markdown
@@ -25,6 +26,7 @@ const T = require('./templates');
 const CHAT = require('./chat');
 const GOAL = require('../lib/goal');
 const BINDINGS = require('../lib/bindings');
+const IMPORT = require('../lib/import');
 const TENANT = require('../lib/tenant');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -175,6 +177,25 @@ const OPENAPI = {
         responses: { 200: { description: 'Converted file' } },
       },
     },
+    '/import': {
+      post: {
+        summary: 'Import any supported file into one clean, verified .docx: raw file bytes in, docx out (pdf, docx, odt, rtf, doc, txt, md, csv, html)',
+        operationId: 'importDocument',
+        security: [{ ApiKeyAuth: [] }, { BearerAuth: [] }],
+        parameters: [
+          { name: 'filename', in: 'query', description: 'Original filename; its extension is the format fallback for text formats (md/txt/csv/html), which carry no magic bytes', schema: { type: 'string' } },
+          { name: 'from', in: 'query', description: 'Explicit format, overrides sniffing', schema: { enum: ['pdf', 'docx', 'odt', 'rtf', 'doc', 'txt', 'md', 'csv', 'html'] } },
+          { name: 'force', in: 'query', description: 'Write the docx even when verify FAILs (default: refuse with 422)', schema: { type: 'boolean' } },
+        ],
+        requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+        responses: {
+          200: { description: 'The imported .docx; verify + structure in X-Dock-Verify / X-Dock-Import-Format / X-Dock-Import-Via / X-Dock-Structure headers' },
+          400: { description: 'Empty body or unsupported format' },
+          422: { description: 'Verify failed — nothing written (unless ?force=1)' },
+          501: { description: 'No converter installed (LibreOffice) for pdf/odt/rtf/doc' },
+        },
+      },
+    },
     '/batch': {
       post: {
         summary: 'Render many documents into one zip',
@@ -295,7 +316,7 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/import', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
     });
     return true;
   }
@@ -511,6 +532,50 @@ async function handle(req, res, url) {
       const artifact = await specTo(to, doc, { title });
       sendArtifact(res, artifact, slug(title || 'converted', 'converted'));
     } catch (e) { return fail(res, 422, e.message), true; }
+    return true;
+  }
+
+  // Universal import (lib/import.js — the same pipeline as `dock import`):
+  // raw file bytes in, one clean verified .docx out. The format is sniffed
+  // from magic bytes; ?filename= supplies the extension fallback (needed
+  // for text formats, which carry no magic bytes) and ?from= overrides
+  // sniffing outright. Success is the .docx itself, with the import
+  // report in X-Dock-* headers; failures are JSON with a stable code.
+  if (req.method === 'POST' && route === '/api/v1/import') {
+    let raw;
+    try { raw = await readBody(req); } catch (e) {
+      return fail(res, String(e.message).includes('too large') ? 413 : 400, e.message), true;
+    }
+    if (!raw.length) return fail(res, 400, 'empty body: POST the file bytes'), true;
+    const filename = url.searchParams.get('filename') || 'upload.bin';
+    const from = url.searchParams.get('from') || undefined;
+    const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
+    let result;
+    try {
+      result = await IMPORT.importBytes(raw, { filename, from, force });
+    } catch (e) {
+      if (e && e.code === 'CONVERTER_MISSING') return fail(res, 501, e.message, { code: e.code }), true;
+      if (e && e.code === 'VERIFY_FAILED') {
+        return fail(res, 422, e.message, {
+          code: e.code,
+          verify: e.verify ? { ok: e.verify.ok, checks: e.verify.checks } : null,
+        }), true;
+      }
+      return fail(res, 400, (e && e.message) || 'import failed'), true;
+    }
+    const base = path.basename(filename, path.extname(filename)) || 'imported';
+    res.writeHead(200, {
+      'Content-Type': TYPES.docx,
+      'Content-Length': result.docBytes.length,
+      'Content-Disposition': 'inline; filename="' + slug(base, 'imported') + '.docx"',
+      'X-Dock-Format': 'docx',
+      'X-Dock-Import-Format': result.format,
+      'X-Dock-Import-Via': result.via,
+      'X-Dock-Verify': result.verify.ok ? 'PASS' : 'FAIL',
+      'X-Dock-Structure': JSON.stringify(result.structure),
+      'Cache-Control': 'no-store',
+    });
+    res.end(result.docBytes);
     return true;
   }
 

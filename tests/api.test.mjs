@@ -522,3 +522,179 @@ test('refresh endpoint with no bindings is a 200 no-op', async () => {
   assert.equal(j.bindings, 0);
   assert.deepEqual(j.updated, []);
 });
+
+// --- POST /api/v1/import (universal import over HTTP) ------------------------
+// The file arrives as raw bytes; the format is sniffed from magic bytes,
+// or taken from ?from= / ?filename=. The same lib/import.js pipeline as
+// the CLI runs: convert (LibreOffice when needed) → verify gate → docx.
+// Success is the .docx itself, with the import report in X-Dock-* headers.
+
+const IMPORT_MD = [
+  '# Laporan Uji',
+  '',
+  '## Ringkasan',
+  '',
+  'Paragraf isi untuk import REST.',
+  '',
+  '- Satu',
+  '- Dua',
+  '',
+  '| Barang | Banyak |',
+  '| --- | --- |',
+  '| Kopi | 3 |',
+  '| Roti | 2 |',
+  '',
+].join('\n');
+
+const IMPORT_BAD_MD = [
+  '# Laporan Rusak',
+  '',
+  '| Barang | Banyak |',
+  '| --- | --- |',
+  '| Kopi | |',
+  '',
+].join('\n');
+
+let importPdfBytes = null;
+let importHasConverter = false;
+
+async function buildImportFixtures() {
+  const { spawnSync } = await import('node:child_process');
+  const { findRenderer } = await import('../lib/pdf.js');
+  const renderer = findRenderer();
+  if (!renderer) return;
+  const docxBytes = await blocks.toDocx({
+    title: 'Laporan Uji Import',
+    blocks: [
+      { type: 'heading', level: 1, text: 'Ringkasan' },
+      { type: 'paragraph', text: 'Dokumen ini dibuat untuk menguji import REST.' },
+      { type: 'heading', level: 2, text: 'Daftar' },
+      { type: 'list', items: ['Satu', 'Dua', 'Tiga'] },
+      { type: 'heading', level: 2, text: 'Tabel' },
+      { type: 'table', header: ['Barang', 'Banyak'], rows: [['Kopi', '3'], ['Roti', '2']] },
+      { type: 'paragraph', text: 'Penutup yang rapi.' },
+    ],
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-api-import-'));
+  const src = path.join(dir, 'clean.docx');
+  fs.writeFileSync(src, Buffer.from(docxBytes));
+  const res = spawnSync(renderer.command, [
+    '-env:UserInstallation=file://' + path.join(dir, 'profile'),
+    '--headless', '--convert-to', 'pdf', '--outdir', dir, src,
+  ], { encoding: 'utf8', timeout: 120000 });
+  if (res.status === 0 && fs.existsSync(path.join(dir, 'clean.pdf'))) {
+    importPdfBytes = fs.readFileSync(path.join(dir, 'clean.pdf'));
+    importHasConverter = true;
+  }
+}
+
+test('import fixtures: build the PDF fixture when a converter exists', async () => {
+  await buildImportFixtures();
+  // Always passes: it only records whether the converter tests below run.
+  assert.ok(true, importHasConverter ? 'converter present' : 'no converter — PDF REST tests skip');
+});
+
+test('openapi and index list POST /api/v1/import', async () => {
+  const j = await (await fetch(BASE + '/api/v1/openapi.json')).json();
+  assert.ok(j.paths['/import'], 'openapi must list /import');
+  assert.equal(j.paths['/import'].post.operationId, 'importDocument');
+  const idx = await (await fetch(BASE + '/api/v1')).json();
+  assert.ok(idx.endpoints.includes('POST /api/v1/import'), JSON.stringify(idx.endpoints));
+});
+
+test('import: md body becomes a verified docx', async () => {
+  const r = await fetch(BASE + '/api/v1/import?filename=doc.md', {
+    method: 'POST', headers: { 'content-type': 'text/markdown' }, body: IMPORT_MD,
+  });
+  if (r.status !== 200) assert.fail(`import md: HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  assert.match(r.headers.get('content-type'), /wordprocessingml/);
+  assert.equal(r.headers.get('x-dock-verify'), 'PASS');
+  assert.equal(r.headers.get('x-dock-import-format'), 'md');
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  assert.equal(bytes[0], 0x50);
+  assert.equal(bytes[1], 0x4b);
+  const doc = await DK.docx.parseDocx(bytes);
+  const text = DK.ops.docText(doc);
+  assert.match(text, /Ringkasan/);
+  assert.match(text, /Kopi/);
+  const structure = JSON.parse(r.headers.get('x-dock-structure'));
+  assert.equal(structure.tables, 1);
+  assert.equal(structure.lists, 1);
+});
+
+test('import: unknown format is a 400 that lists the supported formats', async () => {
+  const r = await fetch(BASE + '/api/v1/import?filename=foto.xyz', {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: 'not a document',
+  });
+  assert.equal(r.status, 400);
+  const j = await r.json();
+  assert.equal(j.ok, false);
+  assert.match(j.error, /unsupported import format/i);
+  assert.match(j.error, /pdf/i);
+});
+
+test('import: empty body is a 400', async () => {
+  const r = await fetch(BASE + '/api/v1/import', { method: 'POST', body: '' });
+  assert.equal(r.status, 400);
+  assert.equal((await r.json()).ok, false);
+});
+
+test('import: verify FAIL is a 422 with the report, no docx', async () => {
+  const r = await fetch(BASE + '/api/v1/import?filename=bad.md', {
+    method: 'POST', headers: { 'content-type': 'text/markdown' }, body: IMPORT_BAD_MD,
+  });
+  assert.equal(r.status, 422);
+  const j = await r.json();
+  assert.equal(j.ok, false);
+  assert.equal(j.code, 'VERIFY_FAILED');
+  assert.equal(j.verify.ok, false);
+  assert.ok(j.verify.checks.some((c) => c.ok === false && /empty/i.test(c.name)));
+});
+
+test('import: pdf body becomes a verified docx with the text preserved', async (t) => {
+  if (!importHasConverter) {
+    t.skip('no converter installed (install LibreOffice to run this test)');
+    return;
+  }
+  const r = await fetch(BASE + '/api/v1/import?filename=clean.pdf', {
+    method: 'POST', headers: { 'content-type': 'application/pdf' }, body: importPdfBytes,
+  });
+  if (r.status !== 200) assert.fail(`import pdf: HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  assert.equal(r.headers.get('x-dock-verify'), 'PASS');
+  assert.equal(r.headers.get('x-dock-import-format'), 'pdf');
+  assert.equal(r.headers.get('x-dock-import-via'), 'libreoffice');
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  const doc = await DK.docx.parseDocx(bytes);
+  const text = DK.ops.docText(doc);
+  for (const s of ['Ringkasan', 'Satu', 'Kopi', 'Penutup yang rapi']) {
+    assert.match(text, new RegExp(s), `imported PDF must keep ${JSON.stringify(s)}`);
+  }
+});
+
+test('import: pdf without a converter is a 501 naming LibreOffice', async (t) => {
+  if (!importHasConverter) {
+    t.skip('no converter installed (install LibreOffice to run this test)');
+    return;
+  }
+  // A second server whose environment points the renderer at nothing.
+  const port2 = PORT + 1;
+  const env2 = { ...cleanEnv, DOCK_PDF_RENDERER: path.join(tmp, 'no-such-soffice') };
+  const srv2 = spawn(process.execPath, [path.join(ROOT, 'server', 'http.js'), String(port2)],
+    { stdio: 'ignore', cwd: tmp, env: env2 });
+  try {
+    for (let i = 0; i < 60; i++) {
+      try { const hr = await fetch(`http://127.0.0.1:${port2}/api/v1/health`); if (hr.ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const r = await fetch(`http://127.0.0.1:${port2}/api/v1/import?filename=clean.pdf`, {
+      method: 'POST', headers: { 'content-type': 'application/pdf' }, body: importPdfBytes,
+    });
+    assert.equal(r.status, 501);
+    const j = await r.json();
+    assert.equal(j.ok, false);
+    assert.equal(j.code, 'CONVERTER_MISSING');
+    assert.match(j.error, /LibreOffice/);
+  } finally {
+    srv2.kill();
+  }
+});
