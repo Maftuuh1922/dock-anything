@@ -303,6 +303,10 @@
 .dock-spell-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:7px;padding:6px 10px;background:#fff;font:inherit;font-size:13px;cursor:pointer;text-align:left}
 .dock-spell-row:hover{background:#f3f6fb}
 .dock-spell-count{font-size:11px;color:var(--dk-muted)}
+.dock-comment-row{display:flex;align-items:center;gap:4px}
+.dock-comment-row.resolved{opacity:.55}
+.dock-comment-done{border:0;background:transparent;color:#185abd;font-size:11.5px;cursor:pointer;padding:4px 6px;border-radius:4px}
+.dock-comment-done:hover{background:#eef2f8}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -1073,7 +1077,10 @@
     }
 
     var commentsPop = popover(function (pop) {
-      if (cloud) { cloudRender(pop); cloudLoad(pop); return; }
+      // Local, always-available comments. The account-based thread view is
+      // reached through Bagikan/auth when a session exists; a logged-out
+      // reader must still be able to read and write comments on the document.
+      if (cloud && cfg.cloudAuthed) { cloudRender(pop); cloudLoad(pop); return; }
       var list = h('div', 'dock-menu');
       var comments = state.doc ? (state.doc.comments || []) : [];
       if (!comments.length) {
@@ -1082,14 +1089,25 @@
         list.appendChild(empty);
       } else {
         comments.forEach(function (c) {
+          var row = h('div', 'dock-comment-row' + (c.resolved ? ' resolved' : ''));
           var item = h('button', 'dock-comment-item',
-            (c.author || '') + ': ' + (DK.ops.commentText(state.doc, c.id) || ''));
+            (c.author || 'Lokal') + ': ' + (DK.ops.commentText(state.doc, c.id) || ''));
           item.type = 'button';
           item.addEventListener('click', function () {
             commentsPop.close();
             jumpToComment(c.id);
           });
-          list.appendChild(item);
+          var done = h('button', 'dock-comment-done', c.resolved ? 'Buka lagi' : 'Selesai');
+          done.type = 'button';
+          done.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            c.resolved = !c.resolved;
+            commentsPop.close();
+            commentsPop.toggle(commentsBtn);
+            setDirty(true);
+          });
+          row.append(item, done);
+          list.appendChild(row);
         });
       }
       var addRow = h('div', 'row');
