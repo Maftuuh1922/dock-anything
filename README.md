@@ -43,7 +43,7 @@ The fastest way — the package is live on npm:
 
 ```bash
 npm install -g dock-anything
-dock --version            # dock-anything 1.6.0
+dock --version            # dock-anything 1.8.0
 ```
 
 Package page: <https://www.npmjs.com/package/dock-anything>
@@ -61,23 +61,32 @@ dock build                    # landing page → docs/
 dock new notes.docx "Notes"   # create a document
 dock check notes.docx         # structure report
 dock replace notes.docx --find Draft --replace Final --all
+
+bash scripts/install-vendor.sh   # opsional: PyMuPDF (render PDF), antiword (fallback .doc)
+bash scripts/backup.sh           # arsip data/ + server/saved/ → backups/
 ```
 
-Node 18+ is the only requirement — there are **no dependencies to install**.
+Node 18+ is the only requirement for the core; the optional vendor helpers only
+add PDF page rendering and a `.doc` fallback. LibreOffice **tidak** diunduh
+otomatis — `.doc` dibaca oleh parser native `lib/cfb-doc.js` (OLE2 + FIB + piece
+table).
 
-## What's new since v1.6.0
+## What's new in v1.8.0
 
-Seven features, each finished and tested on its own branch:
-
-| Feature | What it is | Branch |
-|---|---|---|
-| **AI provider Settings** | One-click brain switching: click a provider card and Dock connects by itself — Hermes, Claude, OpenAI, OpenCode (via Bridge), Custom | `feat/ai-provider-settings` |
-| **Universal import** | `dock import` takes PDF, DOCX, ODT, RTF, DOC, TXT, MD, CSV and HTML → one clean, verified `.docx` | `feat/universal-import` |
-| **Responsive website** | The landing page fits phones to desktops: hamburger menu, demo editor fits the viewport, no horizontal overflow | `feat/responsive-website` |
-| **New file + Find/Replace** | File → New (blank + 8 templates), Ctrl+A select-all, Ctrl+F/Ctrl+H Find & Replace with highlights and counts | `feat/new-file-canvas` |
-| **Responsive editor** | The editor app fits phones and tablets: fit-to-width pages, reachable AI Chat toggle, dialogs that fit small screens | `feat/responsive-editor` |
-| **`dock update`** | One-command self-update with version check and rollback on failure | `feat/dock-update` |
-| **npm package** | `dock-anything@1.6.0` published on the npm registry | `feat/npm-publish` |
+| Feature | What it is |
+|---|---|
+| **Native `.doc` parser** | `lib/cfb-doc.js` reads OLE2 → FIB → CLX piece table → teks persis Word, tanpa LibreOffice/antiword |
+| **PDF layout render** | Halaman PDF dirender (PyMuPDF) lalu diimpor sebagai gambar ber-page-break, jadi tabel/gambar/posisi tetap |
+| **CRDT collaboration** | `lib/crdt.js` (RGA karakter) + `server/collab.js` memakai replika karakter, bukan last-write-wins |
+| **Komentar per akun** | Sesi login, `author` terikat user, resolve hanya pemilik (403 untuk akun lain), fallback komentar lokal |
+| **Kamus ejaan** | 370k kata Inggris + 195k entri KBBI, pemenggalan imbuhan ID, UI Ejaan per kata |
+| **Header & footer** | Sisip dari UI, footer bernomor halaman (field `PAGE`) — part DOCX asli |
+| **Versi & share** | Riwayat versi, share link dengan expiry + revoke, audit log `data/docs/audit.jsonl` |
+| **Autosave server** | Simpan otomatis tiap 3 detik idle (`PUT /api/v1/docs/<id>`), status rev di titlebar |
+| **Terjemahan A/B** | Dua kolom asli/terjemahan, tukar arah, sinkron gulir on/off, batch progresif |
+| **Saklar fitur** | 11 switch di Pengaturan (AI, komentar, navigasi, presence, collab, draf, panduan, spellcheck, kamus, offline, autosave server) |
+| **Draf lokal** | Autosave 1,2 detik, panel Draf (buka/hapus/simpan), bertahan setelah reload |
+| **Ops** | `scripts/install-vendor.sh`, `scripts/backup.sh` (retensi 14 arsip) |
 
 ## Word-style editor
 
@@ -567,6 +576,20 @@ curl -X POST 'http://localhost:8000/api/v1/render?format=docx' \
 
 Block types: `title`, `subtitle`, `heading {level}`, `paragraph {align,bold}`,
 `list {ordered,items}`, `table {header,rows}`, `pagebreak`, `spacer`.
+
+## New endpoints in v1.8.0
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/docs` · `PUT /api/v1/docs/<id>` | buat dokumen / simpan versi baru (DOCX) |
+| `GET /api/v1/docs/<id>` · `GET /api/v1/docs/<id>/versions[/<rev>]` | DOCX terbaru / daftar & unduh versi |
+| `POST /api/v1/docs/<id>/share` `{mode,ttlDays}` | share link (view/comment, expiry) |
+| `DELETE /api/v1/share/<token>` | cabut share link |
+| `POST /api/v1/translate` `{texts,from,to}` | terjemahan batch lewat provider AI |
+| `POST /api/v1/spell` `{text,lang,custom}` | kamus EN/KBBI |
+| `GET /api/v1/collab/<doc>` · `POST` | SSE + kirim paragraf (CRDT) |
+| `GET /api/v1/presence/<doc>` · `POST` | presence & kursor |
+| `GET/POST /api/v1/comments` · `PATCH /api/v1/comments/<id>` | komentar ber-akun + resolve |
 
 ## Embed in your SaaS
 
