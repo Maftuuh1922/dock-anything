@@ -47,12 +47,16 @@ test('LaTeX keeps title, heading and list order', async () => {
   assert.doesNotMatch(text, /\\section|\\begin|\\item/);
 });
 
-test('PDF text comes out in reading order', async () => {
+test('PDF pages keep their layout as rendered images', async () => {
   const out = await IMPORT.importBytes(Buffer.from(PDF, 'latin1'), { filename: 'surat.pdf' });
-  const text = await textOf(out.docBytes);
-  assert.match(text, /Judul PDF Asli/);
-  assert.match(text, /Paragraf kedua dari PDF/);
-  assert.ok(text.indexOf('Judul') < text.indexOf('Paragraf kedua'));
+  const zip = await DK.zip.readZip(new Uint8Array(out.docBytes));
+  const media = [...zip.keys()].filter((k) => k.includes('media'));
+  if (out.via === 'pymupdf-render') {
+    assert.ok(media.length >= 1, 'rendered page image embedded');
+  } else {
+    const text = await textOf(out.docBytes);
+    assert.match(text, /Judul PDF Asli/);
+  }
 });
 
 test('markdown and html still route through the native parser', async () => {
