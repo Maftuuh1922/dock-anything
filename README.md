@@ -398,22 +398,6 @@ dock update           # update to the latest release automatically
 
 A git checkout updates with `git pull --ff-only` (only from `master`/`main` — on a feature branch it refuses and tells you to switch first; no rebuild step is needed — the runtime is zero-dependency pure JS, `dock build` only builds the landing site); a global install updates from the latest release (the release `.tgz` asset when it has one, otherwise a shallow clone of the tag, packed and installed with `npm i -g`) into the same prefix the install came from, so a `PREFIX` install is updated in place. The new binary is verified (`--version`) before success is reported, and when verification fails after the install changed, the old install is rolled back (git: reset to the pre-pull HEAD on a clean tree; global: the pre-install directory is restored). User data — documents, `~/.config/dock-anything` — is never touched. When the install kind is not recognised, or an update step fails, the command says so and prints the manual equivalent. `dock update` needs network; without it, it fails clearly. A global npm install can also be updated with `npm update -g dock-anything`. Real sample outputs: [examples/update-sample.md](examples/update-sample.md).
 
-## What's in v1.6.0
-
-| Capability | One-liner |
-|---|---|
-| **Goal loop** | `dock goal "buatkan faktur untuk PT Senja, jatuh tempo 14 hari"` — generate → verify → fix → verify until PASS, with a final report naming what is still a placeholder |
-| **AI chat** | `dock chat out.docx -m "ringkas dokumen ini"` — chat with a document while editing; edits land as tracked changes and are verified before saving (works offline in local mode) |
-| **Proof chain** | Numbers cite their source, clauses cite their reference; `dock verify` cross-checks totals, dates, party names and reference numbers, and every check cites its evidence |
-| **Live documents** | `dock bind out.docx dk3/r1c1 --csv-file data.csv --row 1 --column Harga` + `dock refresh out.docx` (or `dock refresh --all` for the whole workspace) — change the source, the document updates and re-verifies |
-| **Negotiation** | `dock negotiate a.docx b.docx --bounds bounds.json` — two agents redline toward the middle inside human-set bounds; you approve the final diff with `dock review` |
-| **Editorial board** | `dock board out.docx` — drafter, fact, legal and style review one document; safe fixes are tracked changes |
-| **Organisational memory** | `dock index` + `dock precedent` — "a contract like this had trouble in clause 7 last year" |
-| **Full OOXML** | Images, headers/footers, footnotes, table of contents and comments as first-class model content; `dock export pdf` via LibreOffice (optional) |
-| **Embeddable SDK** | `dock embed --api https://docs.contoh.com --file kontrak.docx` — one line puts the editor in your SaaS (see [docs/embed.md](docs/embed.md)) |
-| **Per-tenant keys** | `dock keys create acme --workspace /srv/docs/acme` — one key per tenant, separately revocable; a tenant key never reads another tenant's workspace |
-| **OpenAPI + clients** | `GET /api/v1/openapi.json` + minimal clients in [examples/clients/](examples/clients/) (JS, Python, PHP, Go, cURL) |
-
 ## Landing page
 
 `npm run build` compiles `site/index.html` into `docs/index.html` (version and engine size
@@ -491,7 +475,7 @@ Any MCP client (Claude Code, opencode, Cursor):
     "env": { "DOCK_WORKSPACE": "/path/to/docs" } } } }
 ```
 
-### Tools (27 — 26 in v1.6.0 plus `dock_import` from universal import)
+### Tools (27, including `dock_import` from universal import)
 
 | Tool | Purpose |
 |---|---|
