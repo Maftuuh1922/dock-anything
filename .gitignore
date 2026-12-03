@@ -6,3 +6,8 @@ tests/*.png
 !tests/resume-editor.png
 data/
 .server/
+
+vendor/lo/
+vendor/antiword/
+vendor/*/*.so*
+vendor/
