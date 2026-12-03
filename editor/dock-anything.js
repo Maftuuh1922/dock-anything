@@ -596,10 +596,16 @@
       if (search.value && typeof goToMatch === 'function') goToMatch(1);
     }
     search.addEventListener('focus', function () { openFind(); });
+    search.addEventListener('click', function () { openFind(); });
     search.addEventListener('input', function () { openFind(); searchJump(); });
     search.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); searchJump(); }
-      else if (e.key === 'Escape') { if (typeof closeFind === 'function') closeFind(); search.blur(); }
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.preventDefault) e.preventDefault();
+        if (!search.value) openFind(); else searchJump();
+      } else if (e.key === 'Escape') {
+        if (typeof closeFind === 'function') closeFind();
+        search.blur();
+      }
     });
     var commentsBtn = h('button', 'dock-tbtn', t.comments);
     var outlineBtn = h('button', 'dock-tbtn', t.outline);
@@ -1198,7 +1204,9 @@
     // Share: copy the page link; when the clipboard is unavailable, show
     // the link so it can be copied by hand.
     shareBtn.addEventListener('click', function () {
-      openShare();
+      if (cloud) { openShare(); return; }
+      var here = (typeof location !== 'undefined' && location.href) ? location.href : '';
+      showModal(t.share, here || cfg.fileName);
       return;
       var url = (typeof location !== 'undefined' && location.href) ? location.href : '';
       if (cloud) {
@@ -1261,6 +1269,8 @@
     var draftsBtn = h('button', 'dock-btn wide', 'Draf');
     draftsBtn.type = 'button';
     draftsBtn.title = 'Draf tersimpan';
+    var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
+    offlineBadge.style.display = 'none';
     titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
@@ -4264,12 +4274,13 @@
     var transHead = h('div', 'dock-trans-head');
     var transTitle = h('b', null, 'Terjemahan');
     var transFrom = document.createElement('select');
-    ['id', 'en', 'ms', 'es', 'fr', 'de', 'ar', 'zh', 'ja', 'ko'].forEach(function (code) {
+    var TRANS_LANGS = ['id', 'en', 'ms', 'es', 'fr', 'de', 'ar', 'zh', 'ja', 'ko'];
+    TRANS_LANGS.forEach(function (code) {
       var o = document.createElement('option'); o.value = code; o.textContent = code.toUpperCase(); transFrom.appendChild(o);
     });
     var transTo = document.createElement('select');
-    Array.prototype.forEach.call(transFrom.options, function (o) {
-      var c = document.createElement('option'); c.value = o.value; c.textContent = o.textContent; transTo.appendChild(c);
+    TRANS_LANGS.forEach(function (code) {
+      var c = document.createElement('option'); c.value = code; c.textContent = code.toUpperCase(); transTo.appendChild(c);
     });
     transFrom.value = 'id'; transTo.value = 'en';
     var transSwapBtn = h('button', 'dock-btn sq', '⇄');
@@ -4555,7 +4566,12 @@
 
     function openShare() {
       var m = modalShell('Bagikan dokumen');
-      var note = h('p', 'dock-muted', 'Buat tautan baca-saja. Siapa pun yang punya tautan bisa mengunduh DOCX terbaru.');
+      var pageUrl = h('input', 'dock-share-url');
+      pageUrl.type = 'text'; pageUrl.readOnly = true;
+      pageUrl.value = (typeof location !== 'undefined' && location.href) ? location.href : '';
+      var pageLink = h('a', 'dock-share-link', pageUrl.value);
+      pageLink.href = pageUrl.value;
+      var note = h('p', 'dock-muted', 'Tautan halaman: ' + ((typeof location !== 'undefined' && location.href) ? location.href : '') + ' — buat tautan publik di bawah untuk akses DOCX tanpa login.');
       var mode = document.createElement('select');
       [['view', 'Baca saja'], ['comment', 'Boleh komentar']].forEach(function (p2) {
         var o = document.createElement('option'); o.value = p2[0]; o.textContent = p2[1]; mode.appendChild(o);
@@ -4595,7 +4611,10 @@
           .then(function () { make.disabled = false; make.textContent = 'Buat tautan'; });
       }
       make.addEventListener('click', makeLink);
-      m.body.append(note, mode, out, make, copy);
+      var okBtn = h('button', 'dock-btn', 'OK');
+      okBtn.type = 'button';
+      okBtn.addEventListener('click', function () { m.back.classList.remove('on'); });
+      m.body.append(pageLink, pageUrl, note, mode, out, make, copy, okBtn);
       m.back.classList.add('on');
       // Open with a ready read-only link instead of an empty field: one
       // click to share, and the copy path above always has something to copy.
