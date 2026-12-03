@@ -108,10 +108,10 @@ test('another account cannot resolve or delete a comment it did not write', asyn
     method: 'PATCH', headers: { 'content-type': 'application/json', cookie: other.cookie },
     body: JSON.stringify({ resolved: true }),
   });
-  assert.equal(patch.status, 404);
+  assert.equal(patch.status, 403);
 
   const del = await fetch(`${BASE}/api/v1/comments/${id}`, { method: 'DELETE', headers: { cookie: other.cookie } });
-  assert.equal(del.status, 404);
+  assert.equal(del.status, 403);
 
   const still = await json(await fetch(BASE + '/api/v1/comments?doc=shared', { headers: { cookie: other.cookie } }));
   assert.equal(still.comments.length, 1);

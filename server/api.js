@@ -566,16 +566,25 @@ async function handle(req, res, url) {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'sign in first', { code: 'UNAUTHENTICATED' }), true;
     const id = commentMatch[1];
+    const existing = accounts().getComment(id);
+    if (!existing) return fail(res, 404, 'comment not found'), true;
+    // Ownership is a permission boundary, not a lookup miss: an
+    // authenticated non-author gets 403, never a misleading 404.
+    if (existing.userId !== u.id) {
+      return fail(res, 403, req.method === 'DELETE'
+        ? 'only the author can delete this comment'
+        : 'only the author can resolve this comment', { code: 'FORBIDDEN' }), true;
+    }
     if (req.method === 'DELETE') {
       const ok = accounts().deleteComment(id, u);
-      if (!ok) return fail(res, 404, 'comment not found or not yours'), true;
+      if (!ok) return fail(res, 404, 'comment not found'), true;
       json(res, 200, { ok: true, deleted: Number(id) });
       return true;
     }
     let body;
     try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
     const updated = accounts().updateComment(id, u, body);
-    if (!updated) return fail(res, 404, 'comment not found or not yours'), true;
+    if (!updated) return fail(res, 404, 'comment not found'), true;
     json(res, 200, { ok: true, comment: Object.assign(updated, { resolved: !!updated.resolved, mine: true }) });
     return true;
   }

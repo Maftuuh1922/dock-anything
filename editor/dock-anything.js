@@ -647,11 +647,14 @@
     var shareBtn = h('button', 'dock-tbtn', t.share);
     var avatar = h('div', 'dock-avatar', (cfg.userName || 'D')[0].toUpperCase());
 
-    // Comments panel: list the document's comments, jump to one, add a new
-    // comment at the current paragraph (last paragraph when no caret).
+    // Comments panel: with a comments API the panel is account-bound — the
+    // login/signup form when signed out, the shared thread when signed in.
+    // Local (document-model) comments remain available as a fallback for
+    // builds without an API and through the "Komentar lokal" switch.
     var cloud = cfg.commentsApi
       ? { base: String(cfg.commentsApi).replace(/\/$/, ''), doc: cfg.docId || cfg.fileName || 'document' }
       : null;
+    var commentsMode = cloud ? 'cloud' : 'local';
     var cloudUser = null;
     var peers = {};
     var peerId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2, 10);
@@ -721,6 +724,17 @@
         form.addEventListener('submit', function (e) { e.preventDefault(); submit('login'); });
         signupBtn.addEventListener('click', function (e) { e.preventDefault(); submit('signup'); });
         box.appendChild(form);
+        // Local comments stay one click away for readers who do not want an
+        // account (the pre-account behaviour is the fallback, not a dead end).
+        var localLink = h('button', 'dock-btn', 'Komentar lokal');
+        localLink.type = 'button';
+        localLink.style.alignSelf = 'flex-start';
+        localLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          commentsMode = 'local';
+          localRender(pop);
+        });
+        box.appendChild(localLink);
         return;
       }
 
@@ -731,7 +745,9 @@
         cloudJson('/auth/logout', { method: 'POST' }).catch(function () {});
         cloudUser = null; cloudList = []; cloudRender(pop);
       });
-      head.append(who, out);
+      var localBtn = h('button', 'dock-btn', 'Lokal'); localBtn.type = 'button';
+      localBtn.addEventListener('click', function () { commentsMode = 'local'; localRender(pop); });
+      head.append(who, localBtn, out);
       box.appendChild(head);
 
       var list = h('div', 'dock-cloud-list');
@@ -1070,17 +1086,25 @@
         cloudList = out.comments || [];
         cloudRender(pop);
       }).catch(function (e) {
-        if (e.status === 401) { cloudUser = null; cloudRender(pop); return; }
+        if (e.status === 401) {
+          // Signed out is the normal first paint: the form is already on
+          // screen. Only redraw when a previously signed-in thread expired,
+          // so a slow probe cannot wipe credentials being typed.
+          var hadUser = !!cloudUser;
+          cloudUser = null;
+          if (hadUser) cloudRender(pop);
+          return;
+        }
         cloudMsg = e.message;
         cloudRender(pop);
       });
     }
 
-    var commentsPop = popover(function (pop) {
-      // Local, always-available comments. The account-based thread view is
-      // reached through Bagikan/auth when a session exists; a logged-out
-      // reader must still be able to read and write comments on the document.
-      if (cloud && cfg.cloudAuthed) { cloudRender(pop); cloudLoad(pop); return; }
+    // The pre-account comment list, kept as the local fallback. Same
+    // behaviour as before: read the document's own comments, jump to one,
+    // resolve it, add a new one at the caret/last paragraph.
+    function localRender(pop) {
+      pop.innerHTML = '';
       var list = h('div', 'dock-menu');
       var comments = state.doc ? (state.doc.comments || []) : [];
       if (!comments.length) {
@@ -1135,6 +1159,22 @@
       });
       addRow.append(addInput, addBtn);
       pop.append(list, addRow);
+      if (cloud) {
+        var swap = h('button', 'dock-btn', 'Komentar akun');
+        swap.type = 'button';
+        swap.style.marginTop = '6px';
+        swap.addEventListener('click', function () {
+          commentsMode = 'cloud';
+          cloudRender(pop);
+          cloudLoad(pop);
+        });
+        pop.appendChild(swap);
+      }
+    }
+
+    var commentsPop = popover(function (pop) {
+      if (cloud && commentsMode === 'cloud') { cloudRender(pop); cloudLoad(pop); return; }
+      localRender(pop);
     });
     commentsBtn.addEventListener('click', function () { commentsPop.toggle(commentsBtn); });
 
@@ -4531,22 +4571,35 @@
         out.select();
         try { document.execCommand('copy'); copy.textContent = 'Tersalin'; } catch (e) { /* ignore */ }
       });
-      make.addEventListener('click', function () {
+      function makeLink() {
         make.disabled = true; make.textContent = 'Membuat…';
-        saveToServer().then(function () { return ensureDocId(); }).then(function (id) {
+        return saveToServer().then(function () { return ensureDocId(); }).then(function (id) {
           return fetch('/api/v1/docs/' + id + '/share', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ mode: mode.value }),
           }).then(function (r) { return r.json(); });
         }).then(function (j) {
-          if (!j || !j.url) throw new Error('gagal membuat tautan');
-          out.value = location.origin + j.url;
+          if (!j || !j.url) throw new Error((j && j.error) || 'gagal membuat tautan');
+          // Same link shape the editor has always shared: the page URL plus
+          // ?share=<token>. Copy it right away; the dialog stays open so it
+          // can be copied by hand when the clipboard is blocked.
+          var base = location.origin + location.pathname;
+          var link = base + (base.indexOf('?') === -1 ? '?' : '&') + 'share=' + j.token;
+          out.value = link;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(function () { setStatusHint(t.linkCopied); }, function () {});
+          }
+          return link;
         }).catch(function (e) { out.value = 'Gagal: ' + e.message; })
           .then(function () { make.disabled = false; make.textContent = 'Buat tautan'; });
-      });
+      }
+      make.addEventListener('click', makeLink);
       m.body.append(note, mode, out, make, copy);
       m.back.classList.add('on');
+      // Open with a ready read-only link instead of an empty field: one
+      // click to share, and the copy path above always has something to copy.
+      makeLink();
     }
 
     function openVersions() {
