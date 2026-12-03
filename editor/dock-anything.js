@@ -299,6 +299,10 @@
   .dock-page { box-shadow: none !important; margin: 0 !important; page-break-after: always; }
   .dock-pagebody { padding: 0 !important; }
 }
+.dock-spell-list{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+.dock-spell-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:7px;padding:6px 10px;background:#fff;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.dock-spell-row:hover{background:#f3f6fb}
+.dock-spell-count{font-size:11px;color:var(--dk-muted)}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -1182,6 +1186,9 @@
     }
 
     peerBox = h('div', 'dock-peers');
+    var spellBtn = h('button', 'dock-btn wide', 'Ejaan');
+    spellBtn.type = 'button';
+    spellBtn.title = 'Periksa ejaan';
     var translateBtn = h('button', 'dock-btn wide', 'Terjemah');
     translateBtn.type = 'button';
     translateBtn.title = 'Terjemahan A/B';
@@ -1196,7 +1203,7 @@
     var draftsBtn = h('button', 'dock-btn wide', 'Draf');
     draftsBtn.type = 'button';
     draftsBtn.title = 'Draf tersimpan';
-    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
+    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -4473,6 +4480,7 @@
     canvas.addEventListener('input', scheduleServerSave);
 
     function modalShell(title) {
+      Array.prototype.forEach.call(el.querySelectorAll('.dock-share-modal'), function (old) { old.remove(); });
       var back = h('div', 'dock-modal dock-share-modal');
       var card = h('div', 'card');
       var head = h('h3', null, title);
@@ -4552,6 +4560,57 @@
       }).catch(function (e) { list.textContent = 'Gagal memuat: ' + e.message; });
       m.back.classList.add('on');
     }
+
+    function openSpell(langOverride) {
+      flush();
+      var lang = langOverride || dictionaryLang();
+      var m = modalShell('Periksa ejaan');
+      var pick = document.createElement('select');
+      [['id', 'Kamus Indonesia'], ['en', 'Kamus Inggris']].forEach(function (pair) {
+        var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; pick.appendChild(o);
+      });
+      pick.value = lang;
+      pick.addEventListener('change', function () {
+        m.back.classList.remove('on');
+        openSpell(pick.value);
+      });
+      var info = h('p', 'dock-muted', 'Memeriksa dengan kamus ' + (lang === 'en' ? 'Inggris' : 'Indonesia') + '…');
+      var list = h('div', 'dock-spell-list');
+      m.body.append(pick, info, list);
+      m.back.classList.add('on');
+      var text = [];
+      (state.doc.blocks || []).forEach(function (b) {
+        if (b.type === 'paragraph') text.push((b.runs || []).map(function (r) { return r.text || ''; }).join(''));
+      });
+      var custom = String(dictSettings().words || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      fetch('/api/v1/spell', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: text.join('\n'), lang: lang, custom: custom }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.unknown) throw new Error('gagal memeriksa');
+        info.textContent = j.unknown.length
+          ? j.unknown.length + ' kata tidak dikenal · ' + j.total + ' kata diperiksa'
+          : 'Tidak ada salah eja yang terdeteksi (' + j.total + ' kata).';
+        j.unknown.slice(0, 300).forEach(function (item) {
+          var row = h('button', 'dock-spell-row');
+          row.type = 'button';
+          row.append(h('span', null, item.word), h('span', 'dock-spell-count', String(item.count)));
+          row.addEventListener('click', function () {
+            m.back.classList.remove('on');
+            search.value = item.word;
+            openFind();
+            if (typeof findIn !== 'undefined' && findIn) {
+              findIn.value = item.word;
+              try { findIn.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* ignore */ }
+              if (typeof goToMatch === 'function') goToMatch(1);
+            }
+          });
+          list.appendChild(row);
+        });
+      }).catch(function (e) { info.textContent = 'Gagal: ' + e.message; });
+    }
+    spellBtn.addEventListener('click', function () { openSpell(); });
 
     function openHeaderFooter() {
       flush();

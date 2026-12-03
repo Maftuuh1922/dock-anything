@@ -33,6 +33,7 @@ const PRESENCE = require('./presence');
 const COLLAB = require('./collab');
 const MERGE = require('../lib/merge');
 const TRANSLATE = require('../lib/translate');
+const SPELL = require('../lib/spell');
 const SVG = require('./render-svg');
 
 let ACCOUNTS = null;
@@ -925,6 +926,16 @@ async function handle(req, res, url) {
       'Cache-Control': 'no-store',
     });
     res.end(result.docBytes);
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/spell') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    if (typeof body.text !== 'string') return fail(res, 400, 'body needs { text }'), true;
+    const custom = Array.isArray(body.custom) ? body.custom.slice(0, 2000) : [];
+    const out = SPELL.checkText(body.text, { lang: body.lang, custom });
+    json(res, 200, Object.assign({ ok: true }, out));
     return true;
   }
 
