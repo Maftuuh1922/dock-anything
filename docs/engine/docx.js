@@ -1351,6 +1351,42 @@
     return (hf.decl !== undefined ? hf.decl : XML_DECL) + xml;
   }
 
+  /**
+   * Create or update the default header/footer of a document. Adds the part,
+   * its relationship and content-type override when missing, so the result is
+   * a real Word header/footer (with an optional PAGE field), not a lookalike.
+   */
+  function setHeaderFooter(doc, kind, text, opts) {
+    var isH = kind !== 'footer';
+    var parts = isH ? (doc.headers = doc.headers || []) : (doc.footers = doc.footers || []);
+    var refs = isH ? (doc.page.headerRefs = doc.page.headerRefs || []) : (doc.page.footerRefs = doc.page.footerRefs || []);
+    var relType = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + (isH ? 'header' : 'footer');
+    var ct = 'application/vnd.openxmlformats-officedocument.wordprocessingml.' + (isH ? 'header' : 'footer') + '+xml';
+    var runs = [{ text: String(text == null ? '' : text) }];
+    if (opts && opts.pageNumber) {
+      runs = runs.concat([
+        { text: '   ' },
+        { fldChar: 'begin' }, { instrText: ' PAGE ' }, { fldChar: 'separate' }, { text: '1' }, { fldChar: 'end' },
+      ]);
+    }
+    var blocks = [{ type: 'paragraph', runs: runs, jc: 'center' }];
+    var hf = parts.filter(function (x) { return x.type === 'default'; })[0];
+    if (!hf) {
+      var part = nextPartName(doc, isH ? 'header' : 'footer');
+      var relId = addRelationship(doc, relType, part, null);
+      ensurePartContentType(doc, part, ct);
+      hf = { type: 'default', relId: relId, part: part, blocks: blocks, rootAttrs: [], decl: undefined };
+      parts.push(hf);
+      refs.push({ type: 'default', relId: relId });
+    } else {
+      hf.blocks = blocks;
+    }
+    doc.page.edited = true;
+    var xml = serializeHeaderFooterPart(hf, isH ? 'hdr' : 'ftr');
+    doc.entries.set('word/' + hf.part, { data: new TextEncoder().encode(xml) });
+    return hf;
+  }
+
   /** word/footnotes.xml: ids 0/1 are Word's separator / continuation
    *  separator — kept verbatim, never modeled. */
   function parseFootnotesPart(doc) {
@@ -2129,5 +2165,6 @@
     sniffImage: sniffImage,
     addImageMedia: addImageMedia,
     imageDataUrl: imageDataUrl,
+    setHeaderFooter: setHeaderFooter,
   };
 })(globalThis.DockAnything = globalThis.DockAnything || {});

@@ -253,13 +253,60 @@
 .dock-draft-meta{font-size:11px;color:var(--dk-muted)}
 .dock-draft-del{border:0;background:transparent;color:#b3261e;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:4px}
 .dock-draft-del:hover{background:#fdecea}
-.dock-features{border:1px solid var(--dk-rule,#e3e3e3);border-radius:8px;padding:10px 12px;margin-bottom:14px}
+.dock-features{margin-bottom:18px}
+.dock-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:560px){.dock-feature-grid{grid-template-columns:1fr}}
+.dock-feature-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:10px;background:#fafbfd;cursor:pointer}
+.dock-switch-input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.dock-switch{position:relative;width:36px;height:20px;border-radius:999px;background:#cfd6e3;transition:background .15s ease;flex:0 0 auto}
+.dock-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s ease}
+.dock-switch-input:checked + .dock-switch{background:#185abd}
+.dock-switch-input:checked + .dock-switch::after{left:18px}
+.dock-switch-input:focus-visible + .dock-switch{outline:2px solid #185abd;outline-offset:2px}
 .dock-features h4{margin:0 0 8px;font-size:13px}
 .dock-feature-row{display:flex;align-items:flex-start;gap:9px;padding:6px 2px;cursor:pointer}
 .dock-feature-row input{margin-top:2px;width:16px;height:16px;accent-color:#185abd}
 .dock-feature-text{display:flex;flex-direction:column;gap:1px}
 .dock-feature-text b{font-size:12.5px;font-weight:600}
 .dock-feature-desc{font-size:11.5px;color:var(--dk-muted)}
+.dock-trans{position:absolute;top:0;right:0;bottom:0;width:min(780px,74%);background:#fff;border-left:1px solid var(--dk-rule,#e3e3e3);box-shadow:-12px 0 32px rgba(0,0,0,.10);display:none;flex-direction:column;z-index:40}
+.dock-trans.on{display:flex}
+.dock-trans-head{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--dk-rule,#e3e3e3);flex-wrap:wrap}
+.dock-trans-head select{height:28px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:6px;background:#fff;font-size:12px;padding:0 6px}
+.dock-trans-body{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.dock-trans-col{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--dk-rule,#eee)}
+.dock-trans-col:last-child{border-right:0}
+.dock-trans-label{padding:6px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--dk-muted);border-bottom:1px solid var(--dk-rule,#eee);background:#fafbfd}
+.dock-trans-scroll{flex:1;overflow:auto;padding:14px 16px;scroll-behavior:auto}
+.dock-trans-row{margin:0 0 10px;line-height:1.55;font-size:14px;white-space:pre-wrap}
+.dock-trans-sync{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dk-muted)}
+.dock-offline-badge{font-size:11px;padding:2px 7px;border-radius:999px;background:#fdecea;color:#b3261e;border:1px solid #f5c6c2}
+.dock-dict{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.dock-dict select{height:28px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:6px;padding:0 6px;max-width:160px}
+.dock-dict textarea{width:100%;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:8px;font:inherit;font-size:12.5px;resize:vertical}
+.dock-share-modal .card{max-width:520px;display:flex;flex-direction:column;gap:10px}
+.dock-share-modal .dock-modal-body{display:flex;flex-direction:column;gap:10px}
+.dock-share-url{width:100%;height:34px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:0 10px;font-size:12.5px}
+.dock-versions{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}
+.dock-version-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:8px;padding:7px 10px;font-size:12.5px}
+.dock-muted{color:var(--dk-muted);font-size:12.5px}
+.dock-hf-text{width:100%;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:8px;font:inherit;font-size:13px;resize:vertical}
+.dock-hf-check{display:flex;align-items:center;gap:8px;font-size:12.5px}
+@media print {
+  .dock-top, .dock-titlebar, .dock-tabs, .dock-ribbon, .dock-statusbar, .dock-chat,
+  .dock-trans, .dock-pop, .dock-share-modal, .dock-badge, .dock-peers { display: none !important; }
+  .dock, .dock-canvas, .dock-pages { position: static !important; overflow: visible !important; background: #fff !important; }
+  .dock-page { box-shadow: none !important; margin: 0 !important; page-break-after: always; }
+  .dock-pagebody { padding: 0 !important; }
+}
+.dock-spell-list{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+.dock-spell-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:7px;padding:6px 10px;background:#fff;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.dock-spell-row:hover{background:#f3f6fb}
+.dock-spell-count{font-size:11px;color:var(--dk-muted)}
+.dock-comment-row{display:flex;align-items:center;gap:4px}
+.dock-comment-row.resolved{opacity:.55}
+.dock-comment-done{border:0;background:transparent;color:#185abd;font-size:11.5px;cursor:pointer;padding:4px 6px;border-radius:4px}
+.dock-comment-done:hover{background:#eef2f8}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -534,15 +581,30 @@
     var docname = h('span', 'dock-docname', cfg.fileName.replace(/\.docx$/i, ''));
     var savehint = h('span', 'dock-savehint', '');
     var spacer1 = h('div', 'spacer');
-    var search = h('div', 'dock-search');
-    search.innerHTML = IC.find + '<span>' + t.search + '</span>';
-    search.setAttribute('role', 'button');
-    search.tabIndex = 0;
+    // A real search field: typing opens Find and jumps live, Enter goes to the
+    // next match, Escape closes the dialog.
+    var search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'dock-search';
+    search.placeholder = t.search;
+    search.setAttribute('aria-label', t.search);
+    search.setAttribute('autocomplete', 'off');
+    function searchJump() {
+      if (typeof findIn === 'undefined' || !findIn) return;
+      findIn.value = search.value;
+      try { findIn.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* older browsers */ }
+      if (search.value && typeof goToMatch === 'function') goToMatch(1);
+    }
+    search.addEventListener('focus', function () { openFind(); });
     search.addEventListener('click', function () { openFind(); });
+    search.addEventListener('input', function () { openFind(); searchJump(); });
     search.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') {
         if (e.preventDefault) e.preventDefault();
-        openFind();
+        if (!search.value) openFind(); else searchJump();
+      } else if (e.key === 'Escape') {
+        if (typeof closeFind === 'function') closeFind();
+        search.blur();
       }
     });
     var commentsBtn = h('button', 'dock-tbtn', t.comments);
@@ -591,11 +653,14 @@
     var shareBtn = h('button', 'dock-tbtn', t.share);
     var avatar = h('div', 'dock-avatar', (cfg.userName || 'D')[0].toUpperCase());
 
-    // Comments panel: list the document's comments, jump to one, add a new
-    // comment at the current paragraph (last paragraph when no caret).
+    // Comments panel: with a comments API the panel is account-bound — the
+    // login/signup form when signed out, the shared thread when signed in.
+    // Local (document-model) comments remain available as a fallback for
+    // builds without an API and through the "Komentar lokal" switch.
     var cloud = cfg.commentsApi
       ? { base: String(cfg.commentsApi).replace(/\/$/, ''), doc: cfg.docId || cfg.fileName || 'document' }
       : null;
+    var commentsMode = cloud ? 'cloud' : 'local';
     var cloudUser = null;
     var peers = {};
     var peerId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2, 10);
@@ -665,6 +730,17 @@
         form.addEventListener('submit', function (e) { e.preventDefault(); submit('login'); });
         signupBtn.addEventListener('click', function (e) { e.preventDefault(); submit('signup'); });
         box.appendChild(form);
+        // Local comments stay one click away for readers who do not want an
+        // account (the pre-account behaviour is the fallback, not a dead end).
+        var localLink = h('button', 'dock-btn', 'Komentar lokal');
+        localLink.type = 'button';
+        localLink.style.alignSelf = 'flex-start';
+        localLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          commentsMode = 'local';
+          localRender(pop);
+        });
+        box.appendChild(localLink);
         return;
       }
 
@@ -675,7 +751,9 @@
         cloudJson('/auth/logout', { method: 'POST' }).catch(function () {});
         cloudUser = null; cloudList = []; cloudRender(pop);
       });
-      head.append(who, out);
+      var localBtn = h('button', 'dock-btn', 'Lokal'); localBtn.type = 'button';
+      localBtn.addEventListener('click', function () { commentsMode = 'local'; localRender(pop); });
+      head.append(who, localBtn, out);
       box.appendChild(head);
 
       var list = h('div', 'dock-cloud-list');
@@ -868,6 +946,28 @@
         }).catch(function () {});
     }
 
+    function queueOffline(body) {
+      try {
+        var q = JSON.parse(localStorage.getItem('dock.collab.queue') || '[]');
+        q.push(body);
+        localStorage.setItem('dock.collab.queue', JSON.stringify(q.slice(-200)));
+      } catch (e) { /* quota */ }
+    }
+    function flushOfflineQueue() {
+      var q = [];
+      try { q = JSON.parse(localStorage.getItem('dock.collab.queue') || '[]'); } catch (e) { return; }
+      if (!q.length) return;
+      try { localStorage.setItem('dock.collab.queue', '[]'); } catch (e) { /* quota */ }
+      q.forEach(function (body) {
+        fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc), {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }).catch(function () { /* keep going */ });
+      });
+    }
+    if (typeof window !== 'undefined') window.addEventListener('online', function () { flushOfflineQueue(); });
+
     function sendBlock(id) {
       if (!cloud || !collabSource || !id) return;
       var block = DK.ops.findBlockDeep(state.doc, id);
@@ -883,13 +983,20 @@
       block._syncText = runs.map(function (r) { return r.text || ''; }).join('');
       collabPending[id] = null;
       pendingRemote[id] = false;
+      var payload = {
+        id: peerId, baseRev: baseRev,
+        blocks: [{ id: block.id, runs: runs, text: runs.map(function (r) { return r.text || ''; }).join(''), baseRev: baseRev, baseText: baseText, rev: rev }],
+      };
+      if ((typeof navigator !== 'undefined' && navigator.onLine === false) || featureOn('offline')) {
+        queueOffline(payload);
+        collabPending[id] = null;
+        pendingRemote[id] = false;
+        return;
+      }
       fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc), {
         method: 'POST', credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          id: peerId, baseRev: baseRev,
-          blocks: [{ id: block.id, runs: runs, text: runs.map(function (r) { return r.text || ''; }).join(''), baseRev: baseRev, baseText: baseText, rev: rev }],
-        }),
+        body: JSON.stringify(payload),
       }).then(function () {
         // Adopt the server's merged version after the writer pauses, so two
         // people in one paragraph both end up with the combined text.
@@ -985,14 +1092,25 @@
         cloudList = out.comments || [];
         cloudRender(pop);
       }).catch(function (e) {
-        if (e.status === 401) { cloudUser = null; cloudRender(pop); return; }
+        if (e.status === 401) {
+          // Signed out is the normal first paint: the form is already on
+          // screen. Only redraw when a previously signed-in thread expired,
+          // so a slow probe cannot wipe credentials being typed.
+          var hadUser = !!cloudUser;
+          cloudUser = null;
+          if (hadUser) cloudRender(pop);
+          return;
+        }
         cloudMsg = e.message;
         cloudRender(pop);
       });
     }
 
-    var commentsPop = popover(function (pop) {
-      if (cloud) { cloudRender(pop); cloudLoad(pop); return; }
+    // The pre-account comment list, kept as the local fallback. Same
+    // behaviour as before: read the document's own comments, jump to one,
+    // resolve it, add a new one at the caret/last paragraph.
+    function localRender(pop) {
+      pop.innerHTML = '';
       var list = h('div', 'dock-menu');
       var comments = state.doc ? (state.doc.comments || []) : [];
       if (!comments.length) {
@@ -1001,14 +1119,25 @@
         list.appendChild(empty);
       } else {
         comments.forEach(function (c) {
+          var row = h('div', 'dock-comment-row' + (c.resolved ? ' resolved' : ''));
           var item = h('button', 'dock-comment-item',
-            (c.author || '') + ': ' + (DK.ops.commentText(state.doc, c.id) || ''));
+            (c.author || 'Lokal') + ': ' + (DK.ops.commentText(state.doc, c.id) || ''));
           item.type = 'button';
           item.addEventListener('click', function () {
             commentsPop.close();
             jumpToComment(c.id);
           });
-          list.appendChild(item);
+          var done = h('button', 'dock-comment-done', c.resolved ? 'Buka lagi' : 'Selesai');
+          done.type = 'button';
+          done.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            c.resolved = !c.resolved;
+            commentsPop.close();
+            commentsPop.toggle(commentsBtn);
+            setDirty(true);
+          });
+          row.append(item, done);
+          list.appendChild(row);
         });
       }
       var addRow = h('div', 'row');
@@ -1036,6 +1165,22 @@
       });
       addRow.append(addInput, addBtn);
       pop.append(list, addRow);
+      if (cloud) {
+        var swap = h('button', 'dock-btn', 'Komentar akun');
+        swap.type = 'button';
+        swap.style.marginTop = '6px';
+        swap.addEventListener('click', function () {
+          commentsMode = 'cloud';
+          cloudRender(pop);
+          cloudLoad(pop);
+        });
+        pop.appendChild(swap);
+      }
+    }
+
+    var commentsPop = popover(function (pop) {
+      if (cloud && commentsMode === 'cloud') { cloudRender(pop); cloudLoad(pop); return; }
+      localRender(pop);
     });
     commentsBtn.addEventListener('click', function () { commentsPop.toggle(commentsBtn); });
 
@@ -1059,6 +1204,10 @@
     // Share: copy the page link; when the clipboard is unavailable, show
     // the link so it can be copied by hand.
     shareBtn.addEventListener('click', function () {
+      if (cloud) { openShare(); return; }
+      var here = (typeof location !== 'undefined' && location.href) ? location.href : '';
+      showModal(t.share, here || cfg.fileName);
+      return;
       var url = (typeof location !== 'undefined' && location.href) ? location.href : '';
       if (cloud) {
         cloudJson('/docs/' + encodeURIComponent(cloud.doc) + '/shares', { method: 'POST' })
@@ -1103,6 +1252,16 @@
     }
 
     peerBox = h('div', 'dock-peers');
+    var spellBtn = h('button', 'dock-btn wide', 'Ejaan');
+    spellBtn.type = 'button';
+    spellBtn.title = 'Periksa ejaan';
+    var translateBtn = h('button', 'dock-btn wide', 'Terjemah');
+    translateBtn.type = 'button';
+    translateBtn.title = 'Terjemahan A/B';
+    var versionsBtn = h('button', 'dock-btn wide', 'Riwayat');
+    versionsBtn.type = 'button';
+    versionsBtn.title = 'Riwayat versi';
+    versionsBtn.addEventListener('click', function () { openVersions(); });
     var settingsBtn = h('button', 'dock-btn wide', 'Pengaturan');
     settingsBtn.type = 'button';
     settingsBtn.title = 'Pengaturan';
@@ -1110,7 +1269,9 @@
     var draftsBtn = h('button', 'dock-btn wide', 'Draf');
     draftsBtn.type = 'button';
     draftsBtn.title = 'Draf tersimpan';
-    titlebar.append(appicon, docname, savehint, spacer1, search, outlineBtn, commentsBtn, draftsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
+    var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
+    offlineBadge.style.display = 'none';
+    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -1214,18 +1375,29 @@
       { id: 'drafts', label: 'Draf otomatis', desc: 'Simpan draf lokal saat mengetik' },
       { id: 'emptyState', label: 'Panduan kanvas', desc: 'Kartu bantuan saat dokumen kosong' },
       { id: 'spellcheck', label: 'Spellcheck browser', desc: 'Garis merah ejaan dari browser' },
+      { id: 'dictionary', label: 'Kamus', desc: 'Bahasa kamus + kata kustom' },
+      { id: 'offline', label: 'Mode offline', desc: 'Blokir panggilan jaringan, pakai data lokal' },
+      { id: 'autoserver', label: 'Autosave server', desc: 'Simpan versi ke server tiap 3 detik idle' },
     ];
     function loadFeatures() {
       var out = {};
       try {
         var raw = JSON.parse(localStorage.getItem(FEATURE_KEY) || '{}');
-        FEATURES.forEach(function (f) { out[f.id] = raw[f.id] !== false; });
+        FEATURES.forEach(function (f) { out[f.id] = raw[f.id] !== undefined ? raw[f.id] !== false : f.id !== 'offline'; });
       } catch (e) {
-        FEATURES.forEach(function (f) { out[f.id] = true; });
+        FEATURES.forEach(function (f) { out[f.id] = f.id !== 'offline'; });
       }
       return out;
     }
     var flags = loadFeatures();
+    var DICT_KEY = 'dock.dictionary.v1';
+    function dictSettings() {
+      try { return Object.assign({ lang: 'id', words: '' }, JSON.parse(localStorage.getItem(DICT_KEY) || '{}')); }
+      catch (e) { return { lang: 'id', words: '' }; }
+    }
+    function dictionaryLang() { return dictSettings().lang || 'id'; }
+    var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
+    offlineBadge.style.display = 'none';
     function featureOn(id) { return flags[id] !== false; }
     function setFeature(id, on) {
       flags[id] = !!on;
@@ -1255,18 +1427,28 @@
       } else if (typeof renderEmptyState === 'function') {
         renderEmptyState();
       }
+      var spellOn = featureOn('spellcheck') || featureOn('dictionary');
       Array.prototype.forEach.call(pages.querySelectorAll('.dock-p'), function (node) {
-        node.spellcheck = featureOn('spellcheck');
+        node.spellcheck = spellOn;
       });
+      try { document.documentElement.lang = dictionaryLang(); } catch (e) { /* no document */ }
+      if (offlineBadge) offlineBadge.style.display = featureOn('offline') ? '' : 'none';
+      if (featureOn('offline')) {
+        if (presenceSource) { try { presenceSource.close(); } catch (e) {} presenceSource = null; }
+        if (collabSource) { try { collabSource.close(); } catch (e) {} collabSource = null; }
+      }
     }
     function buildFeatureSettings(card) {
       var box = h('div', 'dock-features');
       var head = h('h4', null, 'Fitur');
       box.appendChild(head);
+      var grid = h('div', 'dock-feature-grid');
+      box.appendChild(grid);
       FEATURES.forEach(function (f) {
         var row = h('label', 'dock-feature-row');
         var cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.className = 'dock-switch-input';
         cb.checked = featureOn(f.id);
         cb.setAttribute('data-feature', f.id);
         cb.addEventListener('change', function () { setFeature(f.id, cb.checked); });
@@ -1274,9 +1456,30 @@
         var name = h('b', null, f.label);
         var desc = h('span', 'dock-feature-desc', f.desc);
         txt.append(name, desc);
-        row.append(cb, txt);
-        box.appendChild(row);
+        var sw = h('span', 'dock-switch');
+        row.append(cb, sw, txt);
+        grid.appendChild(row);
       });
+      // Dictionary: language + custom words, stored locally.
+      var dict = h('div', 'dock-dict');
+      var dictHead = h('b', null, 'Kamus');
+      var dictLang = document.createElement('select');
+      [['id', 'Indonesia'], ['en', 'English']].forEach(function (pair) {
+        var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; dictLang.appendChild(o);
+      });
+      dictLang.value = dictSettings().lang;
+      var dictWords = document.createElement('textarea');
+      dictWords.rows = 3;
+      dictWords.placeholder = 'Kata kustom, pisahkan dengan koma atau baris baru';
+      dictWords.value = dictSettings().words || '';
+      function saveDict() {
+        try { localStorage.setItem(DICT_KEY, JSON.stringify({ lang: dictLang.value, words: dictWords.value })); } catch (e) { /* quota */ }
+        applyFeatures();
+      }
+      dictLang.addEventListener('change', saveDict);
+      dictWords.addEventListener('change', saveDict);
+      dict.append(dictHead, dictLang, dictWords);
+      card.insertBefore(dict, card.firstChild);
       card.insertBefore(box, card.firstChild);
     }
     var chatBusy = false;
@@ -2953,6 +3156,7 @@
     var gRef = group(t.references, 300);
     gRef.grow.append(
       textBtn(IC.footnote, t.footnote, t.footnote, footnoteCmd),
+      textBtn(IC.template, 'Header/Footer', 'Header & Footer', openHeaderFooter),
       textBtn(IC.link, t.insertLink, t.insertLink, linkCmd),
       textBtn(IC.toc, t.tableOfContents, t.tableOfContents, tocCmd)
     );
@@ -3117,7 +3321,8 @@
       templateBtn,
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
-      textBtn(IC.download, t.download, t.download, doDownload)
+      textBtn(IC.download, t.download, t.download, doDownload),
+      textBtn(IC.print, 'Cetak', 'Cetak / Pratinjau', function () { window.print(); })
     );
     panels.file.append(gFile.root);
 
@@ -3138,7 +3343,7 @@
     // because PDF/ODT/RTF/DOC need the server-side converter. Keep this
     // list in sync with lib/import.js SUPPORTED_FORMATS (this file cannot
     // import that module — it runs in the browser).
-    fileInput.accept = '.docx,.pdf,.odt,.rtf,.doc,.txt,.md,.csv,.html,.htm';
+    fileInput.accept = '.docx,.pdf,.odt,.rtf,.doc,.txt,.md,.markdown,.csv,.html,.htm,.tex,.latex';
     fileInput.hidden = true;
     el.appendChild(fileInput);
     function openImportedDoc(doc, name, detail) {
@@ -4059,6 +4264,163 @@
     // that resolves to true once the new document is in place (false when
     // the user cancels, or the template fails to load).
 
+    // --- split-screen translation (A = source, B = translation) ----------
+    var transDocs = { a: [], b: [] };
+    var transSwapped = false;
+    var transSyncing = false;
+    var transLangA = 'id';
+    var transLangB = 'en';
+    var transEl = h('div', 'dock-trans');
+    var transHead = h('div', 'dock-trans-head');
+    var transTitle = h('b', null, 'Terjemahan');
+    var transFrom = document.createElement('select');
+    var TRANS_LANGS = ['id', 'en', 'ms', 'es', 'fr', 'de', 'ar', 'zh', 'ja', 'ko'];
+    TRANS_LANGS.forEach(function (code) {
+      var o = document.createElement('option'); o.value = code; o.textContent = code.toUpperCase(); transFrom.appendChild(o);
+    });
+    var transTo = document.createElement('select');
+    TRANS_LANGS.forEach(function (code) {
+      var c = document.createElement('option'); c.value = code; c.textContent = code.toUpperCase(); transTo.appendChild(c);
+    });
+    transFrom.value = 'id'; transTo.value = 'en';
+    var transSwapBtn = h('button', 'dock-btn sq', '⇄');
+    transSwapBtn.type = 'button';
+    transSwapBtn.title = 'Tukar arah bahasa';
+    var transSyncLabel = h('label', 'dock-trans-sync');
+    var transSync = document.createElement('input');
+    transSync.type = 'checkbox';
+    transSync.checked = true;
+    transSyncLabel.append(transSync, document.createTextNode('Sinkron gulir'));
+    var transRun = h('button', 'dock-btn primary', 'Terjemahkan');
+    transRun.type = 'button';
+    var transClose = h('button', 'dock-btn sq', '✕');
+    transClose.type = 'button';
+    var transHeadSpacer = h('div', 'spacer');
+    transHead.append(transTitle, transFrom, transSwapBtn, transTo, transSyncLabel, transHeadSpacer, transRun, transClose);
+    var transBody = h('div', 'dock-trans-body');
+    var colA = h('div', 'dock-trans-col');
+    var colB = h('div', 'dock-trans-col');
+    var colAHead = h('div', 'dock-trans-label', 'A · Asli');
+    var colBHead = h('div', 'dock-trans-label', 'B · Terjemahan');
+    var colAScroll = h('div', 'dock-trans-scroll');
+    var colBScroll = h('div', 'dock-trans-scroll');
+    colA.append(colAHead, colAScroll);
+    colB.append(colBHead, colBScroll);
+    transBody.append(colA, colB);
+    transEl.append(transHead, transBody);
+    el.appendChild(transEl);
+
+    function collectParagraphs() {
+      var out = [];
+      (state.doc && state.doc.blocks ? state.doc.blocks : []).forEach(function (b) {
+        if (!b || b.type !== 'paragraph') return;
+        var text = (b.runs || []).map(function (r) { return r.text || ''; }).join('');
+        out.push({ id: b.id, text: text });
+      });
+      return out;
+    }
+    function renderTransCol(node, rows) {
+      node.innerHTML = '';
+      rows.forEach(function (row) {
+        var p = h('div', 'dock-trans-row', row.text || ' ');
+        p.dataset.blockId = row.id || '';
+        node.appendChild(p);
+      });
+      if (!rows.length) node.textContent = 'Belum ada terjemahan.';
+    }
+    function renderTrans() {
+      var sourceRows = transSwapped ? transDocs.b : transDocs.a;
+      var targetRows = transSwapped ? transDocs.a : transDocs.b;
+      colAHead.textContent = transSwapped ? 'A · Terjemahan' : 'A · Asli';
+      colBHead.textContent = transSwapped ? 'B · Asli' : 'B · Terjemahan';
+      renderTransCol(colAScroll, sourceRows);
+      renderTransCol(colBScroll, targetRows);
+      updateTransSync();
+    }
+    function updateTransSync() {
+      transSync.checked = transSync.checked !== false;
+      var on = transSync.checked;
+      transSyncLabel.classList.toggle('on', on);
+      colAScroll.onscroll = on ? function () { mirrorScroll(colAScroll, colBScroll); } : null;
+      colBScroll.onscroll = on ? function () { mirrorScroll(colBScroll, colAScroll); } : null;
+    }
+    function mirrorScroll(from, to) {
+      if (transSyncing) return;
+      var max = from.scrollHeight - from.clientHeight;
+      var ratio = max > 0 ? from.scrollTop / max : 0;
+      transSyncing = true;
+      to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
+      setTimeout(function () { transSyncing = false; }, 30);
+    }
+    function openTranslate() {
+      transDocs.a = collectParagraphs();
+      if (!transDocs.b.length) transDocs.b = transDocs.a.map(function (r) { return { id: r.id, text: '' }; });
+      transEl.classList.add('on');
+      renderTrans();
+    }
+    translateBtn.addEventListener('click', function () {
+      if (transEl.classList.contains('on')) { transEl.classList.remove('on'); return; }
+      openTranslate();
+    });
+    transClose.addEventListener('click', function () { transEl.classList.remove('on'); });
+    transSwapBtn.addEventListener('click', function () {
+      transSwapped = !transSwapped;
+      var tmp = transLangA; transLangA = transLangB; transLangB = tmp;
+      transFrom.value = transLangA;
+      transTo.value = transLangB;
+      renderTrans();
+    });
+    transSync.addEventListener('change', updateTransSync);
+    transRun.addEventListener('click', function () {
+      var rows = collectParagraphs();
+      transDocs.a = rows;
+      transDocs.b = rows.map(function (r) { return { id: r.id, text: '' }; });
+      renderTrans();
+      transRun.disabled = true;
+      // Translate in small batches and paint each one as it lands, so a long
+      // document shows progress instead of a blank pane for a minute.
+      var CHUNK = 8;
+      var pending = [];
+      rows.forEach(function (row, index) {
+        if (row.text.trim() !== '') pending.push(index);
+      });
+      var cursor = 0;
+      var done = 0;
+      function next() {
+        if (cursor >= pending.length) {
+          transRun.disabled = false;
+          transRun.textContent = 'Terjemahkan';
+          renderTrans();
+          return;
+        }
+        var slice = pending.slice(cursor, cursor + CHUNK);
+        cursor += CHUNK;
+        transRun.textContent = 'Menerjemahkan… ' + done + '/' + pending.length;
+        fetch('/api/v1/translate', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ texts: slice.map(function (i) { return rows[i].text; }), from: transLangA, to: transLangB }),
+        }).then(function (res) { return res.json().then(function (j) { return { ok: res.ok, j: j }; }); })
+          .then(function (out) {
+            if (!out.ok || !out.j || !out.j.texts) throw new Error((out.j && out.j.error) || 'gagal menerjemahkan');
+            slice.forEach(function (rowIndex, k) {
+              transDocs.b[rowIndex] = { id: rows[rowIndex].id, text: out.j.texts[k] || '' };
+            });
+            done += slice.length;
+            renderTrans();
+          })
+          .catch(function (err) {
+            slice.forEach(function (rowIndex) {
+              transDocs.b[rowIndex] = { id: rows[rowIndex].id, text: 'Gagal: ' + err.message };
+            });
+            renderTrans();
+            cursor = pending.length;
+          })
+          .then(next);
+      }
+      next();
+    });
+
     // --- drafts (local autosave) -----------------------------------------
     var DRAFT_KEY = 'dock.drafts.v1';
     function readDrafts() {
@@ -4130,6 +4492,248 @@
     });
     draftsBtn.addEventListener('click', function () { draftsPop.toggle(draftsBtn); });
     setInterval(function () { if (state.dirty && featureOn('drafts')) saveDraft(true); }, 6000);
+    // Autosave must not depend on collaboration being enabled: every edit is
+    // written to a local draft after a short pause, with a visible status.
+    var autoSaveTimer = null;
+    canvas.addEventListener('input', function () {
+      if (!featureOn('drafts')) return;
+      clearTimeout(autoSaveTimer);
+      if (savehint) savehint.textContent = 'Menyimpan…';
+      autoSaveTimer = setTimeout(function () {
+        saveDraft(true);
+        if (savehint) savehint.textContent = 'Tersimpan ' + new Date().toLocaleTimeString();
+      }, 1200);
+    });
+
+    // --- server documents: autosave, versions, share ---------------------
+    function docBytes() {
+      return DK.docx.serializeDocx(state.doc);
+    }
+    function ensureDocId() {
+      var stored = null;
+      try { stored = localStorage.getItem('dock.docid:current'); } catch (e) { /* quota */ }
+      if (stored) { cfg.docId = stored; return Promise.resolve(stored); }
+      return fetch('/api/v1/docs', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: cfg.fileName || 'Dokumen' }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.id) throw new Error('gagal membuat dokumen');
+        cfg.docId = j.id;
+        try { localStorage.setItem('dock.docid:current', j.id); } catch (e) { /* quota */ }
+        return j.id;
+      });
+    }
+    var serverSaveTimer = null;
+    function saveToServer() {
+      if (!state.doc || !featureOn('autoserver')) return Promise.resolve(null);
+      flush();
+      return ensureDocId().then(function (id) {
+        return Promise.resolve(docBytes()).then(function (bytes) {
+          return fetch('/api/v1/docs/' + id, {
+            method: 'PUT', credentials: 'same-origin',
+            headers: { 'content-type': 'application/octet-stream' },
+            body: bytes,
+          });
+        }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        if (j && j.rev && savehint) savehint.textContent = 'Tersimpan ke server · rev ' + j.rev;
+        return j;
+      }).catch(function () { return null; });
+    }
+    function scheduleServerSave() {
+      if (!featureOn('autoserver')) return;
+      clearTimeout(serverSaveTimer);
+      serverSaveTimer = setTimeout(saveToServer, 3000);
+    }
+    canvas.addEventListener('input', scheduleServerSave);
+
+    function modalShell(title) {
+      Array.prototype.forEach.call(el.querySelectorAll('.dock-share-modal'), function (old) { old.remove(); });
+      var back = h('div', 'dock-modal dock-share-modal');
+      var card = h('div', 'card');
+      var head = h('h3', null, title);
+      var body = h('div', 'dock-modal-body');
+      var close = h('button', 'dock-btn', 'Tutup');
+      close.type = 'button';
+      close.addEventListener('click', function () { back.classList.remove('on'); });
+      card.append(head, body, close);
+      back.appendChild(card);
+      back.addEventListener('click', function (e) { if (e.target === back) back.classList.remove('on'); });
+      el.appendChild(back);
+      return { back: back, card: card, body: body, close: close };
+    }
+
+    function openShare() {
+      var m = modalShell('Bagikan dokumen');
+      var pageUrl = h('input', 'dock-share-url');
+      pageUrl.type = 'text'; pageUrl.readOnly = true;
+      pageUrl.value = (typeof location !== 'undefined' && location.href) ? location.href : '';
+      var pageLink = h('a', 'dock-share-link', pageUrl.value);
+      pageLink.href = pageUrl.value;
+      var note = h('p', 'dock-muted', 'Tautan halaman: ' + ((typeof location !== 'undefined' && location.href) ? location.href : '') + ' — buat tautan publik di bawah untuk akses DOCX tanpa login.');
+      var mode = document.createElement('select');
+      [['view', 'Baca saja'], ['comment', 'Boleh komentar']].forEach(function (p2) {
+        var o = document.createElement('option'); o.value = p2[0]; o.textContent = p2[1]; mode.appendChild(o);
+      });
+      var out = h('input', 'dock-share-url');
+      out.type = 'text'; out.readOnly = true; out.placeholder = 'Tautan muncul di sini';
+      var make = h('button', 'dock-btn primary', 'Buat tautan');
+      make.type = 'button';
+      var copy = h('button', 'dock-btn', 'Salin');
+      copy.type = 'button';
+      copy.addEventListener('click', function () {
+        if (!out.value) return;
+        out.select();
+        try { document.execCommand('copy'); copy.textContent = 'Tersalin'; } catch (e) { /* ignore */ }
+      });
+      function makeLink() {
+        make.disabled = true; make.textContent = 'Membuat…';
+        return saveToServer().then(function () { return ensureDocId(); }).then(function (id) {
+          return fetch('/api/v1/docs/' + id + '/share', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ mode: mode.value }),
+          }).then(function (r) { return r.json(); });
+        }).then(function (j) {
+          if (!j || !j.url) throw new Error((j && j.error) || 'gagal membuat tautan');
+          // Same link shape the editor has always shared: the page URL plus
+          // ?share=<token>. Copy it right away; the dialog stays open so it
+          // can be copied by hand when the clipboard is blocked.
+          var base = location.origin + location.pathname;
+          var link = base + (base.indexOf('?') === -1 ? '?' : '&') + 'share=' + j.token;
+          out.value = link;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(function () { setStatusHint(t.linkCopied); }, function () {});
+          }
+          return link;
+        }).catch(function (e) { out.value = 'Gagal: ' + e.message; })
+          .then(function () { make.disabled = false; make.textContent = 'Buat tautan'; });
+      }
+      make.addEventListener('click', makeLink);
+      var okBtn = h('button', 'dock-btn', 'OK');
+      okBtn.type = 'button';
+      okBtn.addEventListener('click', function () { m.back.classList.remove('on'); });
+      m.body.append(pageLink, pageUrl, note, mode, out, make, copy, okBtn);
+      m.back.classList.add('on');
+      // Open with a ready read-only link instead of an empty field: one
+      // click to share, and the copy path above always has something to copy.
+      makeLink();
+    }
+
+    function openVersions() {
+      var m = modalShell('Riwayat versi');
+      var list = h('div', 'dock-versions');
+      m.body.appendChild(list);
+      list.textContent = 'Memuat…';
+      ensureDocId().then(function (id) {
+        return fetch('/api/v1/docs/' + id + '/versions', { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        list.innerHTML = '';
+        var vs = (j && j.versions) || [];
+        if (!vs.length) { list.textContent = 'Belum ada versi tersimpan. Menyimpan akan membuat versi pertama.'; return; }
+        vs.forEach(function (v) {
+          var row = h('div', 'dock-version-row');
+          var label = h('span', null, 'rev ' + v.rev + ' · ' + new Date(v.savedAt).toLocaleString() + ' · ' + Math.round(v.bytes / 1024) + ' KB');
+          var open = h('button', 'dock-btn', 'Buka');
+          open.type = 'button';
+          open.addEventListener('click', function () {
+            fetch('/api/v1/docs/' + cfg.docId + '/versions/' + v.rev, { credentials: 'same-origin' })
+              .then(function (r) { return r.arrayBuffer(); })
+              .then(function (buf) { return DK.docx.parseDocx(new Uint8Array(buf)); })
+              .then(function (doc) { m.back.classList.remove('on'); openImportedDoc(doc, (cfg.fileName || 'versi') + '-rev' + v.rev + '.docx', { version: v.rev }); })
+              .catch(function (e) { label.textContent = 'Gagal membuka: ' + e.message; });
+          });
+          row.append(label, open);
+          list.appendChild(row);
+        });
+      }).catch(function (e) { list.textContent = 'Gagal memuat: ' + e.message; });
+      m.back.classList.add('on');
+    }
+
+    function openSpell(langOverride) {
+      flush();
+      var lang = langOverride || dictionaryLang();
+      var m = modalShell('Periksa ejaan');
+      var pick = document.createElement('select');
+      [['id', 'Kamus Indonesia'], ['en', 'Kamus Inggris']].forEach(function (pair) {
+        var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; pick.appendChild(o);
+      });
+      pick.value = lang;
+      pick.addEventListener('change', function () {
+        m.back.classList.remove('on');
+        openSpell(pick.value);
+      });
+      var info = h('p', 'dock-muted', 'Memeriksa dengan kamus ' + (lang === 'en' ? 'Inggris' : 'Indonesia') + '…');
+      var list = h('div', 'dock-spell-list');
+      m.body.append(pick, info, list);
+      m.back.classList.add('on');
+      var text = [];
+      (state.doc.blocks || []).forEach(function (b) {
+        if (b.type === 'paragraph') text.push((b.runs || []).map(function (r) { return r.text || ''; }).join(''));
+      });
+      var custom = String(dictSettings().words || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      fetch('/api/v1/spell', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: text.join('\n'), lang: lang, custom: custom }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.unknown) throw new Error('gagal memeriksa');
+        info.textContent = j.unknown.length
+          ? j.unknown.length + ' kata tidak dikenal · ' + j.total + ' kata diperiksa'
+          : 'Tidak ada salah eja yang terdeteksi (' + j.total + ' kata).';
+        j.unknown.slice(0, 300).forEach(function (item) {
+          var row = h('button', 'dock-spell-row');
+          row.type = 'button';
+          row.append(h('span', null, item.word), h('span', 'dock-spell-count', String(item.count)));
+          row.addEventListener('click', function () {
+            m.back.classList.remove('on');
+            search.value = item.word;
+            openFind();
+            if (typeof findIn !== 'undefined' && findIn) {
+              findIn.value = item.word;
+              try { findIn.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* ignore */ }
+              if (typeof goToMatch === 'function') goToMatch(1);
+            }
+          });
+          list.appendChild(row);
+        });
+      }).catch(function (e) { info.textContent = 'Gagal: ' + e.message; });
+    }
+    spellBtn.addEventListener('click', function () { openSpell(); });
+
+    function openHeaderFooter() {
+      flush();
+      var m = modalShell('Header & Footer');
+      var hLabel = h('label', null, 'Header');
+      var hText = document.createElement('textarea');
+      hText.rows = 2; hText.className = 'dock-hf-text';
+      var fLabel = h('label', null, 'Footer');
+      var fText = document.createElement('textarea');
+      fText.rows = 2; fText.className = 'dock-hf-text';
+      var pnLabel = h('label', 'dock-hf-check');
+      var pn = document.createElement('input');
+      pn.type = 'checkbox'; pn.checked = true;
+      pnLabel.append(pn, document.createTextNode('Nomor halaman di footer'));
+      var hf = (state.doc.headers || []).filter(function (x) { return x.type === 'default'; })[0];
+      var ff = (state.doc.footers || []).filter(function (x) { return x.type === 'default'; })[0];
+      if (hf) hText.value = (hf.blocks || []).map(function (b) { return (b.runs || []).map(function (r) { return r.text || ''; }).join(''); }).join('\n');
+      if (ff) fText.value = (ff.blocks || []).map(function (b) { return (b.runs || []).map(function (r) { return r.text || ''; }).join(''); }).join('\n').replace(/\s*\d+\s*$/, '');
+      var save = h('button', 'dock-btn primary', 'Simpan');
+      save.type = 'button';
+      save.addEventListener('click', function () {
+        snap();
+        DK.docx.setHeaderFooter(state.doc, 'header', hText.value);
+        DK.docx.setHeaderFooter(state.doc, 'footer', fText.value, { pageNumber: pn.checked });
+        m.back.classList.remove('on');
+        rerender();
+        setDirty(true);
+        setStatusHint('Header & footer diperbarui');
+        scheduleServerSave();
+      });
+      m.body.append(hLabel, hText, fLabel, fText, pnLabel, save);
+      m.back.classList.add('on');
+    }
 
     function applyNewDoc(doc, fileName, templateId) {
       state.doc = doc;
