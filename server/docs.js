@@ -84,21 +84,48 @@ function readShares() {
 }
 function writeShares(obj) { fs.writeFileSync(sharesFile(), JSON.stringify(obj, null, 2)); }
 
-function share(docId, mode) {
+function share(docId, mode, ttlMs) {
   if (!meta(docId)) throw Object.assign(new Error('document not found'), { code: 'NOT_FOUND' });
   const token = id('s');
   const all = readShares();
-  all[token] = { doc: docId, mode: mode === 'comment' ? 'comment' : 'view', createdAt: Date.now() };
+  const ttl = Number(ttlMs) > 0 ? Number(ttlMs) : 0;
+  all[token] = {
+    doc: docId,
+    mode: mode === 'comment' ? 'comment' : 'view',
+    createdAt: Date.now(),
+    expiresAt: ttl ? Date.now() + ttl : 0,
+  };
   writeShares(all);
-  return { token, mode: all[token].mode };
+  audit(docId, 'share', { token, mode: all[token].mode, expiresAt: all[token].expiresAt });
+  return { token, mode: all[token].mode, expiresAt: all[token].expiresAt };
+}
+
+function revoke(token) {
+  const all = readShares();
+  const key = safe(token);
+  if (!key || !all[key]) return false;
+  const doc = all[key].doc;
+  delete all[key];
+  writeShares(all);
+  audit(doc, 'revoke-share', { token: key });
+  return true;
+}
+
+function audit(docId, action, extra) {
+  try {
+    ensure();
+    fs.appendFileSync(path.join(DIR, 'audit.jsonl'),
+      JSON.stringify({ at: new Date().toISOString(), doc: docId, action, ...(extra || {}) }) + '\n');
+  } catch (e) { /* audit must never break the request */ }
 }
 
 function shared(token) {
   const all = readShares();
   const rec = all[safe(token)];
   if (!rec) return null;
+  if (rec.expiresAt && Date.now() > rec.expiresAt) return { expired: true };
   const bytes = latest(rec.doc);
   return bytes ? { bytes, mode: rec.mode, doc: rec.doc } : null;
 }
 
-module.exports = { DIR, create, save, latest, version, versions, meta, share, shared };
+module.exports = { DIR, create, save, latest, version, versions, meta, share, shared, revoke, audit };

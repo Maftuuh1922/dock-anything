@@ -194,15 +194,21 @@ const server = http.createServer((req, res) => {
     return readAll((body) => {
       let mode = 'view';
       try { mode = JSON.parse(body.toString('utf8') || '{}').mode || mode; } catch (e) { /* default */ }
+      let ttlDays = 0;
+      try { ttlDays = Number(JSON.parse(body.toString('utf8') || '{}').ttlDays) || 0; } catch (e) { /* default */ }
       try {
-        const s = DOCS.share(dshare[1], mode);
+        const s = DOCS.share(dshare[1], mode, ttlDays * 86400000);
         sendJson(res, 200, { ok: true, token: s.token, mode: s.mode, url: '/api/v1/share/' + s.token });
       } catch (e) { sendJson(res, 404, { ok: false, error: e.message }); }
     });
   }
   let dpublic = /^\/api\/v1\/share\/([a-z0-9]{8,40})$/i.exec(url.pathname);
-  if (dpublic && req.method === 'GET') {
+  if (dpublic) {
+    if (req.method === 'DELETE') {
+      return sendJson(res, DOCS.revoke(dpublic[1]) ? 200 : 404, { ok: true });
+    }
     const s = DOCS.shared(dpublic[1]);
+    if (s && s.expired) return sendJson(res, 410, { ok: false, error: 'share link expired' });
     if (!s) return sendJson(res, 404, { ok: false, error: 'share link not found' });
     res.writeHead(200, { 'Content-Type': DOCX, 'Content-Length': s.bytes.length, 'Cache-Control': 'no-store', 'X-Dock-Mode': s.mode });
     return res.end(s.bytes);
