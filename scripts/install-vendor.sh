@@ -8,18 +8,7 @@ mkdir -p "$VENDOR"
 
 need() { [ ! -e "$1" ]; }
 
-if need "$VENDOR/lo"; then
-  echo "• LibreOffice headless (≈210 MB) untuk .doc/.odt layout"
-  TMP=$(mktemp -d)
-  curl -fsSL -o "$TMP/lo.tar.gz" \
-    "https://download.documentfoundation.org/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz"
-  tar xzf "$TMP/lo.tar.gz" -C "$TMP"
-  mkdir -p "$VENDOR/lo"
-  for deb in "$TMP"/LibreOffice_*/DEBS/*.deb; do dpkg-deb -x "$deb" "$VENDOR/lo"; done
-  rm -rf "$TMP"
-else
-  echo "✓ LibreOffice sudah ada"
-fi
+# LibreOffice tidak diunduh otomatis: layout .doc ditangani jalur native.
 
 if ! TMPDIR="$VENDOR/.tmp" python3 -c "import sys;sys.path.insert(0,'$VENDOR');import pymupdf" 2>/dev/null; then
   echo "• PyMuPDF (≈120 MB) untuk render halaman PDF"
