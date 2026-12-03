@@ -11,6 +11,54 @@
 'use strict';
 
 const DM = require('../lib/diffmerge');
+const { Replica } = require('../lib/crdt');
+
+function seedReplica(text) {
+  const r = new Replica({ site: 'srv' });
+  let anchor = null;
+  for (const ch of Array.from(String(text || ''))) {
+    const seq = ++r.clock;
+    r.apply({ type: 'insert', id: { site: r.site, seq }, anchor, ch });
+    anchor = { site: r.site, seq };
+  }
+  return r;
+}
+
+function offsetMap(base, current) {
+  const script = DM.edits(base, current);
+  const map = new Array(base.length + 1).fill(0);
+  let b = 0, c = 0;
+  for (const e of script) {
+    while (b < e.start) { map[b] = c; b++; c++; }
+    const removed = e.end - e.start;
+    const added = Array.from(e.text || '').length;
+    for (let k = 0; k <= removed; k++) map[b + k] = c;
+    b = e.end; c += added;
+  }
+  while (b <= base.length) { map[b] = c; b++; c++; }
+  return map;
+}
+
+function applyClientEdit(replica, baseText, nextText, currentText) {
+  const map = offsetMap(baseText, currentText);
+  const edits = DM.edits(baseText, nextText);
+  for (let i = edits.length - 1; i >= 0; i--) {
+    const e = edits[i];
+    const start = Math.max(0, Math.min(map[e.start], replica.length));
+    const end = Math.max(start, Math.min(map[e.end], replica.length));
+    const vis = replica._visibleNodes();
+    for (let k = end - 1; k >= start; k--) replica.apply({ type: 'delete', id: vis[k].id });
+    const vis2 = replica._visibleNodes();
+    let anchor = start > 0 ? vis2[start - 1].id : null;
+    for (const ch of Array.from(e.text || '')) {
+      const seq = ++replica.clock;
+      const id = { site: replica.site, seq };
+      replica.apply({ type: 'insert', id, anchor, ch });
+      anchor = id;
+    }
+  }
+  return replica.text();
+}
 
 const MAX_ROOMS = 500;
 const MAX_BLOCKS = 5000;
@@ -107,22 +155,24 @@ function update(doc, body) {
     let merged = false;
     let conflicts = 0;
 
+    let replica = null;
     if (prev) {
       const baseRev = Number(rec.baseRev) || 0;
       const base = (prev.history || []).find((h) => h.rev === baseRev) ||
         (prev.history && prev.history.length ? prev.history[0] : null);
-      // Both sides changed the paragraph since the revision the writer saw:
-      // three-way merge instead of dropping one of the two edits.
-      if (base && base.text !== prev.text && text !== prev.text) {
-        const result = DM.merge3(base.text, prev.text, text);
-        text = result.text;
-        conflicts = result.conflicts;
-        merged = result.clean;
+      replica = prev.replica || seedReplica(prev.text);
+      const baseText = rec.baseText != null ? String(rec.baseText) : (base ? base.text : null);
+      if (baseText != null && text !== prev.text) {
+        const before = replica.text();
+        text = applyClientEdit(replica, baseText, text, prev.text);
+        merged = text !== before;
         if (merged) runs = DM.patchRuns(prev.runs, text);
       }
+    } else {
+      replica = seedReplica(text);
     }
 
-    const entry = { id: rec.id, runs, text, rev, merged, conflicts };
+    const entry = { id: rec.id, runs, text, rev, merged, conflicts, replica };
     entry.history = (prev && prev.history ? prev.history.slice(-29) : []);
     if (prev) entry.history.push({ rev: prev.rev, text: prev.text });
     else entry.history.push({ rev: 0, text: rec.baseText != null ? String(rec.baseText).slice(0, 200000) : '' });

@@ -1373,9 +1373,9 @@
       var out = {};
       try {
         var raw = JSON.parse(localStorage.getItem(FEATURE_KEY) || '{}');
-        FEATURES.forEach(function (f) { out[f.id] = raw[f.id] !== false; });
+        FEATURES.forEach(function (f) { out[f.id] = raw[f.id] !== undefined ? raw[f.id] !== false : f.id !== 'offline'; });
       } catch (e) {
-        FEATURES.forEach(function (f) { out[f.id] = true; });
+        FEATURES.forEach(function (f) { out[f.id] = f.id !== 'offline'; });
       }
       return out;
     }
