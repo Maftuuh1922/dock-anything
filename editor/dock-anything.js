@@ -290,6 +290,15 @@
 .dock-versions{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}
 .dock-version-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:8px;padding:7px 10px;font-size:12.5px}
 .dock-muted{color:var(--dk-muted);font-size:12.5px}
+.dock-hf-text{width:100%;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:8px;font:inherit;font-size:13px;resize:vertical}
+.dock-hf-check{display:flex;align-items:center;gap:8px;font-size:12.5px}
+@media print {
+  .dock-top, .dock-titlebar, .dock-tabs, .dock-ribbon, .dock-statusbar, .dock-chat,
+  .dock-trans, .dock-pop, .dock-share-modal, .dock-badge, .dock-peers { display: none !important; }
+  .dock, .dock-canvas, .dock-pages { position: static !important; overflow: visible !important; background: #fff !important; }
+  .dock-page { box-shadow: none !important; margin: 0 !important; page-break-after: always; }
+  .dock-pagebody { padding: 0 !important; }
+}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -907,6 +916,28 @@
         }).catch(function () {});
     }
 
+    function queueOffline(body) {
+      try {
+        var q = JSON.parse(localStorage.getItem('dock.collab.queue') || '[]');
+        q.push(body);
+        localStorage.setItem('dock.collab.queue', JSON.stringify(q.slice(-200)));
+      } catch (e) { /* quota */ }
+    }
+    function flushOfflineQueue() {
+      var q = [];
+      try { q = JSON.parse(localStorage.getItem('dock.collab.queue') || '[]'); } catch (e) { return; }
+      if (!q.length) return;
+      try { localStorage.setItem('dock.collab.queue', '[]'); } catch (e) { /* quota */ }
+      q.forEach(function (body) {
+        fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc), {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }).catch(function () { /* keep going */ });
+      });
+    }
+    if (typeof window !== 'undefined') window.addEventListener('online', function () { flushOfflineQueue(); });
+
     function sendBlock(id) {
       if (!cloud || !collabSource || !id) return;
       var block = DK.ops.findBlockDeep(state.doc, id);
@@ -922,13 +953,20 @@
       block._syncText = runs.map(function (r) { return r.text || ''; }).join('');
       collabPending[id] = null;
       pendingRemote[id] = false;
+      var payload = {
+        id: peerId, baseRev: baseRev,
+        blocks: [{ id: block.id, runs: runs, text: runs.map(function (r) { return r.text || ''; }).join(''), baseRev: baseRev, baseText: baseText, rev: rev }],
+      };
+      if ((typeof navigator !== 'undefined' && navigator.onLine === false) || featureOn('offline')) {
+        queueOffline(payload);
+        collabPending[id] = null;
+        pendingRemote[id] = false;
+        return;
+      }
       fetch(cloud.base + '/collab/' + encodeURIComponent(cloud.doc), {
         method: 'POST', credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          id: peerId, baseRev: baseRev,
-          blocks: [{ id: block.id, runs: runs, text: runs.map(function (r) { return r.text || ''; }).join(''), baseRev: baseRev, baseText: baseText, rev: rev }],
-        }),
+        body: JSON.stringify(payload),
       }).then(function () {
         // Adopt the server's merged version after the writer pauses, so two
         // people in one paragraph both end up with the combined text.
@@ -3043,6 +3081,7 @@
     var gRef = group(t.references, 300);
     gRef.grow.append(
       textBtn(IC.footnote, t.footnote, t.footnote, footnoteCmd),
+      textBtn(IC.template, 'Header/Footer', 'Header & Footer', openHeaderFooter),
       textBtn(IC.link, t.insertLink, t.insertLink, linkCmd),
       textBtn(IC.toc, t.tableOfContents, t.tableOfContents, tocCmd)
     );
@@ -3207,7 +3246,8 @@
       templateBtn,
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
-      textBtn(IC.download, t.download, t.download, doDownload)
+      textBtn(IC.download, t.download, t.download, doDownload),
+      textBtn(IC.print, 'Cetak', 'Cetak / Pratinjau', function () { window.print(); })
     );
     panels.file.append(gFile.root);
 
@@ -4510,6 +4550,39 @@
           list.appendChild(row);
         });
       }).catch(function (e) { list.textContent = 'Gagal memuat: ' + e.message; });
+      m.back.classList.add('on');
+    }
+
+    function openHeaderFooter() {
+      flush();
+      var m = modalShell('Header & Footer');
+      var hLabel = h('label', null, 'Header');
+      var hText = document.createElement('textarea');
+      hText.rows = 2; hText.className = 'dock-hf-text';
+      var fLabel = h('label', null, 'Footer');
+      var fText = document.createElement('textarea');
+      fText.rows = 2; fText.className = 'dock-hf-text';
+      var pnLabel = h('label', 'dock-hf-check');
+      var pn = document.createElement('input');
+      pn.type = 'checkbox'; pn.checked = true;
+      pnLabel.append(pn, document.createTextNode('Nomor halaman di footer'));
+      var hf = (state.doc.headers || []).filter(function (x) { return x.type === 'default'; })[0];
+      var ff = (state.doc.footers || []).filter(function (x) { return x.type === 'default'; })[0];
+      if (hf) hText.value = (hf.blocks || []).map(function (b) { return (b.runs || []).map(function (r) { return r.text || ''; }).join(''); }).join('\n');
+      if (ff) fText.value = (ff.blocks || []).map(function (b) { return (b.runs || []).map(function (r) { return r.text || ''; }).join(''); }).join('\n').replace(/\s*\d+\s*$/, '');
+      var save = h('button', 'dock-btn primary', 'Simpan');
+      save.type = 'button';
+      save.addEventListener('click', function () {
+        snap();
+        DK.docx.setHeaderFooter(state.doc, 'header', hText.value);
+        DK.docx.setHeaderFooter(state.doc, 'footer', fText.value, { pageNumber: pn.checked });
+        m.back.classList.remove('on');
+        rerender();
+        setDirty(true);
+        setStatusHint('Header & footer diperbarui');
+        scheduleServerSave();
+      });
+      m.body.append(hLabel, hText, fLabel, fText, pnLabel, save);
       m.back.classList.add('on');
     }
 
