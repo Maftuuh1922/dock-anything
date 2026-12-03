@@ -16,6 +16,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const DOCS = require('./docs');
 
 const ROOT = path.join(__dirname, '..');
 const SAVE_DIR = path.join(ROOT, 'server', 'saved');
@@ -54,7 +55,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const route = `${req.method} ${url.pathname}`;
 
-  if (url.pathname.startsWith('/api/')) {
+  if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/v1/docs') && !url.pathname.startsWith('/api/v1/share/')) {
     api.handle(req, res, url).catch((err) => {
       if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: false, error: err.message }));
@@ -137,6 +138,74 @@ const server = http.createServer((req, res) => {
       return sendJson(res, 200, { ok: true, saved: name, bytes: body.length });
     });
     return;
+  }
+
+  // --- document store: versions + share links ---------------------------
+  const readAll = (fn) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) req.destroy(); else chunks.push(c); });
+    req.on('end', () => fn(Buffer.concat(chunks)));
+  };
+  const DOCX = DOCX_CT;
+
+  if (route === 'POST /api/v1/docs') {
+    return readAll((body) => {
+      let name = 'Dokumen';
+      try { name = JSON.parse(body.toString('utf8')).name || name; } catch (e) { /* default */ }
+      const m = DOCS.create(name);
+      sendJson(res, 201, { ok: true, id: m.id, name: m.name, rev: 0 });
+    });
+  }
+  let dm = /^\/api\/v1\/docs\/([a-z0-9]{8,40})$/i.exec(url.pathname);
+  if (dm) {
+    const docId = dm[1];
+    if (req.method === 'GET') {
+      const bytes = DOCS.latest(docId);
+      if (!bytes) return sendJson(res, 404, { ok: false, error: 'no saved version yet' });
+      res.writeHead(200, { 'Content-Type': DOCX, 'Content-Length': bytes.length, 'Cache-Control': 'no-store' });
+      return res.end(bytes);
+    }
+    if (req.method === 'PUT' || req.method === 'POST') {
+      return readAll((body) => {
+        if (body.length < 4 || body[0] !== 0x50 || body[1] !== 0x4b) return sendJson(res, 415, { ok: false, error: 'not a DOCX (zip) file' });
+        try { const m = DOCS.save(docId, body); sendJson(res, 200, { ok: true, id: docId, rev: m.rev, updatedAt: m.updatedAt }); }
+        catch (e) { sendJson(res, e.code === 'NOT_FOUND' ? 404 : 400, { ok: false, error: e.message }); }
+      });
+    }
+  }
+  let dmeta = /^\/api\/v1\/docs\/([a-z0-9]{8,40})\/meta$/i.exec(url.pathname);
+  if (dmeta && req.method === 'GET') {
+    const m = DOCS.meta(dmeta[1]);
+    return m ? sendJson(res, 200, { ok: true, doc: m }) : sendJson(res, 404, { ok: false, error: 'not found' });
+  }
+  let dvers = /^\/api\/v1\/docs\/([a-z0-9]{8,40})\/versions(?:\/(\d+))?$/i.exec(url.pathname);
+  if (dvers && req.method === 'GET') {
+    if (!dvers[2]) {
+      const list = DOCS.versions(dvers[1]);
+      return list ? sendJson(res, 200, { ok: true, versions: list }) : sendJson(res, 404, { ok: false, error: 'not found' });
+    }
+    const bytes = DOCS.version(dvers[1], dvers[2]);
+    if (!bytes) return sendJson(res, 404, { ok: false, error: 'version not found' });
+    res.writeHead(200, { 'Content-Type': DOCX, 'Content-Length': bytes.length });
+    return res.end(bytes);
+  }
+  let dshare = /^\/api\/v1\/docs\/([a-z0-9]{8,40})\/share$/i.exec(url.pathname);
+  if (dshare && req.method === 'POST') {
+    return readAll((body) => {
+      let mode = 'view';
+      try { mode = JSON.parse(body.toString('utf8') || '{}').mode || mode; } catch (e) { /* default */ }
+      try {
+        const s = DOCS.share(dshare[1], mode);
+        sendJson(res, 200, { ok: true, token: s.token, mode: s.mode, url: '/api/v1/share/' + s.token });
+      } catch (e) { sendJson(res, 404, { ok: false, error: e.message }); }
+    });
+  }
+  let dpublic = /^\/api\/v1\/share\/([a-z0-9]{8,40})$/i.exec(url.pathname);
+  if (dpublic && req.method === 'GET') {
+    const s = DOCS.shared(dpublic[1]);
+    if (!s) return sendJson(res, 404, { ok: false, error: 'share link not found' });
+    res.writeHead(200, { 'Content-Type': DOCX, 'Content-Length': s.bytes.length, 'Cache-Control': 'no-store', 'X-Dock-Mode': s.mode });
+    return res.end(s.bytes);
   }
 
   sendJson(res, 404, { ok: false, error: `not found: ${route}` });

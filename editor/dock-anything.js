@@ -284,6 +284,12 @@
 .dock-dict{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .dock-dict select{height:28px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:6px;padding:0 6px;max-width:160px}
 .dock-dict textarea{width:100%;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:8px;font:inherit;font-size:12.5px;resize:vertical}
+.dock-share-modal .card{max-width:520px;display:flex;flex-direction:column;gap:10px}
+.dock-share-modal .dock-modal-body{display:flex;flex-direction:column;gap:10px}
+.dock-share-url{width:100%;height:34px;border:1px solid var(--dk-rule,#d8d8d8);border-radius:8px;padding:0 10px;font-size:12.5px}
+.dock-versions{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}
+.dock-version-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:8px;padding:7px 10px;font-size:12.5px}
+.dock-muted{color:var(--dk-muted);font-size:12.5px}
 .dock-peers{display:flex;align-items:center}
 .dock-peer{width:22px;height:22px;border-radius:50%;color:#fff;font:600 10.5px/22px var(--dk-ink,inherit);text-align:center;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .dock-peer:first-child{margin-left:0}
@@ -1092,6 +1098,8 @@
     // Share: copy the page link; when the clipboard is unavailable, show
     // the link so it can be copied by hand.
     shareBtn.addEventListener('click', function () {
+      openShare();
+      return;
       var url = (typeof location !== 'undefined' && location.href) ? location.href : '';
       if (cloud) {
         cloudJson('/docs/' + encodeURIComponent(cloud.doc) + '/shares', { method: 'POST' })
@@ -1139,6 +1147,10 @@
     var translateBtn = h('button', 'dock-btn wide', 'Terjemah');
     translateBtn.type = 'button';
     translateBtn.title = 'Terjemahan A/B';
+    var versionsBtn = h('button', 'dock-btn wide', 'Riwayat');
+    versionsBtn.type = 'button';
+    versionsBtn.title = 'Riwayat versi';
+    versionsBtn.addEventListener('click', function () { openVersions(); });
     var settingsBtn = h('button', 'dock-btn wide', 'Pengaturan');
     settingsBtn.type = 'button';
     settingsBtn.title = 'Pengaturan';
@@ -1146,7 +1158,7 @@
     var draftsBtn = h('button', 'dock-btn wide', 'Draf');
     draftsBtn.type = 'button';
     draftsBtn.title = 'Draf tersimpan';
-    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, translateBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
+    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -1252,6 +1264,7 @@
       { id: 'spellcheck', label: 'Spellcheck browser', desc: 'Garis merah ejaan dari browser' },
       { id: 'dictionary', label: 'Kamus', desc: 'Bahasa kamus + kata kustom' },
       { id: 'offline', label: 'Mode offline', desc: 'Blokir panggilan jaringan, pakai data lokal' },
+      { id: 'autoserver', label: 'Autosave server', desc: 'Simpan versi ke server tiap 3 detik idle' },
     ];
     function loadFeatures() {
       var out = {};
@@ -4375,6 +4388,130 @@
         if (savehint) savehint.textContent = 'Tersimpan ' + new Date().toLocaleTimeString();
       }, 1200);
     });
+
+    // --- server documents: autosave, versions, share ---------------------
+    function docBytes() {
+      return DK.docx.serializeDocx(state.doc);
+    }
+    function ensureDocId() {
+      var stored = null;
+      try { stored = localStorage.getItem('dock.docid:current'); } catch (e) { /* quota */ }
+      if (stored) { cfg.docId = stored; return Promise.resolve(stored); }
+      return fetch('/api/v1/docs', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: cfg.fileName || 'Dokumen' }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.id) throw new Error('gagal membuat dokumen');
+        cfg.docId = j.id;
+        try { localStorage.setItem('dock.docid:current', j.id); } catch (e) { /* quota */ }
+        return j.id;
+      });
+    }
+    var serverSaveTimer = null;
+    function saveToServer() {
+      if (!state.doc || !featureOn('autoserver')) return Promise.resolve(null);
+      flush();
+      return ensureDocId().then(function (id) {
+        return Promise.resolve(docBytes()).then(function (bytes) {
+          return fetch('/api/v1/docs/' + id, {
+            method: 'PUT', credentials: 'same-origin',
+            headers: { 'content-type': 'application/octet-stream' },
+            body: bytes,
+          });
+        }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        if (j && j.rev && savehint) savehint.textContent = 'Tersimpan ke server · rev ' + j.rev;
+        return j;
+      }).catch(function () { return null; });
+    }
+    function scheduleServerSave() {
+      if (!featureOn('autoserver')) return;
+      clearTimeout(serverSaveTimer);
+      serverSaveTimer = setTimeout(saveToServer, 3000);
+    }
+    canvas.addEventListener('input', scheduleServerSave);
+
+    function modalShell(title) {
+      var back = h('div', 'dock-modal dock-share-modal');
+      var card = h('div', 'card');
+      var head = h('h3', null, title);
+      var body = h('div', 'dock-modal-body');
+      var close = h('button', 'dock-btn', 'Tutup');
+      close.type = 'button';
+      close.addEventListener('click', function () { back.classList.remove('on'); });
+      card.append(head, body, close);
+      back.appendChild(card);
+      back.addEventListener('click', function (e) { if (e.target === back) back.classList.remove('on'); });
+      el.appendChild(back);
+      return { back: back, card: card, body: body, close: close };
+    }
+
+    function openShare() {
+      var m = modalShell('Bagikan dokumen');
+      var note = h('p', 'dock-muted', 'Buat tautan baca-saja. Siapa pun yang punya tautan bisa mengunduh DOCX terbaru.');
+      var mode = document.createElement('select');
+      [['view', 'Baca saja'], ['comment', 'Boleh komentar']].forEach(function (p2) {
+        var o = document.createElement('option'); o.value = p2[0]; o.textContent = p2[1]; mode.appendChild(o);
+      });
+      var out = h('input', 'dock-share-url');
+      out.type = 'text'; out.readOnly = true; out.placeholder = 'Tautan muncul di sini';
+      var make = h('button', 'dock-btn primary', 'Buat tautan');
+      make.type = 'button';
+      var copy = h('button', 'dock-btn', 'Salin');
+      copy.type = 'button';
+      copy.addEventListener('click', function () {
+        if (!out.value) return;
+        out.select();
+        try { document.execCommand('copy'); copy.textContent = 'Tersalin'; } catch (e) { /* ignore */ }
+      });
+      make.addEventListener('click', function () {
+        make.disabled = true; make.textContent = 'Membuat…';
+        saveToServer().then(function () { return ensureDocId(); }).then(function (id) {
+          return fetch('/api/v1/docs/' + id + '/share', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ mode: mode.value }),
+          }).then(function (r) { return r.json(); });
+        }).then(function (j) {
+          if (!j || !j.url) throw new Error('gagal membuat tautan');
+          out.value = location.origin + j.url;
+        }).catch(function (e) { out.value = 'Gagal: ' + e.message; })
+          .then(function () { make.disabled = false; make.textContent = 'Buat tautan'; });
+      });
+      m.body.append(note, mode, out, make, copy);
+      m.back.classList.add('on');
+    }
+
+    function openVersions() {
+      var m = modalShell('Riwayat versi');
+      var list = h('div', 'dock-versions');
+      m.body.appendChild(list);
+      list.textContent = 'Memuat…';
+      ensureDocId().then(function (id) {
+        return fetch('/api/v1/docs/' + id + '/versions', { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        list.innerHTML = '';
+        var vs = (j && j.versions) || [];
+        if (!vs.length) { list.textContent = 'Belum ada versi tersimpan. Menyimpan akan membuat versi pertama.'; return; }
+        vs.forEach(function (v) {
+          var row = h('div', 'dock-version-row');
+          var label = h('span', null, 'rev ' + v.rev + ' · ' + new Date(v.savedAt).toLocaleString() + ' · ' + Math.round(v.bytes / 1024) + ' KB');
+          var open = h('button', 'dock-btn', 'Buka');
+          open.type = 'button';
+          open.addEventListener('click', function () {
+            fetch('/api/v1/docs/' + cfg.docId + '/versions/' + v.rev, { credentials: 'same-origin' })
+              .then(function (r) { return r.arrayBuffer(); })
+              .then(function (buf) { return DK.docx.parseDocx(new Uint8Array(buf)); })
+              .then(function (doc) { m.back.classList.remove('on'); openImportedDoc(doc, (cfg.fileName || 'versi') + '-rev' + v.rev + '.docx', { version: v.rev }); })
+              .catch(function (e) { label.textContent = 'Gagal membuka: ' + e.message; });
+          });
+          row.append(label, open);
+          list.appendChild(row);
+        });
+      }).catch(function (e) { list.textContent = 'Gagal memuat: ' + e.message; });
+      m.back.classList.add('on');
+    }
 
     function applyNewDoc(doc, fileName, templateId) {
       state.doc = doc;
