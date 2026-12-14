@@ -1,43 +1,297 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="modern">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DockAnything Standalone — Zero-Server Modern DOCX Editor</title>
+  <title>DockAnything Playground — Offline DOCX Editor, Mail-Merge, AI &amp; Audit Seal</title>
   <style>
-    html, body { height: 100%; margin: 0; background: #0f172a; font-family: "Inter", system-ui, -apple-system, sans-serif; color: #e2e8f0; }
+    :root {
+      --pg-bg: #ffffff;
+      --pg-surface: #f8fafc;
+      --pg-stage: #eef2f6;
+      --pg-border: #e2e8f0;
+      --pg-ink: #0f172a;
+      --pg-muted: #64748b;
+      --pg-hover: #f1f5f9;
+      --pg-accent: #1d4ed8;
+      --pg-accent-hover: #1e40af;
+      --pg-accent-soft: #eff6ff;
+      --pg-accent-border: #bfdbfe;
+      --pg-code-bg: #f8fafc;
+      --pg-code-ink: #0f172a;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --pg-bg: #0f172a;
+      --pg-surface: #1e293b;
+      --pg-stage: #0b1120;
+      --pg-border: #334155;
+      --pg-ink: #e2e8f0;
+      --pg-muted: #94a3b8;
+      --pg-hover: #1e293b;
+      --pg-accent: #3b82f6;
+      --pg-accent-hover: #2563eb;
+      --pg-accent-soft: rgba(59, 130, 246, 0.16);
+      --pg-accent-border: rgba(96, 165, 250, 0.4);
+      --pg-code-bg: #020617;
+      --pg-code-ink: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--pg-bg);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--pg-ink);
+      -webkit-font-smoothing: antialiased;
+    }
     .shell { display: flex; flex-direction: column; height: 100%; }
-    .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #020617; border-bottom: 1px solid #1e293b; font-size: 12.5px; }
-    .topbar strong { font-size: 13.5px; letter-spacing: -.01em; }
-    .pill { background: #1e293b; color: #93c5fd; border: 1px solid #334155; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-    .topbar .spacer { flex: 1; }
-    .topbar button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; font: 600 12px/1 inherit; cursor: pointer; }
-    .topbar button:hover { background: #334155; }
-    .stage { flex: 1; min-height: 0; padding: 10px; box-sizing: border-box; background: #f1f5f9; }
-    #editor { height: 100%; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 44px;
+      padding: 0 12px;
+      background: var(--pg-bg);
+      border-bottom: 1px solid var(--pg-border);
+      flex: 0 0 auto;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .topbar::-webkit-scrollbar { display: none; }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--pg-ink);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 13.5px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      padding-right: 4px;
+    }
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: var(--pg-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+      color: #fff;
+      flex: 0 0 auto;
+    }
+    .brand-sub {
+      font-weight: 400;
+      color: var(--pg-muted);
+      font-size: 12.5px;
+    }
+    .topbar .divider {
+      width: 1px;
+      height: 18px;
+      background: var(--pg-border);
+      margin: 0 2px;
+      flex: 0 0 auto;
+    }
+    .topbar .spacer { flex: 1; min-width: 8px; }
+    .topbar button {
+      background: transparent;
+      color: var(--pg-ink);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      height: 30px;
+      padding: 0 10px;
+      font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .topbar button:hover {
+      background: var(--pg-hover);
+      border-color: var(--pg-border);
+    }
+    .topbar button:focus-visible {
+      outline: 2px solid var(--pg-accent);
+      outline-offset: 1px;
+    }
+    .topbar button[aria-pressed="true"] {
+      background: var(--pg-accent-soft);
+      border-color: var(--pg-accent-border);
+      color: var(--pg-accent);
+    }
+    html[data-theme="dark"] .topbar button { color: #e2e8f0; }
+    .topbar button.primary {
+      background: var(--pg-accent);
+      border-color: var(--pg-accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .topbar button.primary:hover {
+      background: var(--pg-accent-hover);
+      border-color: var(--pg-accent-hover);
+    }
+    .stage { flex: 1; min-height: 0; background: var(--pg-stage); }
+    #editor { height: 100%; border-radius: 0; border: 0; }
+
+    /* 5-Line SDK Code Modal — theme-synchronized */
+    .sdk-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 16px;
+    }
+    .sdk-overlay.on { display: flex; }
+    .sdk-card {
+      width: min(780px, 100%);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--pg-bg);
+      border: 1px solid var(--pg-border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+      color: var(--pg-ink);
+    }
+    .sdk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--pg-border);
+    }
+    .sdk-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .sdk-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--pg-muted); }
+    .sdk-close {
+      background: transparent;
+      color: var(--pg-muted);
+      border: 1px solid var(--pg-border);
+      border-radius: 6px;
+      height: 30px;
+      padding: 0 10px;
+      cursor: pointer;
+      font: 500 12.5px/1 inherit;
+    }
+    .sdk-close:hover { background: var(--pg-hover); color: var(--pg-ink); }
+    .sdk-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 18px;
+      background: var(--pg-surface);
+      border-bottom: 1px solid var(--pg-border);
+    }
+    .sdk-tab {
+      background: var(--pg-bg);
+      color: var(--pg-muted);
+      border: 1px solid var(--pg-border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1;
+      cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+    }
+    .sdk-tab:hover { color: var(--pg-ink); border-color: var(--pg-accent-border); }
+    .sdk-tab.active {
+      background: var(--pg-accent);
+      border-color: var(--pg-accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .sdk-body { padding: 14px 18px 18px; overflow: auto; }
+    .sdk-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+      color: var(--pg-muted);
+    }
+    .sdk-copy {
+      background: var(--pg-accent);
+      color: #fff;
+      border: 0;
+      border-radius: 6px;
+      height: 30px;
+      padding: 0 12px;
+      font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .sdk-copy:hover { background: var(--pg-accent-hover); }
+    .sdk-pre {
+      margin: 0;
+      padding: 14px 16px;
+      background: var(--pg-code-bg);
+      border: 1px solid var(--pg-border);
+      border-radius: 8px;
+      font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--pg-code-ink);
+      overflow-x: auto;
+      white-space: pre;
+    }
   </style>
 </head>
 <body>
   <div class="shell">
-    <div class="topbar">
-      <strong>DockAnything</strong>
-      <span class="pill">Zero-Server · Zero-Container · MIT · ~132 KB gzip</span>
+    <header class="topbar">
+      <a class="brand" href="./index.html" title="Back to DockAnything Home">
+        <span class="brand-mark">D</span>
+        <span>DockAnything</span>
+        <span class="brand-sub">Playground</span>
+      </a>
+      <span class="divider" aria-hidden="true"></span>
+      <button id="btn-sample" type="button" title="Reset to sample contract">Sample</button>
+      <button id="btn-merge" type="button" title="Run interactive Mail-Merge with JSON">Mail-Merge</button>
+      <button id="btn-seal" type="button" title="Apply tamper-evident cryptographic seal">Sign &amp; Seal</button>
+      <button id="btn-verify" type="button" title="Verify document audit seal">Verify Seal</button>
+      <button id="btn-ai" type="button" aria-pressed="false" title="Open AI Chat (works offline or BYOK OpenAI / Gemini / Ollama)">AI Chat</button>
       <span class="spacer"></span>
-      <button id="btn-sample" type="button">Load Rich Sample (Widgets + Redlines + Signature)</button>
-      <button id="btn-theme" type="button">Toggle Dark / Modern</button>
-      <button id="btn-seal" type="button">Sign &amp; Verify Seal</button>
-      <button id="btn-pdf" type="button" style="background:#2563eb;border-color:#3b82f6">Export PDF (Offline)</button>
-      <button id="btn-md" type="button">Export Markdown</button>
-    </div>
-    <div class="stage">
+      <button id="btn-sdk" type="button" title="Copy 5-line integration snippet">5-Line SDK</button>
+      <button id="btn-theme" type="button" title="Switch light / dark theme">Dark</button>
+      <button id="btn-pdf" type="button" class="primary" title="Export Pure-JS PDF 1.4 offline in browser">Export PDF</button>
+    </header>
+    <main class="stage">
       <div id="editor"></div>
+    </main>
+  </div>
+
+  <!-- 5-Line SDK Quickstart Modal -->
+  <div id="sdk-modal" class="sdk-overlay" role="dialog" aria-modal="true" aria-labelledby="sdk-title">
+    <div class="sdk-card">
+      <div class="sdk-head">
+        <div>
+          <h2 id="sdk-title">Implement DockAnything in 5 Lines</h2>
+          <p>Zero runtime dependencies. Zero containers. Works in every browser and backend stack.</p>
+        </div>
+        <button id="sdk-close" class="sdk-close" type="button">Close</button>
+      </div>
+      <div class="sdk-tabs" id="sdk-tabs"></div>
+      <div class="sdk-body">
+        <div class="sdk-bar">
+          <span id="sdk-caption">One zero-dependency script — works on static hosting, GitHub Pages, or file://.</span>
+          <button id="sdk-copy" class="sdk-copy" type="button">Copy snippet</button>
+        </div>
+        <pre id="sdk-code" class="sdk-pre"></pre>
+      </div>
     </div>
   </div>
 
-  <!-- ONE single zero-dependency file — works from file://, CDN, Laravel, Django, Rails, Go, React, Vue -->
+  <!-- Single zero-dependency standalone bundle -->
   <script src="./dock-anything.standalone.js"></script>
   <script>
     var editor = DockAnythingEditor.mount('#editor', {
+      standalone: true,
       theme: 'modern',
       documentMode: 'editing',
       locale: 'en',
@@ -45,15 +299,30 @@
       fileName: 'Master-Services-Agreement.docx',
     });
 
+    function syncShellTheme(theme) {
+      var isDark = theme === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'modern');
+      var tBtn = document.getElementById('btn-theme');
+      if (tBtn) tBtn.textContent = isDark ? 'Light' : 'Dark';
+    }
+
+    // Keep Playground topbar synchronized even if user clicks the editor's own Dark/Light toggle
+    var edHost = document.getElementById('editor');
+    if (window.MutationObserver && edHost) {
+      new MutationObserver(function () {
+        syncShellTheme(edHost.getAttribute('data-dock-theme') || 'modern');
+      }).observe(edHost, { attributes: true, attributeFilter: ['data-dock-theme'] });
+    }
+
     function seedRichSample() {
       var blank = DockAnything.docx.createBlankDoc({
-        title: 'Master Services Agreement',
+        title: 'Master Services Agreement — {{client.name}}',
         paragraphs: [
-          'PT Nusantara Teknologi',
+          'Prepared for {{client.name}} ({{client.city}}) · Effective {{effective_date}}',
           'Auto-renew annually unless terminated 30 days prior',
           'Republic of Indonesia',
           '2026-12-14',
-          'Payment terms are Net 60 days from invoice receipt.',
+          'Payment terms are Net 60 days from invoice receipt for {{client.name}}.',
           'Confidentiality survives termination for 3 years.',
           'Signature placeholder',
         ],
@@ -61,14 +330,14 @@
       });
       editor.loadDoc(blank, { fileName: 'Master-Services-Agreement.docx' });
       var doc = editor.doc;
-      doc.fields.create({ blockId: doc.model.blocks[1].id, tag: 'client_name', alias: 'Client Name' });
+      doc.fields.create({ blockId: doc.model.blocks[1].id, tag: 'client_summary', alias: 'Client Header' });
       doc.fields.create({ blockId: doc.model.blocks[2].id, tag: 'auto_renew', alias: 'Auto Renewal', fieldType: 'checkbox', checked: true, label: 'Auto-renew annually unless terminated 30 days prior' });
       doc.fields.create({ blockId: doc.model.blocks[3].id, tag: 'jurisdiction', alias: 'Jurisdiction', fieldType: 'dropdown', options: ['Republic of Indonesia', 'Singapore', 'Delaware, USA', 'England & Wales'], value: 'Republic of Indonesia' });
       doc.fields.create({ blockId: doc.model.blocks[4].id, tag: 'effective_date', alias: 'Effective Date', fieldType: 'date', value: '2026-12-14' });
       doc.fields.create({ blockId: doc.model.blocks[7].id, tag: 'sig_client', alias: 'Client Signatory', fieldType: 'signature', signer: 'Budi Santoso, CEO' });
       doc.insert({
         afterBlockId: doc.model.blocks[6].id,
-        markdown: '## Pricing Schedule\n\n| Deliverable | Qty | Fee |\n| --- | --- | --- |\n| Core Engine License | 1 | $0 (MIT) |\n| Multi-Language SDK | 6 | Included |',
+        markdown: '## Pricing Schedule\n\n| Deliverable | Qty | Fee |\n| --- | --- | --- |\n| {{#each items}}{{name}} | {{qty}} | {{fee}}{{/each}} |',
       });
       var tbl = doc.tables.list()[0];
       if (tbl) doc.tables.applyStyle({ tableId: tbl.id, style: 'executive' });
@@ -76,30 +345,158 @@
       if (hit.items[0]) doc.replace({ target: hit.items[0].target, text: 'Net 30 days', changeMode: 'tracked', author: 'Legal AI' });
       var cmt = doc.comments.add({ blockId: doc.model.blocks[5].id, text: 'CFO requested Net 30 payment term.', author: 'Legal AI' });
       doc.comments.reply({ commentId: cmt.commentId, text: 'Approved — ready to execute.', author: 'General Counsel' });
-      doc.watermark.set({ text: 'DRAFT', color: '#94a3b8', opacity: 0.24, diagonal: true });
+      doc.watermark.set({ text: 'DRAFT', color: '#94a3b8', opacity: 0.22, diagonal: true });
       editor.setMode('suggesting');
-      editor.openInspector('changes');
     }
 
     document.getElementById('btn-sample').addEventListener('click', seedRichSample);
-    document.getElementById('btn-theme').addEventListener('click', function () {
-      var cur = document.getElementById('editor').getAttribute('data-dock-theme');
-      editor.setTheme(cur === 'dark' ? 'modern' : 'dark');
+    document.getElementById('btn-merge').addEventListener('click', function () {
+      if (editor.openMailMerge) editor.openMailMerge();
+    });
+    document.getElementById('btn-ai').addEventListener('click', function () {
+      var open = false;
+      if (editor.chat && editor.chat.toggle) {
+        open = editor.chat.toggle();
+      } else {
+        var chatBtn = document.querySelector('#editor .dock-chatbtn');
+        if (chatBtn) chatBtn.click();
+        open = !!document.querySelector('#editor .dock-chat.on');
+      }
+      document.getElementById('btn-ai').setAttribute('aria-pressed', open ? 'true' : 'false');
+    });
+    document.getElementById('btn-seal').addEventListener('click', function () {
+      if (editor.openSignSeal) editor.openSignSeal();
+    });
+    document.getElementById('btn-verify').addEventListener('click', function () {
+      if (editor.openVerifySeal) editor.openVerifySeal();
     });
     document.getElementById('btn-pdf').addEventListener('click', function () {
       editor.exportPdf();
     });
-    document.getElementById('btn-seal').addEventListener('click', function () {
-      var res = editor.doc.seal.sign({ signer: 'Legal Counsel', note: 'Approved in browser' });
-      var ver = editor.doc.seal.verify();
-      alert('Cryptographic Audit Seal (' + res.seal.algorithm + ')\nValid: ' + ver.valid + '\nDigest: ' + res.seal.digest.slice(0, 24) + '…\n' + ver.summary);
-    });
-    document.getElementById('btn-md').addEventListener('click', function () {
-      alert(editor.export({ format: 'markdown' }));
+    document.getElementById('btn-theme').addEventListener('click', function () {
+      var cur = document.getElementById('editor').getAttribute('data-dock-theme');
+      var next = cur === 'dark' ? 'modern' : 'dark';
+      editor.setTheme(next);
+      syncShellTheme(next);
     });
 
-    // Seed sample automatically so standalone preview is immediately rich
-    setTimeout(seedRichSample, 50);
+    // --- 5-Line SDK Modal ---
+    var SDK_SNIPPETS = [
+  {
+    "id": "html",
+    "group": "Frontend",
+    "label": "HTML / CDN",
+    "caption": "One zero-dependency script — works on static hosting, GitHub Pages, or file://.",
+    "code": "<script src=\"https://unpkg.com/dock-anything/dist/dock-anything.standalone.js\"><\/script>\n<dock-anything-editor standalone theme=\"modern\" height=\"90vh\"><\/dock-anything-editor>"
+  },
+  {
+    "id": "react",
+    "group": "Frontend",
+    "label": "React",
+    "caption": "First-class typed React component shipped in the same package.",
+    "code": "import { DockEditor } from 'dock-anything/react';\n\nexport default function App() {\n  return <DockEditor standalone theme=\"modern\" onReady={(ed) => ed.exportPdf()} />;\n}"
+  },
+  {
+    "id": "vue",
+    "group": "Frontend",
+    "label": "Vue 3",
+    "caption": "Drop-in Vue 3 component with reactive props and events.",
+    "code": "<script setup>\nimport { DockEditor } from 'dock-anything/vue';\n<\/script>\n<template>\n  <DockEditor standalone theme=\"modern\" />\n<\/template>"
+  },
+  {
+    "id": "svelte",
+    "group": "Frontend",
+    "label": "Svelte",
+    "caption": "Native Svelte wrapper with two-way ready callback.",
+    "code": "<script>\n  import DockEditor from 'dock-anything/svelte';\n<\/script>\n<DockEditor standalone theme=\"modern\" />"
+  },
+  {
+    "id": "node",
+    "group": "Backend",
+    "label": "Node.js",
+    "caption": "Zero-dependency headless OOXML engine: Mail-Merge, Ed25519 Seal, and Pure-JS PDF.",
+    "code": "const { DockClient } = require('dock-anything');\nconst doc = await new DockClient().open('contract.docx');\ndoc.renderTemplate({ client: { name: 'PT Nusantara' } });\ndoc.seal.sign({ signer: 'General Counsel' });\nawait doc.save({ out: 'signed.docx' });"
+  },
+  {
+    "id": "python",
+    "group": "Backend",
+    "label": "Python",
+    "caption": "Auto-detects standalone native binary (dist/dock-rpc) — zero Node.js required.",
+    "code": "from dock_anything import DockClient\nwith DockClient().open('contract.docx') as doc:\n    doc.render_template({'client': {'name': 'PT Nusantara'}})\n    doc.seal_sign(signer='General Counsel')\n    open('signed.pdf', 'wb').write(doc.export_pdf())"
+  },
+  {
+    "id": "php",
+    "group": "Backend",
+    "label": "PHP / Laravel",
+    "caption": "Drop sdk/php/DockAnything.php into Laravel or Symfony — auto-detects native binary.",
+    "code": "$doc = (new DockAnything\\DockClient())->open('contract.docx');\n$doc->renderTemplate(['client' => ['name' => 'PT Nusantara']]);\n$doc->sealSign('General Counsel');\nfile_put_contents('signed.pdf', $doc->exportPdf());"
+  },
+  {
+    "id": "go",
+    "group": "Backend",
+    "label": "Go",
+    "caption": "Standard library only — zero external Go dependencies.",
+    "code": "doc, _ := dockanything.Open(\"contract.docx\")\n_, _ = doc.RenderTemplate(map[string]any{\"client\": map[string]any{\"name\": \"PT Nusantara\"}})\n_, _ = doc.SealSign(\"General Counsel\", \"Approved\")\npdf, _ := doc.ExportPdf()\n_ = os.WriteFile(\"signed.pdf\", pdf, 0644)"
+  },
+  {
+    "id": "ruby",
+    "group": "Backend",
+    "label": "Ruby / Rails",
+    "caption": "Pure stdlib Ruby SDK for Rails background jobs.",
+    "code": "DockAnything::Client.open('contract.docx') do |doc|\n  doc.render_template(data: { client: { name: 'PT Nusantara' } })\n  doc.seal_sign(signer: 'General Counsel')\n  File.binwrite('signed.pdf', doc.export_pdf)\nend"
+  },
+  {
+    "id": "java",
+    "group": "Backend",
+    "label": "Java",
+    "caption": "Single-file Java 17+ SDK — zero Maven dependencies.",
+    "code": "try (var doc = DockAnything.open(\"contract.docx\")) {\n  doc.renderTemplate(Map.of(\"client\", Map.of(\"name\", \"PT Nusantara\")));\n  doc.sealSign(\"General Counsel\", \"Approved\");\n  Files.write(Path.of(\"signed.pdf\"), doc.exportPdf());\n}"
+  },
+  {
+    "id": "rust",
+    "group": "Backend",
+    "label": "Rust",
+    "caption": "Zero-crate stdlib Rust SDK.",
+    "code": "let mut doc = DockDoc::open(\"contract.docx\")?;\ndoc.render_template(r#\"{\"client\":{\"name\":\"PT Nusantara\"}}\"#)?;\ndoc.seal_sign(\"General Counsel\", \"Approved\")?;\nstd::fs::write(\"signed.pdf\", doc.export_pdf()?)?;"
+  }
+];
+
+    var sdkModal = document.getElementById('sdk-modal');
+    var sdkTabs = document.getElementById('sdk-tabs');
+    var sdkCode = document.getElementById('sdk-code');
+    var sdkCaption = document.getElementById('sdk-caption');
+    var sdkCopy = document.getElementById('sdk-copy');
+    var activeSdk = SDK_SNIPPETS[0];
+
+    function selectSdk(item) {
+      activeSdk = item;
+      sdkCaption.textContent = item.caption;
+      sdkCode.textContent = item.code;
+      Array.prototype.forEach.call(sdkTabs.querySelectorAll('.sdk-tab'), function (b) {
+        b.classList.toggle('active', b.dataset.id === item.id);
+      });
+    }
+    SDK_SNIPPETS.forEach(function (item) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sdk-tab';
+      b.dataset.id = item.id;
+      b.textContent = item.label;
+      b.addEventListener('click', function () { selectSdk(item); });
+      sdkTabs.appendChild(b);
+    });
+    selectSdk(SDK_SNIPPETS[0]);
+
+    document.getElementById('btn-sdk').addEventListener('click', function () { sdkModal.classList.add('on'); });
+    document.getElementById('sdk-close').addEventListener('click', function () { sdkModal.classList.remove('on'); });
+    sdkModal.addEventListener('click', function (e) { if (e.target === sdkModal) sdkModal.classList.remove('on'); });
+    sdkCopy.addEventListener('click', function () {
+      try { navigator.clipboard.writeText(activeSdk.code); } catch (e) {}
+      sdkCopy.textContent = 'Copied!';
+      setTimeout(function () { sdkCopy.textContent = 'Copy snippet'; }, 1400);
+    });
+
+    seedRichSample();
   </script>
 </body>
 </html>

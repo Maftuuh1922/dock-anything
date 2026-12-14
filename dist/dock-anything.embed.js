@@ -141,6 +141,7 @@
           if (!this._mountedStandalone) {
             this._mountedStandalone = true;
             this._editor = global.DockAnythingEditor.mount(this, {
+              standalone: true,
               src: opts.src || null,
               theme: opts.theme || 'modern',
               documentMode: opts.mode || 'editing',

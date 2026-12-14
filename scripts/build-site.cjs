@@ -46,7 +46,7 @@ async function buildSite(outDir) {
   // can serve it from one folder
   const engineOut = path.join(out, 'engine');
   fs.mkdirSync(engineOut, { recursive: true });
-  for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
+  for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'pdf-writer.js', 'doc-api.js']) {
     fs.copyFileSync(path.join(ROOT, 'engine', f), path.join(engineOut, f));
     assets.push('engine/' + f);
   }

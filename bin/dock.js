@@ -21,9 +21,17 @@
  *   dock template [name] [out]     list or render a built-in template
  *   dock structure <file.docx>     list blocks (ids, styles, text) as a table
  *   dock preview <file.docx>        render a standalone HTML preview
- *   dock pdf <file.docx> [out.pdf]  export a PDF through local Chrome/Chromium
+ *   dock pdf <file.docx> [out.pdf] [--native] [--json]
+ *                                  export a PDF (Pure-JS native offline PDF 1.4 with
+ *                                  --native or automatic fallback when Chrome is absent)
  *   dock compare <a.docx> <b.docx>  block-level diff (--json)
- *   dock merge <tpl.docx> <data.csv>  mail merge ({{field}} placeholders)
+ *   dock merge <tpl.docx> <data.json|data.csv> [--out file.docx|dir|file.zip]
+ *                                  mail merge ({{var}}, {{#each}}, {{#if}} for JSON or CSV)
+ *   dock seal <file.docx> [--signer Name] [--note Text] [--out f] [--json]
+ *                                  embed Ed25519 + SHA-256 cryptographic audit seal
+ *   dock verify-seal <file.docx> [--json]
+ *                                  verify embedded audit seal integrity (exit 1 if tampered)
+ *   dock doctor [--json]           check engine, Pure-JS PDF, SEA binary & AI providers
  *   dock proof <file.docx>         mechanical proofing checks (--json)
  *   dock verify <file.docx>        check package, empty cells, placeholders
  *   dock bind <file.docx> <block-id|table-id/rNcM> --json-file <file> [--path p]
@@ -140,7 +148,7 @@ const pkg = require(path.join(__dirname, '..', 'package.json'));
 const ROOT = path.join(__dirname, '..');
 
 // Load the browser-style engine into this process.
-for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
+for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'pdf-writer.js', 'doc-api.js']) {
   new Function(fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8'))();
 }
 const DK = globalThis.DockAnything;
@@ -425,8 +433,41 @@ async function main() {
   }
 
   if (cmd === 'mcp') {
-    if (process.argv[3]) process.env.DOCK_WORKSPACE = path.resolve(process.argv[3]);
-    require(path.join(ROOT, 'server', 'mcp.js'));
+    const wsFlag = arg('--workspace', null);
+    const posWs = process.argv.slice(3).find((a) => !a.startsWith('-'));
+    const ws = path.resolve(wsFlag || posWs || process.cwd());
+    const mcpEntry = path.join(ROOT, 'server', 'mcp.js');
+    if (flag('--hermes') || flag('--config')) {
+      const yaml = [
+        'mcp_servers:',
+        '  dock-anything:',
+        '    command: "node"',
+        `    args: ["${mcpEntry}"]`,
+        '    env:',
+        `      DOCK_WORKSPACE: "${ws}"`,
+      ].join('\n');
+      if (flag('--hermes') && !flag('--config')) {
+        console.log('# Paste into ~/.hermes/config.yaml (35 MCP tools + resources + prompts)');
+        console.log(yaml);
+        return;
+      }
+      const mcpJson = JSON.stringify({
+        mcpServers: {
+          'dock-anything': {
+            command: 'node',
+            args: [mcpEntry],
+            env: { DOCK_WORKSPACE: ws },
+          },
+        },
+      }, null, 2);
+      console.log('# 1) Hermes Agent (~/.hermes/config.yaml):');
+      console.log(yaml);
+      console.log('\n# 2) Claude Code / Cursor / Windsurf (.mcp.json):');
+      console.log(mcpJson);
+      return;
+    }
+    process.env.DOCK_WORKSPACE = ws;
+    require(mcpEntry);
     return;
   }
 
@@ -609,9 +650,53 @@ async function main() {
   }
 
   if (cmd === 'merge') {
-    const tpl = process.argv[3], csvFile = process.argv[4];
-    if (!tpl || !csvFile) throw new Error('usage: dock merge <template.docx> <data.csv> [--out dir|file.zip] [--name "surat-{nama}.docx"]');
-    const data = fs.readFileSync(path.resolve(csvFile), 'utf8');
+    const tpl = process.argv[3], dataFile = process.argv[4];
+    if (!tpl || !dataFile) throw new Error('usage: dock merge <template.docx> <data.json|data.csv> [--out out.docx|dir|file.zip] [--name "surat-{nama}.docx"]');
+    const data = fs.readFileSync(path.resolve(dataFile), 'utf8');
+    const trimmedData = data.trim();
+    const isJson = /\.json$/i.test(dataFile) || trimmedData.startsWith('{') || trimmedData.startsWith('[');
+    if (isJson) {
+      const parsed = JSON.parse(trimmedData);
+      const tplBytes = new Uint8Array(fs.readFileSync(path.resolve(tpl)));
+      const outArg = arg('--out', null);
+      const keepUnresolved = flag('--keep-unresolved');
+      if (Array.isArray(parsed)) {
+        const dir = path.resolve(outArg || 'merged');
+        fs.mkdirSync(dir, { recursive: true });
+        const files = [];
+        for (let i = 0; i < parsed.length; i++) {
+          const session = await DK.api.open(tplBytes);
+          const rep = session.renderTemplate(parsed[i], { keepUnresolved });
+          const name = (arg('--name', null) || ('merged-' + (i + 1) + '.docx'))
+            .replace(/\{([^}]+)\}/g, (_, k) => String(parsed[i][k] != null ? parsed[i][k] : (i + 1)).replace(/[^a-zA-Z0-9._-]+/g, '-'));
+          const outBytes = await session.export.toDocx();
+          fs.writeFileSync(path.join(dir, name), Buffer.from(outBytes));
+          files.push({ name, replacements: rep.replacements, expandedLoops: rep.expandedLoops, unresolvedTags: rep.unresolvedTags });
+        }
+        if (flag('--json')) console.log(JSON.stringify({ mode: 'json-batch', dir, count: files.length, files }, null, 2));
+        else console.log(`${files.length} dokumen (JSON merge) → ${dir}`);
+        return;
+      }
+      const session = await DK.api.open(tplBytes);
+      const rep = session.renderTemplate(parsed, { keepUnresolved });
+      const outPath = path.resolve(outArg || tpl.replace(/\.docx$/i, '') + '-merged.docx');
+      const outBytes = await session.export.toDocx();
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, Buffer.from(outBytes));
+      if (flag('--json')) {
+        console.log(JSON.stringify({
+          mode: 'json',
+          out: outPath,
+          bytes: outBytes.length,
+          replacements: rep.replacements,
+          expandedLoops: rep.expandedLoops,
+          unresolvedTags: rep.unresolvedTags,
+        }, null, 2));
+      } else {
+        console.log(`merged → ${path.relative(process.cwd(), outPath)} (${rep.replacements} vars, ${rep.expandedLoops} loops, ${outBytes.length} bytes)`);
+      }
+      return;
+    }
     const outArg = arg('--out', null);
     const pattern = arg('--name', undefined);
     if (outArg && /\.zip$/i.test(outArg)) {
@@ -642,14 +727,29 @@ async function main() {
 
   if (cmd === 'pdf') {
     const file = process.argv[3];
-    if (!file) throw new Error('usage: dock pdf <file.docx> [out.pdf]');
+    if (!file) throw new Error('usage: dock pdf <file.docx> [out.pdf] [--native] [--json]');
     const { doc } = await readDoc(file);
-    const html = BLOCKS.toHtml(doc, { isDoc: true, title: path.basename(file) });
-    const bytes = await PDF.htmlToPdf(html);
-    const out = path.resolve(process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : file.replace(/\.docx$/i, '') + '.pdf');
+    const useNative = flag('--native');
+    let bytes;
+    let engine = 'native-pdf';
+    if (useNative) {
+      bytes = DK.pdf.generatePdf(doc, { title: path.basename(file) });
+    } else {
+      try {
+        const html = BLOCKS.toHtml(doc, { isDoc: true, title: path.basename(file) });
+        bytes = await PDF.htmlToPdf(html);
+        engine = 'chromium';
+      } catch (_chromeErr) {
+        bytes = DK.pdf.generatePdf(doc, { title: path.basename(file) });
+        engine = 'native-pdf';
+      }
+    }
+    const outArg = arg('--out', process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : null);
+    const out = path.resolve(outArg || file.replace(/\.docx$/i, '') + '.pdf');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, Buffer.from(bytes));
-    if (flag('--json')) console.log(JSON.stringify({ file, pdf: out, bytes: bytes.length }, null, 2));
-    else console.log(`pdf → ${path.relative(process.cwd(), out)} (${bytes.length} bytes)`);
+    if (flag('--json')) console.log(JSON.stringify({ file, pdf: out, bytes: bytes.length, engine }, null, 2));
+    else console.log(`pdf → ${path.relative(process.cwd(), out)} (${bytes.length} bytes, engine: ${engine})`);
     return;
   }
 
@@ -787,7 +887,7 @@ async function main() {
       '',
       '## Tools',
       '',
-      '- MCP: `dock mcp` (25 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
+      '- MCP: `dock mcp` (35 tool: dock_generate, dock_open, dock_read, dock_structure, ...).',
       '- CLI: `dock template <name> <out.docx>`, `dock structure --json`, `dock verify --json`.',
       '- REST: `GET /api/v1/schema`, `POST /api/v1/render?format=docx|html|md|json`.',
       '',
@@ -1673,6 +1773,112 @@ async function main() {
   if (cmd === 'ai') {
     await AI_CLI.runAi(process.argv.slice(3));
     return;
+  }
+
+  if (cmd === 'seal') {
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock seal <file.docx> [--signer "Name"] [--note "..."] [--out out.docx] [--json]');
+    const absIn = path.resolve(file);
+    const outPath = path.resolve(arg('--out', absIn));
+    if (dryRun(`seal ${path.relative(process.cwd(), absIn)} → ${path.relative(process.cwd(), outPath)}`)) return;
+    const bytes = new Uint8Array(fs.readFileSync(absIn));
+    const session = await DK.api.open(bytes);
+    const res = session.seal.sign({
+      signer: arg('--signer', process.env.USER || 'DockAnything'),
+      note: arg('--note', ''),
+    });
+    const outBytes = await session.export.toDocx();
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const tmp = outPath + '.tmp-' + process.pid + '-' + Date.now();
+    fs.writeFileSync(tmp, Buffer.from(outBytes));
+    fs.renameSync(tmp, outPath);
+    if (flag('--json')) {
+      console.log(JSON.stringify({ ok: true, file: outPath, bytes: outBytes.length, seal: res.seal }, null, 2));
+    } else {
+      console.log(`sealed → ${path.relative(process.cwd(), outPath)} (${res.seal.algorithm}, signer: ${res.seal.signer}, digest: ${res.seal.digest.slice(0, 16)}…)`);
+    }
+    return;
+  }
+
+  if (cmd === 'verify-seal') {
+    const file = process.argv[3];
+    if (!file) throw new Error('usage: dock verify-seal <file.docx> [--json]');
+    const bytes = new Uint8Array(fs.readFileSync(path.resolve(file)));
+    const session = await DK.api.open(bytes);
+    const ver = session.seal.verify();
+    if (flag('--json')) {
+      console.log(JSON.stringify(Object.assign({ file: path.resolve(file) }, ver), null, 2));
+    } else if (ver.valid) {
+      console.log(`VALID SEAL — ${path.relative(process.cwd(), path.resolve(file))}`);
+      console.log(`  signer:    ${ver.seal.signer}`);
+      console.log(`  algorithm: ${ver.seal.algorithm}`);
+      console.log(`  sealedAt:  ${ver.seal.sealedAt}`);
+      console.log(`  digest:    ${ver.seal.digest.slice(0, 24)}…`);
+    } else {
+      console.log(`INVALID / UNSEALED — ${path.relative(process.cwd(), path.resolve(file))}: ${ver.summary}`);
+    }
+    if (!ver.valid) return 1;
+    return 0;
+  }
+
+  if (cmd === 'doctor') {
+    const AI = require(path.join(ROOT, 'lib', 'ai-providers.js'));
+    const ai = AI.publicSettings();
+    const nodeMajor = Number((process.versions.node || '0').split('.')[0]);
+    const standalonePath = path.join(ROOT, 'dist', 'dock-anything.standalone.js');
+    const seaName = process.platform === 'win32' ? 'dock-rpc.exe' : 'dock-rpc';
+    const seaPath = path.join(ROOT, 'dist', seaName);
+    let cryptoEd25519 = false;
+    try {
+      const crypto = require('node:crypto');
+      const kp = crypto.generateKeyPairSync('ed25519');
+      cryptoEd25519 = !!(kp && kp.privateKey && kp.publicKey);
+    } catch (_) { cryptoEd25519 = false; }
+    const report = {
+      ok: nodeMajor >= 18 && !!(DK && DK.api && DK.pdf),
+      version: pkg.version,
+      node: process.versions.node,
+      zeroDependencies: Object.keys(pkg.dependencies || {}).length === 0,
+      engine: {
+        zip: !!(DK && DK.zip),
+        xml: !!(DK && DK.xml),
+        docx: !!(DK && DK.docx),
+        ops: !!(DK && DK.ops),
+        pdfWriter: !!(DK && DK.pdf && DK.pdf.generatePdf),
+        docApi: !!(DK && DK.api && DK.api.open),
+        ed25519Seal: cryptoEd25519,
+      },
+      artifacts: {
+        standaloneBundle: fs.existsSync(standalonePath)
+          ? { path: path.relative(ROOT, standalonePath), bytes: fs.statSync(standalonePath).size }
+          : null,
+        nativeSeaBinary: fs.existsSync(seaPath)
+          ? { path: path.relative(ROOT, seaPath), bytes: fs.statSync(seaPath).size }
+          : null,
+      },
+      ai: {
+        provider: ai.provider,
+        name: ai.name,
+        mode: ai.mode,
+        hasKey: ai.hasKey,
+        model: ai.model || null,
+        quickTemplates: (ai.customTemplates || []).map((x) => x.id),
+      },
+    };
+    if (flag('--json')) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      const mark = (v) => (v ? '✓' : '!');
+      console.log(`DockAnything Doctor v${report.version}`);
+      console.log(`  ${mark(nodeMajor >= 18)} Node.js v${report.node} (requires >= 18)`);
+      console.log(`  ${mark(report.zeroDependencies)} Runtime dependencies: 0`);
+      console.log(`  ${mark(report.engine.pdfWriter)} Pure-JS Offline PDF 1.4 engine ready`);
+      console.log(`  ${mark(report.engine.ed25519Seal)} Ed25519 + SHA-256 Cryptographic Audit Seal ready`);
+      console.log(`  ${mark(!!report.artifacts.standaloneBundle)} Standalone browser bundle: ${report.artifacts.standaloneBundle ? Math.round(report.artifacts.standaloneBundle.bytes / 1024) + ' KB' : 'not built (run npm run build:standalone)'}`);
+      console.log(`  ${mark(!!report.artifacts.nativeSeaBinary)} Native SEA RPC binary: ${report.artifacts.nativeSeaBinary ? Math.round(report.artifacts.nativeSeaBinary.bytes / 1048576) + ' MB (' + seaName + ')' : 'not built (run npm run build:binary)'}`);
+      console.log(`  ✓ AI connector: ${report.ai.provider} (${report.ai.mode}${report.ai.model ? ', ' + report.ai.model : ''}) — quick templates: ${report.ai.quickTemplates.join(', ')}`);
+    }
+    return report.ok ? 0 : 1;
   }
 
   console.error(`unknown command: ${cmd}`);

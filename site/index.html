@@ -221,6 +221,13 @@
   .step h3 { margin: 10px 0 8px; }
   .step p { margin: 0; font-size: 13.5px; line-height: 1.6; color: rgba(242,242,242,.78); }
 
+  /* polyglot 5-line quickstart */
+  .sdk-block { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--line); }
+  .sdk-block h3 { font-family: var(--serif); font-size: clamp(22px, 2.6vw, 30px); font-weight: 400; margin: 0 0 8px; }
+  .sdk-block .sub { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+  .sdk-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .sdk-tab { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px; font: 600 12px/1 var(--mono); cursor: pointer; }
+  .sdk-tab[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   /* install / code panes */
   .panes { margin: clamp(24px, 3vw, 36px) 0 clamp(44px, 6vw, 76px); }
   .tabs { display: flex; gap: 0; border-bottom: 1px solid currentColor; border-color: inherit; }
@@ -413,6 +420,7 @@
       <a class="micro" href="#platform">Platform</a>
       <a class="micro" href="#how">How it works</a>
       <a class="micro" href="#demo">Live demo</a>
+      <a class="micro" href="playground.html">Playground</a>
       <a class="micro" href="#api">API</a>
       <a class="micro" href="#install">Install</a>
       <a class="micro" href="#mcp">AI / MCP</a>
@@ -442,7 +450,8 @@
         </p>
         <div class="cta">
           <a class="btn solid" href="#install">Install from the terminal</a>
-          <a class="btn line" href="#demo">Try the live demo</a>
+          <a class="btn line" href="playground.html">Open Live Playground</a>
+          <a class="btn line" href="#demo">Embedded demo</a>
         </div>
 
         <div class="term">
@@ -593,7 +602,8 @@ cd dock-anything &amp;&amp; npm link</code>
              data-src="sample.docx"
              data-locale="id"
              data-file-name="sample.docx"
-             data-user-name="Visitor"></div>
+             data-user-name="Visitor"
+             data-standalone="true"></div>
       </div>
     </div>
   </section>
@@ -751,7 +761,67 @@ node tests/engine.test.mjs   # 31 checks</code></pre>
 &lt;script src="engine/ops.js"&gt;&lt;/script&gt;
 &lt;script src="editor/dock-anything.js"&gt;&lt;/script&gt;</code></pre>
           <p class="note">The backend needs just two endpoints: <span class="mono">GET /doc</span> sends
-            <span class="mono">.docx</span> bytes, <span class="mono">POST /save</span> takes them back.</p>
+            <span class="mono">.docx</span> bytes, <span class="mono">POST /save</span> takes them back — or use
+            <a href="playground.html">zero-server standalone mode</a> with a single script tag.</p>
+        </div>
+      </div>
+
+      <div class="sdk-block" id="polyglot-sdk">
+        <h3>Integrate in 5 lines — any frontend or backend.</h3>
+        <p class="sub">Zero Docker containers, zero runtime dependencies. Ship one browser file or use the native RPC SDK in Python, PHP, Go, Ruby, Java, or Rust.</p>
+        <div class="sdk-tabs" role="tablist">
+          <button class="sdk-tab" type="button" role="tab" aria-selected="true" data-sdk="sdk-html">HTML (1 file)</button>
+          <button class="sdk-tab" type="button" role="tab" aria-selected="false" data-sdk="sdk-react">React</button>
+          <button class="sdk-tab" type="button" role="tab" aria-selected="false" data-sdk="sdk-node">Node.js</button>
+          <button class="sdk-tab" type="button" role="tab" aria-selected="false" data-sdk="sdk-python">Python</button>
+          <button class="sdk-tab" type="button" role="tab" aria-selected="false" data-sdk="sdk-php">PHP</button>
+          <button class="sdk-tab" type="button" role="tab" aria-selected="false" data-sdk="sdk-go">Go</button>
+          <button class="sdk-tab" type="button" role="tab" aria-selected="false" data-sdk="sdk-cli">CLI</button>
+        </div>
+        <div class="sdk-pane" id="sdk-html">
+<pre class="win"><button class="copy" data-target="sc-html">copy</button><code id="sc-html">&lt;script src="dock-anything.standalone.js"&gt;&lt;/script&gt;
+&lt;dock-anything-editor standalone theme="modern" height="90vh"&gt;&lt;/dock-anything-editor&gt;</code></pre>
+        </div>
+        <div class="sdk-pane" id="sdk-react" hidden>
+<pre class="win"><button class="copy" data-target="sc-react">copy</button><code id="sc-react">import { DockEditor } from 'dock-anything/react';
+
+export default function App() {
+  return &lt;DockEditor standalone theme="modern" onReady={(ed) =&gt; ed.exportPdf()} /&gt;;
+}</code></pre>
+        </div>
+        <div class="sdk-pane" id="sdk-node" hidden>
+<pre class="win"><button class="copy" data-target="sc-node">copy</button><code id="sc-node">const { DockClient } = require('dock-anything');
+const doc = await new DockClient().open('contract.docx');
+doc.renderTemplate({ client: { name: 'PT Nusantara' } });
+doc.seal.sign({ signer: 'General Counsel' });
+await doc.save({ out: 'signed.docx' });</code></pre>
+        </div>
+        <div class="sdk-pane" id="sdk-python" hidden>
+<pre class="win"><button class="copy" data-target="sc-python">copy</button><code id="sc-python">from dock_anything import DockClient
+with DockClient().open('contract.docx') as doc:
+    doc.render_template({'client': {'name': 'PT Nusantara'}})
+    doc.seal_sign(signer='General Counsel')
+    open('signed.pdf', 'wb').write(doc.export_pdf())</code></pre>
+        </div>
+        <div class="sdk-pane" id="sdk-php" hidden>
+<pre class="win"><button class="copy" data-target="sc-php">copy</button><code id="sc-php">$doc = (new DockAnything\DockClient())-&gt;open('contract.docx');
+$doc-&gt;renderTemplate(['client' =&gt; ['name' =&gt; 'PT Nusantara']]);
+$doc-&gt;sealSign('General Counsel');
+file_put_contents('signed.pdf', $doc-&gt;exportPdf());</code></pre>
+        </div>
+        <div class="sdk-pane" id="sdk-go" hidden>
+<pre class="win"><button class="copy" data-target="sc-go">copy</button><code id="sc-go">doc, _ := dockanything.Open("contract.docx")
+_, _ = doc.RenderTemplate(map[string]any{"client": map[string]any{"name": "PT Nusantara"}})
+_, _ = doc.SealSign("General Counsel", "Approved")
+pdf, _ := doc.ExportPdf()
+_ = os.WriteFile("signed.pdf", pdf, 0644)</code></pre>
+        </div>
+        <div class="sdk-pane" id="sdk-cli" hidden>
+<pre class="win"><button class="copy" data-target="sc-cli">copy</button><code id="sc-cli">dock merge template.docx data.json --out contract.docx
+dock seal contract.docx --signer "General Counsel"
+dock verify-seal contract.docx
+dock pdf contract.docx --native
+dock doctor</code></pre>
         </div>
       </div>
     </div>
@@ -889,6 +959,16 @@ npx serve docs           # local preview</code></pre>
     });
   });
 
+  document.querySelectorAll('.sdk-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.sdk-tab').forEach(function (x) { x.setAttribute('aria-selected', 'false'); });
+      tab.setAttribute('aria-selected', 'true');
+      document.querySelectorAll('.sdk-pane').forEach(function (p) { p.hidden = true; });
+      var target = document.getElementById(tab.dataset.sdk);
+      if (target) target.hidden = false;
+    });
+  });
+
   document.querySelectorAll('.tab').forEach(function (tab) {
     tab.addEventListener('click', function () {
       document.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', 'false'); });
@@ -937,6 +1017,8 @@ npx serve docs           # local preview</code></pre>
 <script src="engine/xml.js"></script>
 <script src="engine/docx.js"></script>
 <script src="engine/ops.js"></script>
+<script src="engine/pdf-writer.js"></script>
+<script src="engine/doc-api.js"></script>
 <script src="editor/dock-anything.js"></script>
 <script src="maker.js"></script>
 </body>

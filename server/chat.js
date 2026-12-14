@@ -43,6 +43,12 @@ const path = require('node:path');
 
 const BLOCKS = require('./blocks');
 const DK = BLOCKS.DK;
+function ensureDocApi() {
+  if (!DK.api) {
+    try { require('../index.js'); } catch (e) { /* ignore */ }
+  }
+  return DK.api;
+}
 const VERIFY = require(path.join(__dirname, '..', 'lib', 'verify.js'));
 const REPORT = require(path.join(__dirname, '..', 'lib', 'verify-report.js'));
 const PROOF = require(path.join(__dirname, '..', 'lib', 'proof.js'));
@@ -58,6 +64,18 @@ const ALLOWED_OPS = [
   'set_list',
   'insert_table',
   'delete_block',
+  'add_comment',
+  'set_watermark',
+  'remove_watermark',
+  'create_field',
+  'set_field',
+  'render_template',
+  'seal_document',
+  'accept_changes',
+  'reject_changes',
+  'set_header',
+  'set_footer',
+  'style_table',
 ];
 
 /* ------------------------------------------------------------------ */
@@ -181,7 +199,7 @@ function validateActions(actions) {
 function applyActions(doc, actions) {
   const applied = [];
   for (const a of validateActions(actions)) {
-    const args = a.args || {};
+    const args = Object.assign({}, a, (a.args && typeof a.args === "object") ? a.args : {});
     switch (a.op) {
       case 'replace': {
         if (typeof args.find !== 'string' || typeof args.replace !== 'string') {
@@ -269,6 +287,129 @@ function applyActions(doc, actions) {
         applied.push({ op: 'delete_block', block_id: args.block_id });
         break;
       }
+      case 'add_comment': {
+        const paras = DK.ops.allParagraphs(doc);
+        const targetId = args.block_id || (paras[0] && paras[0].block.id);
+        if (!targetId) throw new Error('add_comment: document has no paragraphs');
+        if (typeof args.text !== 'string' || !args.text.trim()) throw new Error('add_comment needs {text}');
+        const api = ensureDocApi();
+        if (api) {
+          const sess = api.wrap(doc, { author: args.author || AUTHOR });
+          const res = sess.comments.add({ blockId: targetId, text: args.text.trim(), author: args.author || AUTHOR });
+          applied.push({ op: 'add_comment', comment_id: res.commentId, block_id: targetId });
+        } else {
+          const res = DK.ops.addComment(doc, targetId, args.text.trim(), args.author || AUTHOR);
+          applied.push({ op: 'add_comment', comment_id: res.id, block_id: targetId });
+        }
+        break;
+      }
+      case 'set_watermark': {
+        const api = ensureDocApi();
+        const wmText = String(args.text || '').trim();
+        if (!wmText) throw new Error('set_watermark needs {text}');
+        if (api) {
+          api.wrap(doc, { author: AUTHOR }).watermark.set({
+            text: wmText,
+            color: args.color || '#94a3b8',
+            opacity: typeof args.opacity === 'number' ? args.opacity : 0.22,
+            diagonal: args.diagonal !== false,
+          });
+        } else {
+          doc.watermark = { text: wmText, color: args.color || '#94a3b8', opacity: 0.22, diagonal: true };
+        }
+        applied.push({ op: 'set_watermark', text: wmText });
+        break;
+      }
+      case 'remove_watermark': {
+        const api = ensureDocApi();
+        if (api) api.wrap(doc, { author: AUTHOR }).watermark.remove();
+        else delete doc.watermark;
+        applied.push({ op: 'remove_watermark' });
+        break;
+      }
+      case 'create_field': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('create_field requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const paras = DK.ops.allParagraphs(doc);
+        const targetId = args.block_id || (paras[paras.length - 1] && paras[paras.length - 1].block.id);
+        const fieldType = args.field_type || args.fieldType || 'text';
+        const tag = String(args.tag || ('field_' + Math.random().toString(36).slice(2, 7)));
+        const res = sess.fields.create({
+          blockId: targetId,
+          tag,
+          alias: args.alias || tag,
+          fieldType,
+          value: args.value,
+          checked: args.checked,
+          options: args.options,
+        });
+        if (fieldType === 'signature' && args.signer) {
+          sess.fields.set(tag, { signer: args.signer });
+        }
+        applied.push({ op: 'create_field', tag, field_type: fieldType, revision: res.revision });
+        break;
+      }
+      case 'set_field': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('set_field requires doc-api');
+        if (!args.tag) throw new Error('set_field needs {tag}');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const val = args.signer ? { signer: args.signer } : (args.checked !== undefined ? Boolean(args.checked) : args.value);
+        sess.fields.set(args.tag, val);
+        applied.push({ op: 'set_field', tag: args.tag });
+        break;
+      }
+      case 'render_template': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('render_template requires doc-api');
+        const res = api.wrap(doc, { author: AUTHOR }).renderTemplate(args.data || {});
+        applied.push({ op: 'render_template', replacements: res.replacements, expanded_loops: res.expandedLoops });
+        break;
+      }
+      case 'seal_document': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('seal_document requires doc-api');
+        const res = api.wrap(doc, { author: args.signer || AUTHOR }).seal.sign({
+          signer: args.signer || AUTHOR,
+          note: args.note || 'Sealed via DockAnything AI Chat',
+        });
+        applied.push({ op: 'seal_document', algorithm: res.seal.algorithm, digest: res.seal.digest.slice(0, 16) });
+        break;
+      }
+      case 'accept_changes': {
+        DK.ops.acceptChanges(doc);
+        applied.push({ op: 'accept_changes' });
+        break;
+      }
+      case 'reject_changes': {
+        DK.ops.rejectChanges(doc);
+        applied.push({ op: 'reject_changes' });
+        break;
+      }
+      case 'set_header': {
+        if (typeof args.text !== 'string') throw new Error('set_header needs {text}');
+        DK.docx.setHeaderFooter(doc, 'header', 'default', args.text);
+        applied.push({ op: 'set_header', text: args.text });
+        break;
+      }
+      case 'set_footer': {
+        if (typeof args.text !== 'string') throw new Error('set_footer needs {text}');
+        DK.docx.setHeaderFooter(doc, 'footer', 'default', args.text, { pageNumber: Boolean(args.page_number) });
+        applied.push({ op: 'set_footer', text: args.text });
+        break;
+      }
+      case 'style_table': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('style_table requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const list = sess.tables.list();
+        const tid = args.table_id || (list[0] && list[0].id);
+        if (!tid) throw new Error('style_table: no table found');
+        sess.tables.applyStyle({ tableId: tid, style: args.style || 'executive' });
+        applied.push({ op: 'style_table', table_id: tid, style: args.style || 'executive' });
+        break;
+      }
       default:
         throw new Error(`unknown action op: ${a.op}`);
     }
@@ -281,9 +422,10 @@ function applyActions(doc, actions) {
 /* ------------------------------------------------------------------ */
 
 const CHAT_SYSTEM_PROMPT = [
-  'You are DockAnything chat, a document-editing assistant inside a DOCX editor.',
+  'You are DockAnything AI, an autonomous document-editing agent (Hermes-class) inside a DOCX editor.',
   'Answer in the language the user writes in (Indonesian or English).',
-  'Reply with STRICT JSON only, no markdown fences, no extra text:',
+  'When native tools are available, call them directly to inspect, edit, verify, and seal the document across as many steps as needed before giving a concise final summary.',
+  'When tools are NOT called, reply with STRICT JSON only, no markdown fences, no extra text:',
   '{"reply": "<short human-readable reply>", "actions": [{"op": "<op>", "args": {...}}]}',
   'Allowed ops (args in braces):',
   '  replace {find, replace, all?} — tracked find/replace',
@@ -293,37 +435,397 @@ const CHAT_SYSTEM_PROMPT = [
   '  set_list {block_id, kind: bullet|number|none}',
   '  insert_table {after_block_id?, rows, cols, cells?} — cells is an optional rows×cols array of cell text; without it every new cell is filled with the "[isi sel]" placeholder for the user to replace',
   '  delete_block {block_id}',
+  '  add_comment {block_id?, text, author?} — attach a review comment',
+  '  set_watermark {text, color?, opacity?, diagonal?} — add/update page watermark',
+  '  remove_watermark {} — remove page watermark',
+  '  create_field {block_id?, tag, alias?, field_type: text|checkbox|dropdown|date|signature, value?, options?, signer?}',
+  '  set_field {tag, value?, checked?, signer?} — fill or sign an existing content control field',
+  '  render_template {data} — run Mail-Merge ({{var}}, {{#each}}, {{#if}})',
+  '  seal_document {signer?, note?} — apply tamper-evident cryptographic audit seal',
+  '  accept_changes {} / reject_changes {} — accept or reject all tracked changes',
+  '  set_header {text} / set_footer {text, page_number?}',
+  '  style_table {table_id?, style: executive|minimal|striped|accent}',
   'Use the document structure given in the user message (block ids, styles, text).',
-  'Never invent block ids. For read-only questions return actions: [].',
-  'Keep reply to 1-3 sentences.',
+  'Never invent block ids. For read-only questions return actions: [] or answer after inspecting.',
+  'Keep final replies crisp and factual.',
 ].join('\n');
 
+const MAX_AGENT_TURNS = 6;
+
+const AGENT_TOOLS = [
+  {
+    name: 'inspect_document',
+    description: 'Inspect document metadata: word count, headings, tables, interactive fields, comments, tracked changes, watermark, seal status, template tags, and verify checks.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'read_document',
+    description: 'Read full text of a specific block by block_id, or a slice of paragraphs (offset/limit).',
+    parameters: {
+      type: 'object',
+      properties: {
+        block_id: { type: 'string', description: 'Optional specific paragraph block id' },
+        offset: { type: 'number', description: '0-based paragraph offset (default 0)' },
+        limit: { type: 'number', description: 'Max paragraphs to return (default 25)' },
+      },
+    },
+  },
+  {
+    name: 'verify_document',
+    description: 'Run DockAnything verification checks (unresolved ___ placeholders, empty table cells, pending tracked changes).',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'replace',
+    description: 'Tracked find-and-replace in the document.',
+    parameters: {
+      type: 'object',
+      properties: {
+        find: { type: 'string' },
+        replace: { type: 'string' },
+        all: { type: 'boolean' },
+      },
+      required: ['find', 'replace'],
+    },
+  },
+  {
+    name: 'insert_paragraph',
+    description: 'Insert a tracked paragraph after a block id (or at the end).',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        after_block_id: { type: 'string' },
+        style: { type: 'string' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'delete_block',
+    description: 'Delete a paragraph or table block by block_id.',
+    parameters: {
+      type: 'object',
+      properties: { block_id: { type: 'string' } },
+      required: ['block_id'],
+    },
+  },
+  {
+    name: 'format',
+    description: 'Format a character range inside a paragraph (bold, italic, underline, color, size).',
+    parameters: {
+      type: 'object',
+      properties: {
+        paragraph_id: { type: 'string' },
+        start: { type: 'number' },
+        end: { type: 'number' },
+        bold: { type: 'boolean' },
+        italic: { type: 'boolean' },
+        underline: { type: 'boolean' },
+        strike: { type: 'boolean' },
+        color: { type: 'string' },
+        size: { type: 'number' },
+      },
+      required: ['paragraph_id', 'start', 'end'],
+    },
+  },
+  {
+    name: 'set_paragraph',
+    description: 'Set paragraph alignment, style, shading, or spacing.',
+    parameters: {
+      type: 'object',
+      properties: {
+        block_id: { type: 'string' },
+        align: { type: 'string' },
+        style: { type: 'string' },
+        shading: { type: 'string' },
+        indent_left: { type: 'number' },
+        line_spacing: { type: 'number' },
+      },
+      required: ['block_id'],
+    },
+  },
+  {
+    name: 'set_list',
+    description: 'Toggle bullet, numbered, or plain list style on a paragraph.',
+    parameters: {
+      type: 'object',
+      properties: {
+        block_id: { type: 'string' },
+        kind: { type: 'string', enum: ['bullet', 'number', 'none'] },
+      },
+      required: ['block_id', 'kind'],
+    },
+  },
+  {
+    name: 'insert_table',
+    description: 'Insert a table with rows, cols, and optional 2D cells array.',
+    parameters: {
+      type: 'object',
+      properties: {
+        rows: { type: 'number' },
+        cols: { type: 'number' },
+        after_block_id: { type: 'string' },
+        cells: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+      },
+      required: ['rows', 'cols'],
+    },
+  },
+  {
+    name: 'style_table',
+    description: 'Apply a clean visual preset style to a table (executive, minimal, striped, accent).',
+    parameters: {
+      type: 'object',
+      properties: {
+        table_id: { type: 'string' },
+        style: { type: 'string', enum: ['executive', 'minimal', 'striped', 'accent'] },
+      },
+    },
+  },
+  {
+    name: 'add_comment',
+    description: 'Attach a review comment to a paragraph block.',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        block_id: { type: 'string' },
+        author: { type: 'string' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'set_watermark',
+    description: 'Set a Word-compatible OOXML page watermark (e.g. CONFIDENTIAL, DRAFT).',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        color: { type: 'string' },
+        opacity: { type: 'number' },
+        diagonal: { type: 'boolean' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'remove_watermark',
+    description: 'Remove the page watermark from the document.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'create_field',
+    description: 'Create an interactive OOXML Content Control field (text, checkbox, dropdown, date, or signature).',
+    parameters: {
+      type: 'object',
+      properties: {
+        tag: { type: 'string' },
+        alias: { type: 'string' },
+        field_type: { type: 'string', enum: ['text', 'checkbox', 'dropdown', 'date', 'signature'] },
+        block_id: { type: 'string' },
+        value: { type: 'string' },
+        checked: { type: 'boolean' },
+        options: { type: 'array', items: { type: 'string' } },
+        signer: { type: 'string' },
+      },
+      required: ['tag', 'field_type'],
+    },
+  },
+  {
+    name: 'set_field',
+    description: 'Update or sign an existing Content Control field by tag.',
+    parameters: {
+      type: 'object',
+      properties: {
+        tag: { type: 'string' },
+        value: { type: 'string' },
+        checked: { type: 'boolean' },
+        signer: { type: 'string' },
+      },
+      required: ['tag'],
+    },
+  },
+  {
+    name: 'render_template',
+    description: 'Run Mail-Merge template rendering ({{var}}, {{#each}}, {{#if}}) with a JSON data object.',
+    parameters: {
+      type: 'object',
+      properties: { data: { type: 'object' } },
+      required: ['data'],
+    },
+  },
+  {
+    name: 'set_header',
+    description: 'Set the document header text.',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  {
+    name: 'set_footer',
+    description: 'Set the document footer text (optionally with page numbers).',
+    parameters: {
+      type: 'object',
+      properties: { text: { type: 'string' }, page_number: { type: 'boolean' } },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'accept_changes',
+    description: 'Accept all tracked changes in the document.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'reject_changes',
+    description: 'Reject all tracked changes in the document.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'seal_document',
+    description: 'Apply a tamper-evident Ed25519 + SHA-256 cryptographic audit seal.',
+    parameters: {
+      type: 'object',
+      properties: { signer: { type: 'string' }, note: { type: 'string' } },
+    },
+  },
+];
+
+function openAiToolsSpec() {
+  return AGENT_TOOLS.map((t) => ({
+    type: 'function',
+    function: { name: t.name, description: t.description, parameters: t.parameters },
+  }));
+}
+
+function anthropicToolsSpec() {
+  return AGENT_TOOLS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.parameters,
+  }));
+}
+
+function buildRichDocContext(doc) {
+  const summary = docSummary(doc);
+  const fullText = DK.ops.docText(doc);
+  const paras = DK.ops.allParagraphs(doc).map((e, i) => ({
+    index: i,
+    id: e.block.id,
+    style: e.block.style || 'Normal',
+    text: DK.ops.paragraphText(e.block).slice(0, 320),
+  }));
+  const tables = doc.blocks
+    .filter((b) => b.type === 'table')
+    .map((t) => ({
+      id: t.id,
+      rows: (t.rows || []).length,
+      cols: (t.rows && t.rows[0]) ? t.rows[0].length : 0,
+      header: (t.rows && t.rows[0] ? t.rows[0] : []).map((c) => (c.blocks || []).map((pb) => DK.ops.paragraphText(pb)).join(' ').trim()).slice(0, 8),
+    }));
+  const api = ensureDocApi();
+  const sess = api ? api.wrap(doc) : null;
+  const fields = sess ? sess.fields.list().map((f) => ({ tag: f.tag, alias: f.alias, type: f.fieldType, value: f.value, lock: f.lock })) : [];
+  const seal = sess ? sess.seal.verify() : { sealed: false, valid: false };
+  const watermark = sess ? sess.watermark.get() : (doc.watermark || null);
+  const templateTags = [...new Set((fullText.match(/\{\{[^}]+\}\}/g) || []))].slice(0, 30);
+  const trackedCount = DK.ops.allParagraphs(doc).reduce(
+    (n, e) => n + (e.block.runs || []).filter((r) => r.insAuthor || r.delAuthor).length,
+    0,
+  );
+  const verify = verifyDoc(doc);
+  return {
+    summary,
+    paragraphs: paras,
+    tables,
+    fields,
+    comments_count: (doc.comments || []).length,
+    tracked_changes: trackedCount,
+    watermark: watermark && watermark.text ? watermark.text : null,
+    seal: { sealed: Boolean(seal.sealed), valid: Boolean(seal.valid), signer: seal.signer || null },
+    template_tags: templateTags,
+    verify: { ok: verify.ok, failed: verify.checks.filter((c) => !c.ok).map((c) => c.name) },
+  };
+}
+
+function executeAgentTool(doc, name, rawArgs) {
+  const args = (rawArgs && typeof rawArgs === 'object') ? rawArgs : {};
+  if (name === 'inspect_document') {
+    const ctx = buildRichDocContext(doc);
+    return {
+      ok: true,
+      mutated: false,
+      result: {
+        words: ctx.summary.words,
+        paragraphs: ctx.summary.paragraphs,
+        blocks: ctx.summary.blocks,
+        headings: ctx.summary.headings,
+        tables: ctx.tables,
+        fields: ctx.fields,
+        comments_count: ctx.comments_count,
+        tracked_changes: ctx.tracked_changes,
+        watermark: ctx.watermark,
+        seal: ctx.seal,
+        template_tags: ctx.template_tags,
+        verify: ctx.verify,
+      },
+      summary: `${ctx.summary.words}w, ${ctx.tables.length} tbl, ${ctx.tracked_changes} tracked, verify=${ctx.verify.ok ? 'PASS' : 'FAIL'}`,
+    };
+  }
+  if (name === 'read_document') {
+    const paras = DK.ops.allParagraphs(doc);
+    if (args.block_id) {
+      const hit = paras.find((e) => e.block.id === args.block_id);
+      if (!hit) return { ok: false, mutated: false, result: { error: 'block not found: ' + args.block_id }, summary: 'not found' };
+      const text = DK.ops.paragraphText(hit.block);
+      return { ok: true, mutated: false, result: { id: hit.block.id, style: hit.block.style || 'Normal', text }, summary: text.slice(0, 60) };
+    }
+    const off = Math.max(0, Number(args.offset) || 0);
+    const lim = Math.max(1, Math.min(80, Number(args.limit) || 25));
+    const slice = paras.slice(off, off + lim).map((e, i) => ({
+      index: off + i,
+      id: e.block.id,
+      style: e.block.style || 'Normal',
+      text: DK.ops.paragraphText(e.block),
+    }));
+    return { ok: true, mutated: false, result: { total: paras.length, offset: off, paragraphs: slice }, summary: `read ${slice.length}/${paras.length} paragraphs` };
+  }
+  if (name === 'verify_document') {
+    const v = verifyDoc(doc);
+    return { ok: true, mutated: false, result: v, summary: v.ok ? 'PASS' : verifySummary(v) };
+  }
+  if (!ALLOWED_OPS.includes(name)) {
+    return { ok: false, mutated: false, result: { error: 'unknown tool: ' + name }, summary: 'unknown tool' };
+  }
+  try {
+    const applied = applyActions(doc, [{ op: name, args }]);
+    const first = applied[0] || { op: name };
+    const summaryParts = Object.entries(first)
+      .filter(([k]) => k !== 'op')
+      .map(([k, v]) => `${k}=${typeof v === 'string' ? v.slice(0, 32) : JSON.stringify(v)}`)
+      .slice(0, 3);
+    return {
+      ok: true,
+      mutated: true,
+      applied: first,
+      result: Object.assign({ ok: true }, first),
+      summary: summaryParts.join(', ') || 'applied',
+    };
+  } catch (err) {
+    return { ok: false, mutated: false, result: { error: err.message }, summary: 'error: ' + err.message };
+  }
+}
+
 function stripFences(s) {
-  const t = String(s || '').trim();
+  const t = String(s || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const m = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/.exec(t);
   return m ? m[1].trim() : t;
 }
 
-/**
- * Parse the provider's reply into {reply, actions}.
- * jsonMode true (default, OpenAI/Custom): strict — invalid JSON or a
- * wrong shape throws, exactly as before. jsonMode false (Hermes,
- * OpenCode Bridge — plain-text providers): lenient — a JSON envelope
- * found inside prose is used, otherwise the whole text becomes the
- * reply with no actions.
- */
-/**
- * Try to read {reply, actions} out of a JSON string. Returns the
- * envelope, or null when the text is not a valid envelope (bad JSON or
- * wrong shape). A valid envelope with an unknown action op still throws
- * — that is a validation failure, not a missing envelope.
- */
 function tryEnvelopeObject(text) {
   let data = null;
   try { data = JSON.parse(text); } catch (e) { return null; }
   if (!data || typeof data !== 'object' || typeof data.reply !== 'string') return null;
   const actions = data.actions == null ? [] : data.actions;
-  validateActions(actions); // unknown op -> throw before anything is applied
+  validateActions(actions);
   return { reply: data.reply, actions };
 }
 
@@ -345,12 +847,8 @@ function parseEnvelope(content, opts) {
 }
 
 async function callProvider({ message, history, doc, fetchImpl }) {
-  // One read of the config file: both the resolved config and the key
-  // come from the same snapshot.
   const fileCfg = AI.readAiConfig();
   const cfg = AI.resolveProviderConfig({ fileCfg });
-  // The key is read here and used ONLY as the Authorization / x-api-key
-  // header value.
   const apiKey = AI.getApiKey({ fileCfg });
   if (cfg.needsKey && !apiKey) {
     throw new Error('provider mode needs an API key — set it in Settings → AI, or DOCK_AI_API_KEY (or apiKey in ~/.config/dock-anything/config.json)');
@@ -358,16 +856,14 @@ async function callProvider({ message, history, doc, fetchImpl }) {
   const fetchFn = fetchImpl || globalThis.fetch;
   if (typeof fetchFn !== 'function') throw new Error('fetch is not available in this Node runtime');
 
-  const structure = DK.ops.allParagraphs(doc).map((e, i) => ({
-    index: i, id: e.block.id, style: e.block.style || 'Normal',
-    text: DK.ops.paragraphText(e.block).slice(0, 200),
-  }));
-  const summary = docSummary(doc);
+  const rich = buildRichDocContext(doc);
   const userContent = [
-    `Document: ${summary.paragraphs} paragraphs, ${summary.words} words, ${summary.blocks} blocks.`,
-    'Structure (JSON): ' + JSON.stringify(structure),
+    `Document: ${rich.summary.paragraphs} paragraphs, ${rich.summary.words} words, ${rich.summary.blocks} blocks, ${rich.tables.length} tables, ${rich.tracked_changes} tracked changes, watermark=${rich.watermark || 'none'}, seal=${rich.seal.sealed ? (rich.seal.valid ? 'VALID' : 'INVALID') : 'unsealed'}.`,
+    rich.template_tags.length ? ('Template tags: ' + rich.template_tags.join(', ')) : null,
+    rich.fields.length ? ('Fields: ' + JSON.stringify(rich.fields)) : null,
+    'Structure (JSON): ' + JSON.stringify(rich.paragraphs),
     'User request: ' + message,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 
   const historyMessages = [];
   for (const m of Array.isArray(history) ? history : []) {
@@ -378,43 +874,135 @@ async function callProvider({ message, history, doc, fetchImpl }) {
   const userMessage = { role: 'user', content: userContent };
 
   if (cfg.api === 'anthropic') {
-    return callAnthropic({ cfg, apiKey, fetchFn, historyMessages, userMessage });
+    return callAnthropicAgent({ cfg, apiKey, fetchFn, historyMessages, userMessage, doc });
   }
-  return callOpenAi({ cfg, apiKey, fetchFn, historyMessages, userMessage });
+  return callOpenAiAgent({ cfg, apiKey, fetchFn, historyMessages, userMessage, doc });
 }
 
-async function callOpenAi({ cfg, apiKey, fetchFn, historyMessages, userMessage }) {
+async function callOpenAiAgent({ cfg, apiKey, fetchFn, historyMessages, userMessage, doc }) {
   const messages = [{ role: 'system', content: CHAT_SYSTEM_PROMPT }, ...historyMessages, userMessage];
-  const data = await providerFetch(fetchFn, cfg.baseUrl + '/chat/completions', {
-    method: 'POST',
-    headers: Object.assign(
-      { 'Content-Type': 'application/json' },
-      apiKey ? { Authorization: 'Bearer ' + apiKey } : {},
-    ),
-    body: JSON.stringify(Object.assign(
-      {
-        model: cfg.model,
-        messages,
-        temperature: 0.2,
-      },
-      // JSON-mode providers (OpenAI, Custom) get response_format;
-      // plain-text providers (Hermes, OpenCode Bridge) do not — their
-      // docs do not document it, and the reply is parsed leniently.
-      cfg.jsonMode ? { response_format: { type: 'json_object' } } : {},
-    )),
-  });
-  const content = data && data.choices && data.choices[0] && data.choices[0].message
-    && data.choices[0].message.content;
-  if (typeof content !== 'string' || !content.trim()) {
-    throw new Error('provider returned an empty chat completion');
+  const headers = Object.assign(
+    { 'Content-Type': 'application/json' },
+    apiKey ? { Authorization: 'Bearer ' + apiKey } : {},
+    /openrouter\.ai/i.test(cfg.baseUrl || '') ? { 'HTTP-Referer': 'https://dockanything.dev', 'X-Title': 'DockAnything' } : {},
+  );
+  let usedJsonMode = !!cfg.jsonMode;
+  let useTools = true;
+  const tools = openAiToolsSpec();
+  const trace = [];
+  const toolActionsApplied = [];
+  let turns = 0;
+
+  while (turns < MAX_AGENT_TURNS) {
+    turns++;
+    let data;
+    const makeBody = () => Object.assign(
+      { model: cfg.model, messages, temperature: 0.2 },
+      usedJsonMode ? { response_format: { type: 'json_object' } } : {},
+      useTools ? { tools, tool_choice: 'auto' } : {},
+    );
+    try {
+      data = await providerFetch(fetchFn, cfg.baseUrl + '/chat/completions', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(makeBody()),
+      });
+    } catch (e) {
+      if ((usedJsonMode || useTools) && /HTTP (400|422)/.test(String(e && e.message))) {
+        usedJsonMode = false;
+        useTools = false;
+        data = await providerFetch(fetchFn, cfg.baseUrl + '/chat/completions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model: cfg.model, messages, temperature: 0.2 }),
+        });
+      } else {
+        throw e;
+      }
+    }
+
+    const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+    const toolCalls = msg && Array.isArray(msg.tool_calls) && msg.tool_calls.length ? msg.tool_calls : null;
+
+    if (toolCalls) {
+      messages.push({
+        role: 'assistant',
+        content: msg.content || '',
+        tool_calls: toolCalls,
+      });
+      for (const tc of toolCalls) {
+        const fnName = tc.function && tc.function.name;
+        let fnArgs = {};
+        try {
+          fnArgs = typeof tc.function.arguments === 'string'
+            ? (tc.function.arguments.trim() ? JSON.parse(tc.function.arguments) : {})
+            : (tc.function.arguments || {});
+        } catch {
+          fnArgs = {};
+        }
+        const exec = executeAgentTool(doc, fnName, fnArgs);
+        trace.push({ step: trace.length + 1, turn: turns, tool: fnName, ok: exec.ok, summary: exec.summary });
+        if (exec.mutated && exec.applied) toolActionsApplied.push(exec.applied);
+        messages.push({
+          role: 'tool',
+          tool_call_id: tc.id || ('call_' + trace.length),
+          name: fnName,
+          content: JSON.stringify(exec.result),
+        });
+      }
+      continue;
+    }
+
+    const content = msg && msg.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      if (trace.length > 0) {
+        return {
+          reply: `Completed ${trace.length} step(s): ${trace.map((t) => t.tool).join(' → ')}.`,
+          actions: [],
+          toolActionsApplied,
+          trace,
+          turns,
+        };
+      }
+      throw new Error('provider returned an empty chat completion');
+    }
+
+    // Autonomous self-repair: if mutating tools ran and verifyDoc fails while turns remain,
+    // feed the exact verify report back so the agent fixes blanks/empty cells autonomously!
+    if (toolActionsApplied.length > 0 && turns < MAX_AGENT_TURNS) {
+      const check = verifyDoc(doc);
+      if (!check.ok) {
+        trace.push({ step: trace.length + 1, turn: turns, tool: 'auto_verify', ok: false, summary: verifySummary(check) });
+        messages.push({ role: 'assistant', content });
+        messages.push({
+          role: 'user',
+          content: `[AUTO-VERIFY FAILED] ${verifySummary(check)}. Please repair the document using tools (e.g. replace unresolved "___" placeholders or fill empty cells) so verification passes.`,
+        });
+        continue;
+      }
+    }
+
+    // If native tool calls already ran, accept natural prose OR JSON envelope cleanly!
+    if (trace.length > 0) {
+      const cleaned = stripFences(content);
+      const env = tryEnvelopeObject(cleaned);
+      if (env) return { reply: env.reply, actions: env.actions, toolActionsApplied, trace, turns };
+      return { reply: cleaned, actions: [], toolActionsApplied, trace, turns };
+    }
+
+    const parsed = parseEnvelope(content, { jsonMode: usedJsonMode });
+    return { reply: parsed.reply, actions: parsed.actions, toolActionsApplied, trace, turns };
   }
-  return parseEnvelope(content, { jsonMode: cfg.jsonMode });
+
+  return {
+    reply: `Completed ${trace.length} agent step(s): ${trace.map((t) => t.tool).join(' → ')}.`,
+    actions: [],
+    toolActionsApplied,
+    trace,
+    turns,
+  };
 }
 
-// One shared request envelope for both wire shapes: 60 s timeout,
-// non-OK status surfaced with a slice of the body, invalid JSON
-// reported as such. The callers differ only in URL, headers, body,
-// and how they read the reply.
 async function providerFetch(fetchFn, url, init) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
@@ -435,44 +1023,120 @@ async function providerFetch(fetchFn, url, init) {
   }
 }
 
-// Anthropic requires max_tokens on every Messages call; Dock's replies
-// are short JSON envelopes, so 4096 is plenty.
 const ANTHROPIC_MAX_TOKENS = 4096;
 
-/**
- * Anthropic Messages API (Claude). Not OpenAI-compatible: the system
- * prompt is a top-level field (messages only carry user/assistant
- * roles), auth is x-api-key + anthropic-version, max_tokens is
- * required, and the reply is content blocks — text blocks are
- * concatenated, then parsed leniently (Claude has no response_format,
- * so the system prompt asks for JSON, exactly like Hermes).
- */
-async function callAnthropic({ cfg, apiKey, fetchFn, historyMessages, userMessage }) {
+async function callAnthropicAgent({ cfg, apiKey, fetchFn, historyMessages, userMessage, doc }) {
   const messages = historyMessages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
     .concat([userMessage]);
-  const data = await providerFetch(fetchFn, cfg.baseUrl + '/messages', {
-    method: 'POST',
-    headers: Object.assign(
-      { 'Content-Type': 'application/json' },
-      AI.anthropicHeaders(apiKey),
-    ),
-    body: JSON.stringify({
-      model: cfg.model,
-      max_tokens: ANTHROPIC_MAX_TOKENS,
-      system: CHAT_SYSTEM_PROMPT,
-      messages,
-    }),
-  });
-  const blocks = data && Array.isArray(data.content) ? data.content : [];
-  const content = blocks
-    .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
-    .map((b) => b.text)
-    .join('');
-  if (!content.trim()) {
-    throw new Error('provider returned an empty message');
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, AI.anthropicHeaders(apiKey));
+  let useTools = true;
+  const tools = anthropicToolsSpec();
+  const trace = [];
+  const toolActionsApplied = [];
+  let turns = 0;
+
+  while (turns < MAX_AGENT_TURNS) {
+    turns++;
+    let data;
+    const makeBody = () => Object.assign(
+      {
+        model: cfg.model,
+        max_tokens: ANTHROPIC_MAX_TOKENS,
+        system: CHAT_SYSTEM_PROMPT,
+        messages,
+      },
+      useTools ? { tools } : {},
+    );
+    try {
+      data = await providerFetch(fetchFn, cfg.baseUrl + '/messages', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(makeBody()),
+      });
+    } catch (e) {
+      if (useTools && /HTTP (400|422)/.test(String(e && e.message))) {
+        useTools = false;
+        data = await providerFetch(fetchFn, cfg.baseUrl + '/messages', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(makeBody()),
+        });
+      } else {
+        throw e;
+      }
+    }
+
+    const blocks = data && Array.isArray(data.content) ? data.content : [];
+    const toolUses = blocks.filter((blk) => blk && blk.type === 'tool_use');
+
+    if (toolUses.length) {
+      messages.push({ role: 'assistant', content: blocks });
+      const toolResults = [];
+      for (const tu of toolUses) {
+        const exec = executeAgentTool(doc, tu.name, tu.input || {});
+        trace.push({ step: trace.length + 1, turn: turns, tool: tu.name, ok: exec.ok, summary: exec.summary });
+        if (exec.mutated && exec.applied) toolActionsApplied.push(exec.applied);
+        toolResults.push({
+          type: 'tool_result',
+          tool_use_id: tu.id,
+          content: JSON.stringify(exec.result),
+          is_error: !exec.ok,
+        });
+      }
+      messages.push({ role: 'user', content: toolResults });
+      continue;
+    }
+
+    const content = blocks
+      .filter((blk) => blk && blk.type === 'text' && typeof blk.text === 'string')
+      .map((blk) => blk.text)
+      .join('');
+
+    if (!content.trim()) {
+      if (trace.length > 0) {
+        return {
+          reply: `Completed ${trace.length} step(s): ${trace.map((t) => t.tool).join(' → ')}.`,
+          actions: [],
+          toolActionsApplied,
+          trace,
+          turns,
+        };
+      }
+      throw new Error('provider returned an empty message');
+    }
+
+    if (toolActionsApplied.length > 0 && turns < MAX_AGENT_TURNS) {
+      const check = verifyDoc(doc);
+      if (!check.ok) {
+        trace.push({ step: trace.length + 1, turn: turns, tool: 'auto_verify', ok: false, summary: verifySummary(check) });
+        messages.push({ role: 'assistant', content: blocks });
+        messages.push({
+          role: 'user',
+          content: `[AUTO-VERIFY FAILED] ${verifySummary(check)}. Please repair the document using tools so verification passes.`,
+        });
+        continue;
+      }
+    }
+
+    if (trace.length > 0) {
+      const cleaned = stripFences(content);
+      const env = tryEnvelopeObject(cleaned);
+      if (env) return { reply: env.reply, actions: env.actions, toolActionsApplied, trace, turns };
+      return { reply: cleaned, actions: [], toolActionsApplied, trace, turns };
+    }
+
+    const parsed = parseEnvelope(content, { jsonMode: false });
+    return { reply: parsed.reply, actions: parsed.actions, toolActionsApplied, trace, turns };
   }
-  return parseEnvelope(content, { jsonMode: false });
+
+  return {
+    reply: `Completed ${trace.length} agent step(s): ${trace.map((t) => t.tool).join(' → ')}.`,
+    actions: [],
+    toolActionsApplied,
+    trace,
+    turns,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -487,12 +1151,201 @@ function extractQuoted(s) {
   return out;
 }
 
+function splitCompoundClauses(message) {
+  const s = String(message || '').trim();
+  if (!s) return [];
+  // Do not split if the message is a single insert-paragraph / comment with punctuation inside
+  if (/^(?:tambah(?:kan)?\s+paragraf|insert\s+paragraph|add\s+paragraph|tambah(?:kan)?\s+komentar|add\s+comment)\s*[:：]/i.test(s)) {
+    return [s];
+  }
+  const parts = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      cur += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '“') {
+      quote = ch === '“' ? '”' : ch;
+      cur += ch;
+      continue;
+    }
+    const rest = s.slice(i);
+    const sep = /^(?:;\s*|\s*&&\s*|,\s*(?:lalu|kemudian|dan|then|and\s+then|and)\s+|\s+(?:lalu|kemudian|and\s+then)\s+|,\s+(?=(?:pasang|hapus|setujui|terima|tolak|segel|verifikasi|cek|tambah|ganti|ubah|atur|rapikan|audit|periksa|ringkas|ekspor|set|add|remove|accept|reject|seal|verify|check|replace|insert|style|audit|review|summarize|export)\b)|\s+(?:dan|and)\s+(?=(?:pasang|hapus|setujui|terima|tolak|segel|verifikasi|cek|tambah|ganti|ubah|atur|rapikan|audit|periksa|ringkas|ekspor|set|add|remove|accept|reject|seal|verify|check|replace|insert|style|audit|review|summarize|export)\b))/i.exec(rest);
+    if (sep && cur.trim()) {
+      parts.push(cur.trim());
+      cur = '';
+      i += sep[0].length - 1;
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts.length ? parts : [s];
+}
+
 function localIntent(doc, message) {
+  const clauses = splitCompoundClauses(message);
+  if (clauses.length > 1) {
+    const replies = [];
+    const actions = [];
+    const trace = [];
+    for (const clause of clauses) {
+      const sub = localIntentSingle(doc, clause);
+      if (sub.reply) replies.push(sub.reply);
+      for (const act of sub.actions || []) {
+        actions.push(act);
+        trace.push({ step: trace.length + 1, turn: 1, tool: act.op, ok: true, summary: clause.slice(0, 48) });
+      }
+      if (!sub.actions || !sub.actions.length) {
+        trace.push({ step: trace.length + 1, turn: 1, tool: 'inspect_document', ok: true, summary: clause.slice(0, 48) });
+      }
+    }
+    return { reply: replies.join('\n'), actions, trace };
+  }
+  return localIntentSingle(doc, message);
+}
+
+function localIntentSingle(doc, message) {
   const msg = String(message || '').trim();
   const lower = msg.toLowerCase();
   const summary = docSummary(doc);
   const text = DK.ops.docText(doc);
   const isId = /\b(ringkasan|jumlah|kata|struktur|daftar|cari|ganti|tambah|berapa|paragraf|dokumen|ini)\b/.test(lower);
+
+  // 0. deep document audit / review (Hermes-grade offline inspection)
+  if (/^(?:audit|periksa|review|cek\s+(?:kualitas|dokumen|keseluruhan|lengkap)|inspect\s+doc)/i.test(msg)) {
+    const ctx = buildRichDocContext(doc);
+    const blanks = (text.match(/_{3,}/g) || []).length;
+    const lines = isId
+      ? [
+          `Audit Dokumen (${ctx.summary.words} kata, ${ctx.summary.paragraphs} paragraf, ${ctx.tables.length} tabel):`,
+          `• Verifikasi: ${ctx.verify.ok ? 'PASS' : 'PERLU PERBAIKAN (' + ctx.verify.failed.join(', ') + ')'}`,
+          `• Placeholder kosong (___): ${blanks} | Tag Mail-Merge: ${ctx.template_tags.length ? ctx.template_tags.join(', ') : 'tidak ada'}`,
+          `• Tracked changes: ${ctx.tracked_changes} | Komentar: ${ctx.comments_count} | Field interaktif: ${ctx.fields.length}`,
+          `• Watermark: ${ctx.watermark || 'tidak ada'} | Segel kriptografi: ${ctx.seal.sealed ? (ctx.seal.valid ? 'VALID (' + ctx.seal.signer + ')' : 'TIDAK VALID') : 'belum disegel'}`,
+        ]
+      : [
+          `Document Audit (${ctx.summary.words} ${ctx.summary.words === 1 ? 'word' : 'words'}, ${ctx.summary.paragraphs} ${ctx.summary.paragraphs === 1 ? 'paragraph' : 'paragraphs'}, ${ctx.tables.length} ${ctx.tables.length === 1 ? 'table' : 'tables'}):`,
+          `• Verification: ${ctx.verify.ok ? 'PASS' : 'NEEDS FIX (' + ctx.verify.failed.join(', ') + ')'}`,
+          `• Blank placeholders (___): ${blanks} | Mail-Merge tags: ${ctx.template_tags.length ? ctx.template_tags.join(', ') : 'none'}`,
+          `• Tracked changes: ${ctx.tracked_changes} | Comments: ${ctx.comments_count} | Interactive fields: ${ctx.fields.length}`,
+          `• Watermark: ${ctx.watermark || 'none'} | Audit seal: ${ctx.seal.sealed ? (ctx.seal.valid ? 'VALID (' + ctx.seal.signer + ')' : 'INVALID') : 'unsealed'}`,
+        ];
+    return {
+      reply: lines.join('\n'),
+      actions: [],
+      trace: [{ step: 1, turn: 1, tool: 'inspect_document', ok: true, summary: `${ctx.summary.words}w, verify=${ctx.verify.ok ? 'PASS' : 'FAIL'}` }],
+    };
+  }
+
+  // 0a0. style table — "rapikan tabel" / "style table executive"
+  const stM = /^(?:rapikan|format|style)\s+(?:tabel|table)(?:\s+(executive|minimal|striped|accent))?$/i.exec(msg);
+  if (stM) {
+    const style = (stM[1] || 'executive').toLowerCase();
+    return {
+      reply: isId ? `Gaya tabel "${style}" diterapkan.` : `Applied "${style}" style to table.`,
+      actions: [{ op: 'style_table', args: { style } }],
+    };
+  }
+
+  // 0a. watermark — "pasang watermark CONFIDENTIAL" / "set watermark DRAFT" / "hapus watermark"
+  if (/^(?:hapus|remove|clear|delete)\s+watermark\b/i.test(msg)) {
+    return {
+      reply: isId ? 'Watermark dokumen telah dihapus.' : 'Document watermark removed.',
+      actions: [{ op: 'remove_watermark', args: {} }],
+    };
+  }
+  const wmM = /^(?:pasang|tambah(?:kan)?|atur|set|add)\s+watermark\s*[:：]?\s*(.+)$/i.exec(msg);
+  if (wmM && wmM[1] && wmM[1].trim()) {
+    const wmText = wmM[1].trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '');
+    return {
+      reply: isId ? `Watermark "${wmText}" diterapkan ke dokumen.` : `Applied "${wmText}" watermark to the document.`,
+      actions: [{ op: 'set_watermark', args: { text: wmText } }],
+    };
+  }
+
+  // 0b. accept / reject all tracked changes
+  if (/^(?:setujui|terima|accept)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?)/i.test(msg)) {
+    return {
+      reply: isId ? 'Semua tracked changes telah disetujui.' : 'All tracked changes have been accepted.',
+      actions: [{ op: 'accept_changes', args: {} }],
+    };
+  }
+  if (/^(?:tolak|reject)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?)/i.test(msg)) {
+    return {
+      reply: isId ? 'Semua tracked changes telah ditolak.' : 'All tracked changes have been rejected.',
+      actions: [{ op: 'reject_changes', args: {} }],
+    };
+  }
+
+  // 0c. cryptographic seal & verify
+  if (/^(?:verifikasi|cek|verify|check)\s+(?:segel|seal)/i.test(msg)) {
+    const api = ensureDocApi();
+    const v = api ? api.wrap(doc).seal.verify() : { sealed: false, valid: false, reason: 'no seal' };
+    return {
+      reply: v.sealed
+        ? (v.valid
+          ? (isId ? `Segel VALID (${v.algorithm}, oleh ${v.signer}, digest ${v.expectedDigest.slice(0, 16)}…). Dokumen utuh!` : `Seal VALID (${v.algorithm}, by ${v.signer}, digest ${v.expectedDigest.slice(0, 16)}…). Document intact!`)
+          : (isId ? `PERINGATAN: ${v.reason}` : `WARNING: ${v.reason}`))
+        : (isId ? 'Dokumen belum memiliki segel kriptografi. Ketik "segel dokumen" untuk menandatangani.' : 'Document is not sealed yet. Type "seal document" to apply a tamper-evident seal.'),
+      actions: [],
+    };
+  }
+  const sealM = /^(?:segel|seal)(?:\s+(?:this\s+)?(?:dokumen|document))?(?:\s+(?:ini|this))?(?:\s+(?:atas\s+nama|oleh|by|as)\s+(.+))?$/i.exec(msg);
+  if (sealM) {
+    const signer = (sealM[1] || '').trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '') || 'DockAnything Legal';
+    return {
+      reply: isId ? `Dokumen disegel secara kriptografis atas nama "${signer}".` : `Document cryptographically sealed by "${signer}".`,
+      actions: [{ op: 'seal_document', args: { signer } }],
+    };
+  }
+
+  // 0d. add comment — "tambah komentar: ..." / "add comment: ..."
+  const cmtM = /^(?:tambah(?:kan)?\s+komentar|add\s+comment|komentar)\s*[:：]\s*(.+)$/i.exec(msg);
+  if (cmtM && cmtM[1] && cmtM[1].trim()) {
+    return {
+      reply: isId ? `Komentar ditambahkan: "${cmtM[1].trim()}".` : `Added comment: "${cmtM[1].trim()}".`,
+      actions: [{ op: 'add_comment', args: { text: cmtM[1].trim() } }],
+    };
+  }
+
+  // 0e. add signature / checkbox field
+  const sigM = /^(?:tambah(?:kan)?\s+(?:blok\s+)?tanda\s+tangan|add\s+signature(?:\s+block)?)(?:\s*[:：]?\s*(.+))?$/i.exec(msg);
+  if (sigM) {
+    const who = (sigM[1] || '').trim().replace(/^(?:untuk|for)\s+/i, '').replace(/^["“”'‘’]|["“”'‘’]$/g, '') || 'Authorized Signatory';
+    return {
+      reply: isId ? `Blok tanda tangan ditambahkan untuk "${who}".` : `Added signature block for "${who}".`,
+      actions: [{ op: 'create_field', args: { tag: 'sig_' + Date.now().toString(36), alias: who, field_type: 'signature', signer: who } }],
+    };
+  }
+  const cbM = /^(?:tambah(?:kan)?\s+checkbox|add\s+checkbox)\s*[:：]?\s*(.+)$/i.exec(msg);
+  if (cbM && cbM[1] && cbM[1].trim()) {
+    const label = cbM[1].trim();
+    return {
+      reply: isId ? `Checkbox "${label}" ditambahkan.` : `Added checkbox "${label}".`,
+      actions: [{ op: 'create_field', args: { tag: 'cb_' + Date.now().toString(36), alias: label, field_type: 'checkbox', checked: false } }],
+    };
+  }
+
+  // 0f. set header / footer
+  const hdrM = /^(?:atur|set|ubah)\s+header\s*[:：]\s*(.+)$/i.exec(msg);
+  if (hdrM && hdrM[1]) {
+    return {
+      reply: isId ? `Header dokumen diatur ke "${hdrM[1].trim()}".` : `Document header set to "${hdrM[1].trim()}".`,
+      actions: [{ op: 'set_header', args: { text: hdrM[1].trim() } }],
+    };
+  }
+  const ftrM = /^(?:atur|set|ubah)\s+footer\s*[:：]\s*(.+)$/i.exec(msg);
+  if (ftrM && ftrM[1]) {
+    return {
+      reply: isId ? `Footer dokumen diatur ke "${ftrM[1].trim()}".` : `Document footer set to "${ftrM[1].trim()}".`,
+      actions: [{ op: 'set_footer', args: { text: ftrM[1].trim(), page_number: true } }],
+    };
+  }
 
   // 1. replace — "ganti "A" dengan "B"" / "replace "A" with "B"" / "ganti A menjadi B"
   const replaceRe = /(?:ganti|replace|ubah)\s+(?:["“”'‘’]([^"“”'‘’]+)["“”'‘’]|(\S+))\s+(?:dengan|menjadi|with|to)\s+(?:["“”'‘’]([^"“”'‘’]+)["“”'‘’]|(.+?))\s*$/i;
@@ -651,19 +1504,30 @@ async function handleChat(input) {
 
   let reply;
   let actions = [];
+  let toolActionsApplied = [];
+  let trace = [];
+  let turns = 1;
   if (mode === 'provider') {
     const env = await callProvider({ message, history, doc, fetchImpl: opts.fetchImpl });
     reply = env.reply;
-    actions = env.actions;
+    actions = env.actions || [];
+    toolActionsApplied = env.toolActionsApplied || [];
+    trace = env.trace || [];
+    turns = env.turns || 1;
   } else {
     const local = localIntent(doc, message);
     reply = local.reply;
-    actions = local.actions;
+    actions = local.actions || [];
+    trace = local.trace || [];
   }
 
   // Validate BEFORE applying (unknown op => nothing is applied, nothing saved).
   validateActions(actions);
-  const actionsApplied = applyActions(doc, actions);
+  const envelopeApplied = applyActions(doc, actions);
+  const actionsApplied = toolActionsApplied.concat(envelopeApplied);
+  if (!trace.length && actionsApplied.length) {
+    trace = actionsApplied.map((a, idx) => ({ step: idx + 1, turn: turns, tool: a.op, ok: true, summary: 'applied' }));
+  }
 
   const verify = verifyDoc(doc);
 
@@ -693,6 +1557,8 @@ async function handleChat(input) {
       mode,
       reply,
       actions_applied: actionsApplied,
+      trace,
+      turns,
       verify,
       saved: actionsApplied.length > 0,
       file,
@@ -707,6 +1573,8 @@ async function handleChat(input) {
     mode,
     reply,
     actions_applied: actionsApplied,
+    trace,
+    turns,
     verify,
     spec,
     spec_terbaru: spec,
@@ -728,6 +1596,9 @@ module.exports = {
   localIntent,
   docToSpec,
   docSummary,
+  AGENT_TOOLS,
+  buildRichDocContext,
+  splitCompoundClauses,
   ALLOWED_OPS,
   AUTHOR,
 };

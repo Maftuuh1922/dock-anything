@@ -153,8 +153,9 @@ try {
     'dock_insert_table', 'dock_set_page', 'dock_image_insert',
     'dock_header_set', 'dock_footer_set', 'dock_footnote_add', 'dock_comment_add',
     'dock_toc_update',
-    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh', 'dock_import', 'dock_doc_api'];
-  check('tools/list has all 28 tools',
+    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh', 'dock_import', 'dock_doc_api',
+    'dock_mail_merge', 'dock_seal_sign', 'dock_seal_verify', 'dock_export_pdf', 'dock_watermark', 'dock_field', 'dock_compare'];
+  check('tools/list has all 35 tools',
     toolNames.length === expected.length && expected.every((t) => toolNames.includes(t)),
     `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
@@ -852,11 +853,77 @@ print('image inserted via MCP: drawing + rel + alt + identical media bytes')
     check('dock_doc_api watermark.get returns set watermark', wmGet.watermark && wmGet.watermark.text === 'MCP DRAFT', JSON.stringify(wmGet));
   }
 
+  // --- Hermes Enterprise MCP tools (Mail-Merge, Seal, PDF, Watermark, Fields, Compare, Resources, Prompts) ---
+  {
+    const tplGen = await tool('dock_generate', {
+      file: 'hermes-tpl.docx',
+      title: 'Service Agreement for {{client}}',
+      blocks: [
+        { type: 'paragraph', text: 'Prepared for {{client}} with fee {{fee}}.' },
+      ],
+    });
+    check('hermes tpl generated', tplGen && tplGen.id, JSON.stringify(tplGen));
+
+    const mm = await tool('dock_mail_merge', {
+      id: tplGen.id,
+      data: { client: 'PT Nusantara', fee: 'Rp 75.000.000' },
+      out: 'hermes-merged.docx',
+    });
+    check('dock_mail_merge expands tags', mm.ok && mm.replacements >= 3 && mm.saved_to === 'hermes-merged.docx', JSON.stringify(mm));
+
+    const wm = await tool('dock_watermark', { id: tplGen.id, text: 'CONFIDENTIAL' });
+    check('dock_watermark sets watermark', wm.ok && wm.watermark && wm.watermark.text === 'CONFIDENTIAL', JSON.stringify(wm));
+
+    const fldCreate = await tool('dock_field', { id: tplGen.id, action: 'create', tag: 'ceo_sig', alias: 'CEO Signature', field_type: 'signature', signer: 'Budi Santoso' });
+    check('dock_field creates signature field', fldCreate.ok && fldCreate.tag === 'ceo_sig', JSON.stringify(fldCreate));
+    const fldList = await tool('dock_field', { id: tplGen.id, action: 'list' });
+    check('dock_field lists fields', Array.isArray(fldList.fields) && fldList.fields.some((f) => f.tag === 'ceo_sig'), JSON.stringify(fldList));
+
+    const sealed = await tool('dock_seal_sign', { file: 'hermes-merged.docx', signer: 'Hermes Legal', note: 'Approved' });
+    check('dock_seal_sign signs DOCX', sealed.ok && sealed.sealed && sealed.signer === 'Hermes Legal' && sealed.digest.length === 64, JSON.stringify(sealed));
+
+    const ver = await tool('dock_seal_verify', { file: 'hermes-merged.docx' });
+    check('dock_seal_verify validates Ed25519 seal', ver.sealed && ver.valid && ver.intact && ver.signature_valid === true, JSON.stringify(ver));
+
+    const pdf = await tool('dock_export_pdf', { file: 'hermes-merged.docx', out: 'hermes-merged.pdf' });
+    check('dock_export_pdf creates Pure-JS PDF 1.4', pdf.ok && pdf.offline && pdf.bytes > 500 && fs.existsSync(path.join(ws, 'hermes-merged.pdf')), JSON.stringify(pdf));
+
+    const revGen = await tool('dock_generate', {
+      file: 'hermes-revised.docx',
+      title: 'Service Agreement for PT Nusantara',
+      blocks: [{ type: 'paragraph', text: 'Prepared for PT Nusantara with fee Rp 90.000.000.' }],
+    });
+    check('hermes revised generated', revGen && revGen.id);
+    const cmp = await tool('dock_compare', {
+      base_file: 'hermes-merged.docx',
+      revised_file: 'hermes-revised.docx',
+      out: 'hermes-redline.docx',
+      author: 'Hermes Redline',
+    });
+    check('dock_compare creates redline DOCX', cmp.ok && cmp.tracked_changes > 0 && fs.existsSync(path.join(ws, 'hermes-redline.docx')), JSON.stringify(cmp));
+
+    const resList = await request('resources/list');
+    const resUris = (resList.result.resources || []).map((r) => r.uri);
+    check('resources/list exposes workspace & files', resUris.includes('dock://workspace') && resUris.some((u) => u.includes('hermes-merged.docx')), JSON.stringify(resUris));
+
+    const resRead = await request('resources/read', { uri: 'dock://file/hermes-merged.docx' });
+    const parsedRes = JSON.parse(resRead.result.contents[0].text);
+    check('resources/read returns text + seal status', parsedRes.text.includes('PT Nusantara') && parsedRes.seal.valid === true, parsedRes.text.slice(0, 80));
+
+    const prList = await request('prompts/list');
+    check('prompts/list exposes workflows', (prList.result.prompts || []).length === 3);
+    const prGet = await request('prompts/get', { name: 'contract_review', arguments: { file: 'hermes-merged.docx' } });
+    check('prompts/get returns workflow message', prGet.result.messages[0].content.text.includes('hermes-merged.docx'));
+  }
+
+
   // 13. server still alive after all of the above
   const ping = await request('ping');
   check('server alive after full run', ping.result !== undefined);
 } catch (err) {
   check('mcp test run', false, String(err && err.stack || err).slice(0, 600));
+
+
 } finally {
   child.kill('SIGTERM');
   if (stderr.trim()) console.log('stderr:', stderr.trim().split('\n')[0]);

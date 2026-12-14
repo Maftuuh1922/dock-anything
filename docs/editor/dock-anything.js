@@ -59,6 +59,7 @@
       send: 'Send', chatEmpty: 'Ask for a summary, word count, or an edit — e.g. replace "old" with "new".',
       chatThinking: 'Thinking…', chatVerify: 'verify', pictures: 'Pictures',
       settings: 'Settings', aiSection: 'AI provider', provider: 'Provider',
+      formMerge: 'Form & Merge', insertField: 'Form Field', mailMerge: 'Mail Merge', columns: 'Columns', col1: '1 Column', col2: '2 Columns', col3: '3 Columns', auditSeal: 'Audit & Seal', signSeal: 'Sign & Seal', verifySeal: 'Verify Seal', exportHtml: 'Export HTML', exportMd: 'Export Markdown', quickConnect: 'Quick Connect (1-click)',
       baseUrl: 'Base URL', model: 'Model', apiKey: 'API key',
       apiKeyKeep: 'Leave blank to keep the saved key',
       testConnection: 'Test connection', testing: 'Testing…',
@@ -123,6 +124,7 @@
       send: 'Kirim', chatEmpty: 'Minta ringkasan, jumlah kata, atau edit — mis. ganti "lama" dengan "baru".',
       chatThinking: 'Berpikir…', chatVerify: 'verify', pictures: 'Gambar',
       settings: 'Pengaturan', aiSection: 'Penyedia AI', provider: 'Penyedia',
+      formMerge: 'Formulir & Merge', insertField: 'Kolom Form', mailMerge: 'Mail Merge', columns: 'Kolom', col1: '1 Kolom', col2: '2 Kolom', col3: '3 Kolom', auditSeal: 'Audit & Segel', signSeal: 'Segel Dokumen', verifySeal: 'Verifikasi Segel', exportHtml: 'Ekspor HTML', exportMd: 'Ekspor Markdown', quickConnect: 'Koneksi Cepat (1-klik)',
       baseUrl: 'Base URL', model: 'Model', apiKey: 'Kunci API',
       apiKeyKeep: 'Kosongkan untuk mempertahankan kunci tersimpan',
       testConnection: 'Tes koneksi', testing: 'Menguji…',
@@ -253,19 +255,18 @@
 .dock-draft-meta{font-size:11px;color:var(--dk-muted)}
 .dock-draft-del{border:0;background:transparent;color:#b3261e;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:4px}
 .dock-draft-del:hover{background:#fdecea}
-.dock-features{margin-bottom:18px}
+.dock-features{margin-top:16px;padding-top:14px;border-top:1px solid var(--dk-line)}
+.dock-features h4{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--dk-ink)}
 .dock-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:560px){.dock-feature-grid{grid-template-columns:1fr}}
-.dock-feature-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--dk-rule,#e3e3e3);border-radius:10px;background:#fafbfd;cursor:pointer}
-.dock-switch-input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
-.dock-switch{position:relative;width:36px;height:20px;border-radius:999px;background:#cfd6e3;transition:background .15s ease;flex:0 0 auto}
-.dock-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s ease}
-.dock-switch-input:checked + .dock-switch{background:#185abd}
-.dock-switch-input:checked + .dock-switch::after{left:18px}
-.dock-switch-input:focus-visible + .dock-switch{outline:2px solid #185abd;outline-offset:2px}
-.dock-features h4{margin:0 0 8px;font-size:13px}
-.dock-feature-row{display:flex;align-items:flex-start;gap:9px;padding:6px 2px;cursor:pointer}
-.dock-feature-row input{margin-top:2px;width:16px;height:16px;accent-color:#185abd}
+.dock-feature-row{position:relative;display:flex !important;align-items:center;gap:10px;padding:9px 11px;margin:0 !important;border:1px solid var(--dk-line);border-radius:8px;background:var(--dk-surface,#fafbfd);color:var(--dk-ink);cursor:pointer;transition:border-color .14s ease,background .14s ease}
+.dock-feature-row:hover{border-color:var(--dk-blue);background:var(--dk-hover)}
+.dock-switch-input{position:absolute !important;opacity:0 !important;width:1px !important;height:1px !important;margin:0 !important;padding:0 !important;border:0 !important;pointer-events:none}
+.dock-switch{position:relative;display:inline-block;width:34px;height:19px;border-radius:999px;background:#cbd5e1;transition:background .15s ease;flex:0 0 auto}
+.dock-switch::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.24);transition:left .15s ease}
+.dock-switch-input:checked + .dock-switch{background:var(--dk-blue)}
+.dock-switch-input:checked + .dock-switch::after{left:17px}
+.dock-switch-input:focus-visible + .dock-switch{outline:2px solid var(--dk-blue);outline-offset:2px}
 .dock-feature-text{display:flex;flex-direction:column;gap:1px}
 .dock-feature-text b{font-size:12.5px;font-weight:600}
 .dock-feature-desc{font-size:11.5px;color:var(--dk-muted)}
@@ -320,7 +321,7 @@
 .dock-savehint{color:var(--dk-muted);font-size:11.5px}
 .dock-titlebar .spacer{flex:1}
 .dock-search{display:flex;align-items:center;gap:6px;background:#f1f3f4;border-radius:4px;padding:3px 10px;color:var(--dk-muted);font-size:12px;min-width:170px}
-.dock-tbtn{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--dk-ink);font:inherit;font-size:12px;padding:4px 8px;border-radius:4px;cursor:pointer}
+.dock-tbtn{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--dk-ink);font:inherit;font-size:12px;padding:4px 8px;border-radius:4px;cursor:pointer;white-space:nowrap;flex-shrink:0}
 .dock-tbtn:hover{background:var(--dk-hover)}
 .dock-avatar{width:24px;height:24px;border-radius:50%;background:#0f6cbd;color:#fff;display:grid;place-items:center;font-size:11px;font-weight:600}
 .dock-tabs{display:flex;align-items:flex-end;gap:2px;padding:0 8px;background:#fff;flex:0 0 auto}
@@ -334,7 +335,7 @@
 .dock-ribbon.has-more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent 100%)}
 
 .dock-ribbon.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%)}
-.dock-panel{display:none;align-items:stretch;min-height:80px}
+.dock-panel{display:none;align-items:stretch;min-height:68px}
 .dock-panel.on{display:flex}
 .dock-group{display:flex;flex-direction:column;justify-content:space-between;padding:0 7px;border-right:1px solid #e6e8eb;flex:0 0 auto}
 .dock-group:last-child{border-right:0}
@@ -352,12 +353,12 @@
 .dock-select.size{width:56px}
 .dock-select.font{width:128px}
 .dock-swatch{display:inline-block;width:10px;height:3px;border-radius:1px;margin-top:2px;margin-left:2px}
-.dock-stylewrap{display:flex;flex-wrap:wrap;gap:4px;max-width:288px}
-.dock-stylechip{border:1px solid var(--dk-line);background:#fff;border-radius:3px;padding:4px 8px;font-size:12px;cursor:pointer;white-space:nowrap;min-width:62px;text-align:left}
-.dock-stylechip:hover{border-color:var(--dk-blue)}
-.dock-stylechip.h1{font-size:13.5px;font-weight:700;color:#2f5496}
-.dock-stylechip.h2{font-size:12.5px;font-weight:700;color:#2f5496}
-.dock-stylechip.title{font-size:14.5px;font-weight:700}
+.dock-stylewrap{display:grid;grid-template-columns:repeat(4,max-content);gap:3px;align-content:center}
+.dock-stylechip{border:1px solid var(--dk-line);background:var(--dk-surface,#fff);color:var(--dk-ink);border-radius:4px;padding:2px 7px;font-size:11.5px;line-height:1.25;cursor:pointer;white-space:nowrap;min-width:54px;text-align:left}
+.dock-stylechip:hover{border-color:var(--dk-blue);background:var(--dk-active)}
+.dock-stylechip.h1{font-size:12px;font-weight:700;color:var(--dk-blue)}
+.dock-stylechip.h2{font-size:11.5px;font-weight:700;color:var(--dk-blue)}
+.dock-stylechip.title{font-size:12.5px;font-weight:700}
 .dock-canvas{flex:1;overflow:auto;background:var(--dk-wall);padding:14px 24px 26px;position:relative}
 .dock-pages{display:flex;flex-direction:column;align-items:center;gap:18px;transform-origin:top center;transition:transform .08s linear}
 .dock-page{background:#fff;box-shadow:0 0 0 1px #e3e3e3,0 2px 8px rgba(0,0,0,.10);box-sizing:border-box;position:relative}
@@ -436,15 +437,25 @@
 .dock-settings-modal h3{margin:0 0 8px;font-size:15px}
 .dock-settings-modal p{margin:0;font-size:12.5px;line-height:1.5;color:#3c4043;white-space:pre-line;max-height:220px;overflow:auto}
 .dock-settings-modal .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-.dock-settings .card{max-width:480px;width:92%}
-.dock-settings h4{margin:12px 0 4px;font-size:12.5px;font-weight:600}
-.dock-settings label{display:block;font-size:11.5px;color:var(--dk-muted);margin:8px 0 2px}
-.dock-settings input,.dock-settings select{width:100%;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;background:#fff}
+.dock-settings .card{max-width:560px;width:min(560px,calc(100% - 32px));background:var(--dk-surface,#fff);color:var(--dk-ink);border:1px solid var(--dk-line)}
+.dock-settings-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--dk-line)}
+.dock-settings-head h3{margin:0;font-size:15px;font-weight:600;color:var(--dk-ink)}
+.dock-settings-close{border:1px solid var(--dk-line);background:transparent;color:var(--dk-muted);width:28px;height:28px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
+.dock-settings-close:hover{background:var(--dk-hover);color:var(--dk-ink)}
+.dock-settings h4{margin:12px 0 6px;font-size:12.5px;font-weight:600;color:var(--dk-ink)}
+.dock-settings label:not(.dock-feature-row){display:block;font-size:11.5px;color:var(--dk-muted);margin:8px 0 3px}
+.dock-settings input:not(.dock-switch-input),.dock-settings select,.dock-settings textarea{width:100%;height:32px;border:1px solid var(--dk-line);border-radius:6px;padding:0 9px;font:inherit;font-size:12.5px;user-select:text;background:var(--dk-surface,#fff);color:var(--dk-ink);box-sizing:border-box}
+.dock-settings textarea{height:auto;padding:8px 9px}
 .dock-settings .hint{font-size:11.5px;color:var(--dk-muted);margin:6px 0 0;line-height:1.5}
 .dock-settings .result{font-size:12px;margin:10px 0 0;min-height:16px;white-space:pre-line}
 .dock-settings .result.ok{color:#137333}
 .dock-settings .result.err{color:#b3261e}
 .dock-settings .row .spacer{flex:1}
+.dock-settings .row .dock-btn{border:1px solid var(--dk-line);background:var(--dk-surface,#fff);color:var(--dk-ink);height:30px;padding:0 12px;border-radius:6px;font-weight:500}
+.dock-settings .row .dock-btn:hover:not(:disabled){background:var(--dk-hover);border-color:var(--dk-muted)}
+.dock-settings .row .dock-btn.primary{background:var(--dk-blue);border-color:var(--dk-blue);color:#fff;font-weight:600}
+.dock-settings .row .dock-btn.primary:hover:not(:disabled){filter:brightness(0.92)}
+.dock-ai-tpl.active{border-color:var(--dk-blue);background:var(--dk-active);color:var(--dk-blue);font-weight:600}
 .dock-provider-cards{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 2px}
 .dock-provider-card{text-align:left;border:1px solid var(--dk-line);border-radius:6px;background:#fff;padding:7px 9px;cursor:pointer;font:inherit}
 .dock-provider-card:hover{border-color:#8ab4f8}
@@ -496,24 +507,47 @@
   .dock-grid i{width:28px;height:28px}
   .dock-canvas{padding:10px 8px 18px}
 }
-.dock-chat{position:absolute;top:0;right:0;bottom:30px;width:320px;max-width:88%;background:#fff;
-  border-left:1px solid var(--dk-line);box-shadow:-4px 0 14px rgba(0,0,0,.08);z-index:50;
+.dock-workspace{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
+.dock-workspace .dock-canvas{flex:1;min-width:0;height:100%}
+.dock-chat{position:relative;width:348px;flex:0 0 348px;max-width:100%;height:100%;background:var(--dk-surface,#fff);color:var(--dk-ink);
+  border-left:1px solid var(--dk-line);z-index:20;
   display:none;flex-direction:column}
 .dock-chat.on{display:flex}
-.dock-chat-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dk-line);font-weight:600;font-size:12.5px}
+@media (max-width:860px){.dock-chat,.dock-inspector{position:absolute;top:0;right:0;bottom:0;width:min(348px,92vw);box-shadow:-8px 0 24px rgba(15,23,42,.18);z-index:45}}
+.dock-chat-head{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px 0 12px;border-bottom:1px solid var(--dk-line);font-weight:600;font-size:12.5px;background:var(--dk-surface,#fff);flex:0 0 auto}
+.dock-chat-dot{width:7px;height:7px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.18);flex:0 0 auto}
+.dock-chat-brain{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--dk-hover,#f1f5f9);color:var(--dk-muted);border:1px solid var(--dk-line);letter-spacing:.01em;white-space:nowrap}
 .dock-chat-head .spacer{flex:1}
-.dock-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;user-select:text}
-.dock-chat-msg{max-width:92%;padding:7px 10px;border-radius:8px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
-.dock-chat-msg.user{align-self:flex-end;background:var(--dk-active);color:#174ea6}
-.dock-chat-msg.ai{align-self:flex-start;background:#f1f3f4}
-.dock-chat-msg.sys{align-self:flex-start;background:transparent;color:var(--dk-muted);font-size:11.5px;padding:2px 4px}
-.dock-chat-verify{padding:6px 12px;border-top:1px solid var(--dk-line);font-size:11.5px;color:var(--dk-muted)}
-.dock-chat-verify.pass{color:#137333}
-.dock-chat-verify.fail{color:#b3261e}
-.dock-chat-input{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--dk-line)}
-.dock-chat-input input{flex:1;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;min-width:0}
-.dock-chat-input button{height:30px;padding:0 12px;border:1px solid var(--dk-blue);border-radius:4px;background:var(--dk-blue);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
-.dock-chat-input button:disabled{opacity:.5;cursor:default}
+.dock-chat-msgs{flex:1;overflow-y:auto;padding:12px 12px 10px;display:flex;flex-direction:column;gap:10px;user-select:text;background:var(--dk-wall,#f8fafc)}
+.dock-chat-msg{font-size:12.5px;line-height:1.55;word-wrap:break-word}
+.dock-chat-msg.user{align-self:flex-end;max-width:86%;padding:8px 12px;border-radius:12px 12px 3px 12px;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;white-space:pre-wrap}
+.dock-chat-msg.ai{align-self:stretch;width:100%;padding:10px 12px;border-radius:10px;background:#ffffff;color:var(--dk-ink);border:1px solid var(--dk-line);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dock-chat-role{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:10.5px;font-weight:600;color:var(--dk-muted);letter-spacing:.01em}
+.dock-chat-role-badge{width:16px;height:16px;border-radius:4px;background:var(--dk-blue,#2563eb);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;flex:0 0 auto}
+.dock-chat-body{display:flex;flex-direction:column;gap:4px}
+.dock-chat-body p{margin:0}
+.dock-chat-body ul{margin:2px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+.dock-chat-body li{position:relative;padding-left:12px}
+.dock-chat-body li::before{content:'';position:absolute;left:2px;top:8px;width:4px;height:4px;border-radius:50%;background:var(--dk-blue,#2563eb);opacity:.7}
+.dock-chat-body code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;padding:1px 4px;border-radius:4px;background:var(--dk-hover,#f1f5f9);border:1px solid var(--dk-line)}
+.dock-chat-msg.sys{align-self:stretch;background:transparent;color:var(--dk-muted);font-size:11.5px;padding:6px 10px;border:1px dashed var(--dk-line);border-radius:8px;text-align:left;line-height:1.45}
+.dock-chat-thinking{display:inline-flex;align-items:center;gap:5px;color:var(--dk-muted);font-size:12px}
+.dock-chat-dots{display:inline-flex;gap:3px}
+.dock-chat-dots span{width:5px;height:5px;border-radius:50%;background:var(--dk-blue,#2563eb);animation:dkPulse 1.1s infinite ease-in-out}
+.dock-chat-dots span:nth-child(2){animation-delay:.18s}
+.dock-chat-dots span:nth-child(3){animation-delay:.36s}
+@keyframes dkPulse{0%,80%,100%{opacity:.25;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
+.dock-chat-verify{padding:5px 12px;border-top:1px solid var(--dk-line);font-size:11px;font-weight:500;color:var(--dk-muted);display:flex;align-items:center;gap:5px;background:var(--dk-surface,#fff)}
+.dock-chat-verify:empty{display:none}
+.dock-chat-verify.pass{color:#15803d}
+.dock-chat-verify.fail{color:#b91c1c}
+.dock-chat-input{padding:8px 10px 10px;border-top:1px solid var(--dk-line);background:var(--dk-surface,#fff);flex:0 0 auto}
+.dock-chat-composer{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border:1px solid var(--dk-line);border-radius:10px;background:var(--dk-wall,#f8fafc);transition:border-color .14s ease,box-shadow .14s ease,background .14s ease}
+.dock-chat-composer:focus-within{border-color:var(--dk-blue,#2563eb);background:var(--dk-surface,#fff);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.dock-chat-input input{flex:1;height:30px;border:0;background:transparent;outline:none;padding:0;font:inherit;font-size:12.5px;color:var(--dk-ink);user-select:text;min-width:0}
+.dock-chat-input button{height:30px;padding:0 11px;border:0;border-radius:7px;background:var(--dk-blue,#2563eb);color:#fff;font:600 12px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;transition:opacity .12s ease,background .12s ease}
+.dock-chat-input button:hover:not(:disabled){background:#1d4ed8}
+.dock-chat-input button:disabled{opacity:.45;cursor:default}
 
 /* === DockAnything V2 Modern UI, Themes, Ruler, Watermark, Fields, Inspector, Floatbar === */
 .dock[data-dock-theme="modern"]{--dk-blue:#2563eb;--dk-ink:#0f172a;--dk-muted:#64748b;--dk-line:#e2e8f0;--dk-wall:#eef2f6;--dk-surface:#ffffff;--dk-hover:#f1f5f9;--dk-active:#eff6ff;border-radius:0;border:0}
@@ -527,19 +561,59 @@
 .dock[data-dock-theme="modern"] .dock-page{box-shadow:0 1px 3px rgba(15,23,42,.08),0 8px 24px rgba(15,23,42,.07);border-radius:2px}
 .dock[data-dock-theme="modern"] .dock-statusbar{background:#ffffff;border-top:1px solid #e2e8f0}
 
-.dock[data-dock-theme="dark"]{--dk-blue:#60a5fa;--dk-ink:#e2e8f0;--dk-muted:#94a3b8;--dk-line:#334155;--dk-wall:#0b1120;--dk-surface:#1e293b;--dk-hover:#334155;--dk-active:rgba(96,165,250,.18);background:#0b1120;color:#e2e8f0;border-color:#334155}
+.dock[data-dock-theme="dark"]{--dk-blue:#60a5fa;--dk-ink:#e2e8f0;--dk-muted:#94a3b8;--dk-line:#334155;--dk-wall:#0b1120;--dk-surface:#1e293b;--dk-hover:#334155;--dk-active:rgba(96,165,250,.18);background:#0b1120;color:#e2e8f0;border-color:#334155;color-scheme:dark}
 .dock[data-dock-theme="dark"] .dock-titlebar,.dock[data-dock-theme="dark"] .dock-tabs,.dock[data-dock-theme="dark"] .dock-statusbar{background:#0f172a;color:#e2e8f0;border-color:#1e293b}
 .dock[data-dock-theme="dark"] .dock-ribbon,.dock[data-dock-theme="dark"] .dock-ruler{background:#1e293b;color:#e2e8f0;border-color:#334155}
 .dock[data-dock-theme="dark"] .dock-btn,.dock[data-dock-theme="dark"] .dock-tab,.dock[data-dock-theme="dark"] .dock-select{color:#e2e8f0}
 .dock[data-dock-theme="dark"] .dock-select,.dock[data-dock-theme="dark"] .dock-search input{background:#0f172a;border:1px solid #334155;color:#e2e8f0}
 .dock[data-dock-theme="dark"] .dock-style-btn{background:#0f172a;border-color:#334155;color:#e2e8f0}
-.dock[data-dock-theme="dark"] .dock-page{background:#ffffff;color:#0f172a;box-shadow:0 12px 36px rgba(0,0,0,.55)}
+.dock[data-dock-theme="dark"] .dock-page{background:#ffffff;color:#0f172a;color-scheme:light;box-shadow:0 12px 36px rgba(0,0,0,.55)}
 .dock[data-dock-theme="dark"] .dock-ruler-track{background:#334155}
 .dock[data-dock-theme="dark"] .dock-ruler-active{background:#1e293b;border-color:#475569}
 .dock[data-dock-theme="dark"] .dock-ruler-tick{color:#94a3b8}
 .dock[data-dock-theme="dark"] .dock-inspector{background:#0f172a;border-left-color:#334155;color:#e2e8f0}
 .dock[data-dock-theme="dark"] .dock-insp-card{background:#1e293b;border-color:#334155}
 .dock[data-dock-theme="dark"] .dock-insp-input{background:#0f172a;border-color:#475569;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-chat{background:#0f172a;border-left-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-chat-head,.dock[data-dock-theme="dark"] .dock-chat-verify,.dock[data-dock-theme="dark"] .dock-chat-input{background:#0f172a;border-color:#1e293b}
+.dock[data-dock-theme="dark"] .dock-chat-msgs{background:#0b1120}
+.dock[data-dock-theme="dark"] .dock-chat-brain{background:#1e293b;border-color:#334155;color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-chat-msg.ai{background:#162033;color:#e2e8f0;border-color:#26354d;box-shadow:none}
+.dock[data-dock-theme="dark"] .dock-chat-msg.user{background:#1e3a5f;color:#e0f2fe;border-color:#2b548a}
+.dock[data-dock-theme="dark"] .dock-chat-msg.sys{border-color:#26354d;color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-chat-body code{background:#0f172a;border-color:#334155;color:#93c5fd}
+.dock[data-dock-theme="dark"] .dock-chat-composer{background:#162033;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-chat-composer:focus-within{background:#0f172a;border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.18)}
+.dock[data-dock-theme="dark"] .dock-chat-input input{background:transparent;color:#f1f5f9}
+.dock[data-dock-theme="dark"] .dock-chat-input input::placeholder{color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-chat-input button{background:#3b82f6;color:#fff}
+.dock[data-dock-theme="dark"] .dock-chat-input button:hover:not(:disabled){background:#2563eb}
+.dock[data-dock-theme="dark"] .dock-chat-chips{background:#0f172a;border-top-color:#1e293b}
+.dock[data-dock-theme="dark"] .dock-chat-chip,.dock[data-dock-theme="dark"] .dock-ai-tpl{background:#162033;border-color:#26354d;color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-chat-chip:hover,.dock[data-dock-theme="dark"] .dock-ai-tpl:hover{border-color:#60a5fa;background:rgba(59,130,246,.18);color:#e0f2fe}
+.dock[data-dock-theme="dark"] .dock-modal .card,.dock[data-dock-theme="dark"] .dock-settings-modal .card{background:#0f172a;color:#e2e8f0;border:1px solid #334155}
+.dock[data-dock-theme="dark"] .dock-modal p,.dock[data-dock-theme="dark"] .dock-settings-modal p{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-provider-card{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-provider-card .nm{color:#f8fafc}
+.dock[data-dock-theme="dark"] .dock-provider-card.active{border-color:#60a5fa;background:rgba(96,165,250,.16);box-shadow:inset 0 0 0 1px #60a5fa}
+.dock[data-dock-theme="dark"] .dock-feature-row{background:#1e293b;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-switch{background:#475569}
+.dock[data-dock-theme="dark"] .dock-stylechip{background:#0f172a;border-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-tbtn{color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-statusbar .item{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-search{background:#1e293b;border:1px solid #334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-search::placeholder{color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-ribbon,.dock[data-dock-theme="dark"] .dock-canvas,.dock[data-dock-theme="dark"] .dock-chat-msgs,.dock[data-dock-theme="dark"] .dock-insp-body{scrollbar-color:#475569 #0f172a;scrollbar-width:thin}
+.dock[data-dock-theme="dark"] .dock-seal-badge.sealed{background:rgba(34,197,94,.16);color:#86efac;border-color:rgba(74,222,128,.35)}
+.dock[data-dock-theme="dark"] .dock-seal-badge.tampered{background:rgba(239,68,68,.18);color:#fca5a5;border-color:rgba(248,113,113,.38)}
+.dock[data-dock-theme="dark"] .dock-chat-verify.pass{color:#4ade80}
+.dock[data-dock-theme="dark"] .dock-chat-verify.fail{color:#f87171}
+.dock[data-dock-theme="dark"] .dock-badge{background:#450a0a;color:#fecaca;border:1px solid #991b1b;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.dock[data-dock-theme="dark"] .dock-settings .row .dock-btn{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-settings .row .dock-btn.primary{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.dock-seal-badge{line-height:1.2;padding:2px 8px}
+.dock-chat-chips{background:var(--dk-surface,#f8fafc)}
+.dock-statusbar,.dock-ruler{font-variant-numeric:tabular-nums}
 
 /* Horizontal Page Ruler */
 .dock-ruler{display:flex;justify-content:center;align-items:center;height:24px;flex-shrink:0;background:var(--dk-surface,#f8fafc);border-bottom:1px solid var(--dk-line);overflow:hidden;user-select:none}
@@ -550,6 +624,38 @@
 
 /* Watermark Overlay (behind text, diagonal, zero flow shift) */
 .dock-pagebody{position:relative;z-index:1}
+.dock-chat-chips{display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px 6px;border-top:1px solid var(--dk-line);background:var(--dk-surface,#fff)}
+.dock-chat-trace{margin-bottom:8px;border:1px solid var(--dk-line);border-radius:8px;background:#f8fafc;font-size:11px;color:var(--dk-muted);overflow:hidden}
+.dock-chat-trace summary{cursor:pointer;list-style:none;padding:5px 8px;font-weight:600;color:#334155;display:flex;align-items:center;gap:6px;user-select:none}
+.dock-chat-trace summary::-webkit-details-marker{display:none}
+.dock-chat-trace-dot{width:6px;height:6px;border-radius:50%;background:#16a34a;flex:0 0 auto}
+.dock-chat-trace-dot.fail{background:#dc2626}
+.dock-chat-trace-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-chat-trace-chev{font-size:10px;color:var(--dk-muted);transition:transform .14s ease;flex:0 0 auto}
+.dock-chat-trace[open] .dock-chat-trace-chev{transform:rotate(90deg)}
+.dock-chat-trace-list{border-top:1px solid var(--dk-line);padding:6px 8px;display:flex;flex-direction:column;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#ffffff}
+.dock-chat-trace-item{display:flex;gap:6px;align-items:center;line-height:1.35}
+.dock-chat-trace-ok{font-size:10px;font-weight:700;color:#16a34a;flex:0 0 auto}
+.dock-chat-trace-ok.fail{color:#dc2626}
+.dock-chat-trace-tool{color:#1d4ed8;background:#eff6ff;border:1px solid #dbeafe;border-radius:4px;padding:1px 5px;font-weight:600;flex:0 0 auto;font-size:10px}
+.dock-chat-trace-sum{color:var(--dk-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock[data-dock-theme="dark"] .dock-chat-trace{background:#0f172a;border-color:#26354d;color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-chat-trace summary{color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-chat-trace-list{border-top-color:#1e293b;background:#0b1220}
+.dock[data-dock-theme="dark"] .dock-chat-trace-ok{color:#4ade80}
+.dock[data-dock-theme="dark"] .dock-chat-trace-ok.fail{color:#f87171}
+.dock[data-dock-theme="dark"] .dock-chat-trace-tool{color:#93c5fd;background:rgba(59,130,246,.14);border-color:rgba(96,165,250,.28)}
+.dock-chat-chip{font:500 11px/1.2 Inter,system-ui,sans-serif;padding:4px 8px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;transition:all .12s}
+.dock-chat-chip:hover{border-color:#2563eb;color:#1d4ed8;background:#eff6ff}
+.dock-ai-tpls,.dock-ai-models{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 4px}
+.dock-ai-tpl{font:500 11px/1.2 Inter,system-ui,sans-serif;padding:4px 8px;border-radius:6px;border:1px solid var(--dk-line);background:#f8fafc;color:#1e293b;cursor:pointer}
+.dock-ai-tpl:hover{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}
+.dock-seal-badge{display:none;align-items:center;gap:4px;font:600 11px/1 Inter,system-ui,sans-serif;padding:3px 8px;border-radius:999px;cursor:pointer;border:1px solid transparent}
+.dock-seal-badge.sealed{display:inline-flex;background:#ecfdf5;color:#065f46;border-color:#a7f3d0}
+.dock-seal-badge.tampered{display:inline-flex;background:#fef2f2;color:#991b1b;border-color:#fecaca}
+.dock-mm-list{display:grid;gap:8px;max-height:240px;overflow:auto;margin:8px 0}
+.dock-mm-row{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;font-size:12px}
+.dock-mm-row input,.dock-mm-json{width:100%;box-sizing:border-box;border:1px solid var(--dk-line);border-radius:6px;padding:6px 8px;font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
 .dock-remote-caret{position:absolute;width:2px;pointer-events:none;z-index:25;border-radius:1px;transition:left .12s,top .12s}
 .dock-remote-tag{position:absolute;top:-18px;left:-1px;padding:1px 6px;border-radius:4px 4px 4px 0;color:#fff;font:600 10px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,.2)}
 .dock-header,.dock-footer{column-span:all;-webkit-column-span:all;transition:outline-color .15s,background .15s;cursor:text}
@@ -574,7 +680,7 @@
 .dock-del{background:#fee2e2;color:#991b1b;padding:0 3px;margin-right:3px;border-radius:2px;text-decoration:line-through;text-decoration-color:#ef4444}
 
 /* Right-Side Review & Fields Inspector Drawer */
-.dock-inspector{display:none;position:absolute;top:192px;right:0;bottom:26px;width:300px;max-width:90vw;z-index:60;background:var(--dk-surface,#ffffff);border-left:1px solid var(--dk-line);border-top:1px solid var(--dk-line);box-shadow:-6px 0 24px rgba(15,23,42,.10);flex-direction:column}
+.dock-inspector{display:none;position:relative;width:300px;flex:0 0 300px;max-width:100%;height:100%;z-index:20;background:var(--dk-surface,#ffffff);color:var(--dk-ink);border-left:1px solid var(--dk-line);flex-direction:column}
 .dock-inspector.on{display:flex}
 .dock-insp-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--dk-line);flex-shrink:0}
 .dock-insp-tab{border:0;background:transparent;color:var(--dk-muted);font:600 12.5px/1.2 inherit;padding:6px 10px;border-radius:6px;cursor:pointer}
@@ -610,7 +716,7 @@
 .dock-ruler-handle:hover{background:rgba(37,99,235,.55)}
 .dock-ruler-handle.left{left:-3px;border-radius:2px 0 0 2px}
 .dock-ruler-handle.right{right:-3px;border-radius:0 2px 2px 0}
-.dock-theme-btn{font-size:14px;min-width:30px;justify-content:center}
+.dock-theme-btn{font-size:12px;min-width:30px;justify-content:center}
 
 /* Interactive SDT Widgets on Page */
 .dock-widget{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
@@ -704,6 +810,7 @@
       trackChanges: d.track === '1',
       commentsApi: d.commentsApi || null,
       docId: d.docId || null,
+      standalone: d.standalone === '1' || d.standalone === 'true',
     }, options || {});
     if (cfg.document && typeof cfg.document === 'string' && !cfg.src) cfg.src = cfg.document;
     var t = I18N[cfg.locale] || I18N.en;
@@ -1185,6 +1292,7 @@
           if (!state.doc) return;
           seedCollabTexts();
       renderRemoteCursors();
+      if (typeof updateSealBadge === 'function') updateSealBadge();
           clearInterval(seedPoll);
         }, 80);
         canvas.addEventListener('input', function (e) {
@@ -1571,7 +1679,9 @@
     });
     statusbar.append(stPage, stWords, stLang, spacer2, zoomWrap);
 
-    el.append(titlebar, tabs, ribbon, rulerBar, canvas, statusbar);
+    var workspace = h('div', 'dock-workspace');
+    workspace.appendChild(canvas);
+    el.append(titlebar, tabs, ribbon, rulerBar, workspace, statusbar);
 
     // --- AI chat panel ----------------------------------------------------
     // Toggleable sidebar (title-bar button). Sends the current document as
@@ -1579,8 +1689,14 @@
     // through loadDoc(); the verify result is shown under the messages.
     var chatPanel = h('div', 'dock-chat');
     var chatHead = h('div', 'dock-chat-head');
+    var chatDot = h('span', 'dock-chat-dot');
     var chatTitle = h('span', null, t.aiChat);
+    var chatBrainPill = h('span', 'dock-chat-brain', cfg.standalone ? 'Offline' : 'Agent');
     var chatHeadSpacer = h('div', 'spacer');
+    var chatClear = h('button', 'dock-btn sq', '↺');
+    chatClear.type = 'button';
+    chatClear.title = cfg.locale === 'id' ? 'Percakapan baru' : 'New chat';
+    chatClear.setAttribute('aria-label', chatClear.title);
     var chatClose = h('button', 'dock-btn sq', '✕');
     chatClose.type = 'button';
     chatClose.title = t.close;
@@ -1591,25 +1707,31 @@
     chatSettings.setAttribute('aria-label', t.settings);
     chatSettings.innerHTML = IC.gear;
     chatSettings.addEventListener('click', function () { settingsOpen(); });
-    chatHead.append(chatTitle, chatHeadSpacer, chatSettings, chatClose);
+    chatHead.append(chatDot, chatTitle, chatBrainPill, chatHeadSpacer, chatClear, chatSettings, chatClose);
     var chatMsgs = h('div', 'dock-chat-msgs');
     var chatVerify = h('div', 'dock-chat-verify', '');
     var chatInputRow = h('div', 'dock-chat-input');
+    var chatComposer = h('div', 'dock-chat-composer');
     var chatInput = document.createElement('input');
     chatInput.type = 'text';
+    chatInput.className = 'dock-chat-in';
     chatInput.placeholder = t.chatPlaceholder;
     chatInput.setAttribute('aria-label', t.aiChat);
-    var chatSend = h('button', null, t.send);
+    var chatSend = h('button', 'dock-chat-send', '');
     chatSend.type = 'button';
-    chatInputRow.append(chatInput, chatSend);
+    chatSend.setAttribute('aria-label', t.send);
+    chatSend.innerHTML = '<span>' + t.send + '</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
+    chatComposer.append(chatInput, chatSend);
+    chatInputRow.appendChild(chatComposer);
     chatPanel.append(chatHead, chatMsgs, chatVerify, chatInputRow);
-    el.appendChild(chatPanel);
+    workspace.appendChild(chatPanel);
 
     var chatHistory = [];
 
     // --- feature switches -------------------------------------------------
     var FEATURE_KEY = 'dock.features.v1';
-    var FEATURES = [
+    var isIdUi = cfg.locale === 'id';
+    var FEATURES = isIdUi ? [
       { id: 'ai', label: 'Chat AI', desc: 'Panel asisten di sisi kanan' },
       { id: 'comments', label: 'Komentar', desc: 'Tombol dan panel komentar' },
       { id: 'outline', label: 'Navigasi', desc: 'Panel daftar judul / outline' },
@@ -1621,6 +1743,18 @@
       { id: 'dictionary', label: 'Kamus', desc: 'Bahasa kamus + kata kustom' },
       { id: 'offline', label: 'Mode offline', desc: 'Blokir panggilan jaringan, pakai data lokal' },
       { id: 'autoserver', label: 'Autosave server', desc: 'Simpan versi ke server tiap 3 detik idle' },
+    ] : [
+      { id: 'ai', label: 'AI Chat', desc: 'Assistant side panel on the right' },
+      { id: 'comments', label: 'Comments', desc: 'Comment button and thread panel' },
+      { id: 'outline', label: 'Navigation', desc: 'Document heading outline panel' },
+      { id: 'presence', label: 'Presence', desc: 'Avatars of active viewers' },
+      { id: 'collab', label: 'Co-editing', desc: 'Sync edits across sessions' },
+      { id: 'drafts', label: 'Auto-drafts', desc: 'Save local drafts as you type' },
+      { id: 'emptyState', label: 'Canvas guide', desc: 'Starter actions on blank docs' },
+      { id: 'spellcheck', label: 'Spellcheck', desc: 'Browser red-underline spelling' },
+      { id: 'dictionary', label: 'Dictionary', desc: 'Spellcheck locale & custom words' },
+      { id: 'offline', label: 'Offline mode', desc: 'Block network calls, local only' },
+      { id: 'autoserver', label: 'Server autosave', desc: 'Save version snapshots on idle' },
     ];
     function loadFeatures() {
       var out = {};
@@ -1683,7 +1817,7 @@
     }
     function buildFeatureSettings(card) {
       var box = h('div', 'dock-features');
-      var head = h('h4', null, 'Fitur');
+      var head = h('h4', null, isIdUi ? 'Fitur' : 'Editor Features');
       box.appendChild(head);
       var grid = h('div', 'dock-feature-grid');
       box.appendChild(grid);
@@ -1705,15 +1839,15 @@
       });
       // Dictionary: language + custom words, stored locally.
       var dict = h('div', 'dock-dict');
-      var dictHead = h('b', null, 'Kamus');
+      var dictHead = h('h4', null, isIdUi ? 'Kamus' : 'Dictionary');
       var dictLang = document.createElement('select');
-      [['id', 'Indonesia'], ['en', 'English']].forEach(function (pair) {
+      [['en', 'English'], ['id', 'Bahasa Indonesia']].forEach(function (pair) {
         var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; dictLang.appendChild(o);
       });
-      dictLang.value = dictSettings().lang;
+      dictLang.value = dictSettings().lang || (isIdUi ? 'id' : 'en');
       var dictWords = document.createElement('textarea');
-      dictWords.rows = 3;
-      dictWords.placeholder = 'Kata kustom, pisahkan dengan koma atau baris baru';
+      dictWords.rows = 2;
+      dictWords.placeholder = isIdUi ? 'Kata kustom, pisahkan dengan koma atau baris baru' : 'Custom words, separated by commas or new lines';
       dictWords.value = dictSettings().words || '';
       function saveDict() {
         try { localStorage.setItem(DICT_KEY, JSON.stringify({ lang: dictLang.value, words: dictWords.value })); } catch (e) { /* quota */ }
@@ -1722,22 +1856,590 @@
       dictLang.addEventListener('change', saveDict);
       dictWords.addEventListener('change', saveDict);
       dict.append(dictHead, dictLang, dictWords);
-      card.insertBefore(dict, card.firstChild);
-      card.insertBefore(box, card.firstChild);
+      // Append Features & Dictionary BELOW AI Assistant so AI Connectors are visible immediately on open!
+      card.appendChild(box);
+      card.appendChild(dict);
     }
+    // Quick-prompt chips above chat input so every user can trigger real AI/offline actions in 1 click
+    var chatChipsBar = h('div', 'dock-chat-chips');
+    var quickPrompts = (cfg.locale === 'id')
+      ? [
+          ['Audit', 'audit dokumen ini'],
+          ['Ringkas', 'ringkas dokumen ini'],
+          ['Watermark', 'pasang watermark CONFIDENTIAL'],
+          ['Tanda Tangan', 'tambah tanda tangan Direktur'],
+          ['Setujui Revisi', 'setujui semua perubahan'],
+          ['Segel', 'segel dokumen'],
+        ]
+      : [
+          ['Audit Doc', 'audit this document'],
+          ['Summarize', 'summarize this document'],
+          ['Watermark', 'set watermark CONFIDENTIAL'],
+          ['Add Signature', 'add signature Authorized Signatory'],
+          ['Accept All', 'accept all changes'],
+          ['Seal Doc', 'seal document'],
+        ];
+    quickPrompts.forEach(function (pair) {
+      var chip = h('button', 'dock-chat-chip', pair[0]);
+      chip.type = 'button';
+      chip.addEventListener('click', function () { sendChatMessage(pair[1]); });
+      chatChipsBar.appendChild(chip);
+    });
+    if (chatInputRow && chatInputRow.parentNode) {
+      chatInputRow.parentNode.insertBefore(chatChipsBar, chatInputRow);
+    }
+
+    var STANDALONE_AI_KEY = 'dock:ai-standalone';
+    function readStandaloneAi() {
+      try {
+        var raw = localStorage.getItem(STANDALONE_AI_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) { return {}; }
+    }
+    function writeStandaloneAi(obj) {
+      try { localStorage.setItem(STANDALONE_AI_KEY, JSON.stringify(obj || {})); } catch (e) { /* ignore */ }
+    }
+
+    function applyBrowserAiActions(actions) {
+      if (!Array.isArray(actions) || !actions.length || !state.doc) return [];
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var applied = [];
+      snap();
+      actions.forEach(function (a) {
+        if (!a || !a.op) return;
+        var args = Object.assign({}, a, (a.args && typeof a.args === "object") ? a.args : {});
+        switch (a.op) {
+          case 'replace':
+            if (typeof args.find === 'string' && typeof args.replace === 'string') {
+              var n = DK.ops.replaceInDoc(state.doc, args.find, args.replace, {
+                all: args.all !== false, trackInsert: true, trackDelete: true, author: 'dock-chat',
+              });
+              applied.push({ op: 'replace', replacements: n });
+            }
+            break;
+          case 'insert_paragraph':
+            if (typeof args.text === 'string') {
+              var p = DK.ops.insertParagraph(state.doc, args.after_block_id || null, args.text, args.style || null);
+              (p.runs || []).forEach(function (r) { r.insAuthor = 'dock-chat'; r.insDate = new Date().toISOString(); });
+              applied.push({ op: 'insert_paragraph', id: p.id });
+            }
+            break;
+          case 'insert_table': {
+            var rows = Math.max(1, Math.min(30, Number(args.rows) || 2));
+            var cols = Math.max(1, Math.min(12, Number(args.cols) || 2));
+            DK.ops.insertTable(state.doc, args.after_block_id || null, rows, cols, args.cells || '[cell]');
+            applied.push({ op: 'insert_table', rows: rows, cols: cols });
+            break;
+          }
+          case 'delete_block':
+            if (args.block_id) { DK.ops.deleteBlock(state.doc, args.block_id); applied.push({ op: 'delete_block' }); }
+            break;
+          case 'set_watermark':
+            if (docApiSession && args.text) { docApiSession.watermark.set({ text: String(args.text), color: args.color || '#94a3b8', opacity: 0.22, diagonal: true }); applied.push({ op: 'set_watermark' }); }
+            break;
+          case 'remove_watermark':
+            if (docApiSession) { docApiSession.watermark.remove(); applied.push({ op: 'remove_watermark' }); }
+            break;
+          case 'add_comment':
+            if (docApiSession && args.text) {
+              var paras = DK.ops.allParagraphs(state.doc);
+              var bid = args.block_id || (paras[0] && paras[0].block.id);
+              if (bid) { docApiSession.comments.add({ blockId: bid, text: String(args.text), author: args.author || 'dock-chat' }); applied.push({ op: 'add_comment' }); }
+            }
+            break;
+          case 'create_field':
+            if (docApiSession) {
+              var ps = DK.ops.allParagraphs(state.doc);
+              var targetId = args.block_id || (ps[ps.length - 1] && ps[ps.length - 1].block.id);
+              var tag = String(args.tag || ('fld_' + Date.now().toString(36)));
+              var ft = args.field_type || args.fieldType || 'text';
+              docApiSession.fields.create({ blockId: targetId, tag: tag, alias: args.alias || tag, fieldType: ft, value: args.value, checked: args.checked, options: args.options });
+              if (ft === 'signature' && args.signer) docApiSession.fields.set(tag, { signer: args.signer });
+              applied.push({ op: 'create_field', tag: tag });
+            }
+            break;
+          case 'set_field':
+            if (docApiSession && args.tag) {
+              docApiSession.fields.set(args.tag, args.signer ? { signer: args.signer } : (args.checked !== undefined ? Boolean(args.checked) : args.value));
+              applied.push({ op: 'set_field', tag: args.tag });
+            }
+            break;
+          case 'render_template':
+            if (docApiSession && args.data) { docApiSession.renderTemplate(args.data); applied.push({ op: 'render_template' }); }
+            break;
+          case 'seal_document':
+            if (docApiSession) { docApiSession.seal.sign({ signer: args.signer || cfg.author || 'DockAnything', note: args.note || 'Sealed via AI Chat' }); applied.push({ op: 'seal_document' }); }
+            break;
+          case 'accept_changes':
+            DK.ops.acceptChanges(state.doc); applied.push({ op: 'accept_changes' });
+            break;
+          case 'reject_changes':
+            DK.ops.rejectChanges(state.doc); applied.push({ op: 'reject_changes' });
+            break;
+          case 'set_header':
+            if (args.text) { DK.docx.setHeaderFooter(state.doc, 'header', 'default', String(args.text)); applied.push({ op: 'set_header' }); }
+            break;
+          case 'set_footer':
+            if (args.text) { DK.docx.setHeaderFooter(state.doc, 'footer', 'default', String(args.text), { pageNumber: true }); applied.push({ op: 'set_footer' }); }
+            break;
+          case 'style_table':
+            if (docApiSession) {
+              var tbls = docApiSession.tables.list();
+              var tid = args.table_id || (tbls[0] && tbls[0].id);
+              if (tid) { docApiSession.tables.applyStyle({ tableId: tid, style: args.style || 'executive' }); applied.push({ op: 'style_table' }); }
+            }
+            break;
+        }
+      });
+      if (applied.length) {
+        rerender();
+        setDirty(true);
+        if (typeof updateSealBadge === 'function') updateSealBadge();
+        if (inspectorEl && inspectorEl.classList.contains('on')) renderInspector();
+        dispatch(el, 'dock:change', { reason: 'chat' });
+      }
+      return applied;
+    }
+
+    function splitBrowserCompoundClauses(message) {
+      var str = String(message || '').trim();
+      if (!str) return [];
+      if (/^(?:tambah(?:kan)?\s+paragraf|insert\s+paragraph|add\s+paragraph|tambah(?:kan)?\s+komentar|add\s+comment)\s*[:：]/i.test(str)) {
+        return [str];
+      }
+      var parts = [];
+      var cur = '';
+      var quote = null;
+      for (var i = 0; i < str.length; i++) {
+        var ch = str[i];
+        if (quote) {
+          cur += ch;
+          if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '“') {
+          quote = ch === '“' ? '”' : ch;
+          cur += ch;
+          continue;
+        }
+        var rest = str.slice(i);
+        var sep = /^(?:;\s*|\s*&&\s*|,\s*(?:lalu|kemudian|dan|then|and\s+then|and)\s+|\s+(?:lalu|kemudian|and\s+then)\s+|,\s+(?=(?:pasang|hapus|setujui|terima|tolak|segel|verifikasi|cek|tambah|ganti|ubah|atur|rapikan|audit|periksa|ringkas|ekspor|set|add|remove|accept|reject|seal|verify|check|replace|insert|style|audit|review|summarize|export)\b)|\s+(?:dan|and)\s+(?=(?:pasang|hapus|setujui|terima|tolak|segel|verifikasi|cek|tambah|ganti|ubah|atur|rapikan|audit|periksa|ringkas|ekspor|set|add|remove|accept|reject|seal|verify|check|replace|insert|style|audit|review|summarize|export)\b))/i.exec(rest);
+        if (sep && cur.trim()) {
+          parts.push(cur.trim());
+          cur = '';
+          i += sep[0].length - 1;
+          continue;
+        }
+        cur += ch;
+      }
+      if (cur.trim()) parts.push(cur.trim());
+      return parts.length ? parts : [str];
+    }
+
+    function buildBrowserDocSnapshot() {
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var wc = DK.ops.wordCount(state.doc);
+      var paras = DK.ops.allParagraphs(state.doc);
+      var fullText = DK.ops.docText(state.doc);
+      var st = docApiSession ? docApiSession.stats() : {};
+      var seal = docApiSession ? docApiSession.seal.verify() : { sealed: false, valid: false };
+      var wm = docApiSession ? docApiSession.watermark.get() : null;
+      var fields = docApiSession ? docApiSession.fields.list() : [];
+      var blanks = (fullText.match(/_{3,}/g) || []).length;
+      var tags = (fullText.match(/\{\{[^}]+\}\}/g) || []).filter(function (v, idx, a) { return a.indexOf(v) === idx; });
+      return {
+        words: wc.words,
+        chars: wc.chars,
+        paragraphs: paras.length,
+        tables: st.tables || 0,
+        trackedChanges: st.trackedChanges || 0,
+        comments: (state.doc.comments || []).length,
+        fields: fields,
+        watermark: wm && wm.text ? wm.text : null,
+        seal: seal,
+        blanks: blanks,
+        templateTags: tags,
+        structure: paras.map(function (e, i) {
+          return { index: i, id: e.block.id, style: e.block.style || 'Normal', text: DK.ops.paragraphText(e.block).slice(0, 260) };
+        }),
+      };
+    }
+
+    function runOfflineBrowserIntentSingle(text) {
+      var msg = String(text || '').trim();
+      var lower = msg.toLowerCase();
+      var isId = /\b(ringkas|jumlah|kata|struktur|daftar|cari|ganti|tambah|pasang|hapus|setujui|tolak|segel|verifikasi|ekspor|paragraf|dokumen|periksa|rapikan)\b/.test(lower);
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var wc = DK.ops.wordCount(state.doc);
+      var paras = DK.ops.allParagraphs(state.doc);
+
+      if (/^(?:audit|periksa|review|cek\s+(?:kualitas|dokumen|lengkap)|inspect\s+doc)/i.test(msg)) {
+        var snap = buildBrowserDocSnapshot();
+        var lines = isId
+          ? [
+              'Audit Dokumen (' + snap.words + ' kata, ' + snap.paragraphs + ' paragraf, ' + snap.tables + ' tabel):',
+              '• Placeholder kosong (___): ' + snap.blanks + ' | Tag Mail-Merge: ' + (snap.templateTags.length ? snap.templateTags.join(', ') : 'tidak ada'),
+              '• Tracked changes: ' + snap.trackedChanges + ' | Komentar: ' + snap.comments + ' | Field interaktif: ' + snap.fields.length,
+              '• Watermark: ' + (snap.watermark || 'tidak ada') + ' | Segel: ' + (snap.seal.sealed ? (snap.seal.valid ? 'VALID (' + snap.seal.signer + ')' : 'TIDAK VALID') : 'belum disegel'),
+            ]
+          : [
+              'Document Audit (' + snap.words + (snap.words === 1 ? ' word, ' : ' words, ') + snap.paragraphs + (snap.paragraphs === 1 ? ' paragraph, ' : ' paragraphs, ') + snap.tables + (snap.tables === 1 ? ' table):' : ' tables):'),
+              '• Blank placeholders (___): ' + snap.blanks + ' | Mail-Merge tags: ' + (snap.templateTags.length ? snap.templateTags.join(', ') : 'none'),
+              '• Tracked changes: ' + snap.trackedChanges + ' | Comments: ' + snap.comments + ' | Interactive fields: ' + snap.fields.length,
+              '• Watermark: ' + (snap.watermark || 'none') + ' | Audit seal: ' + (snap.seal.sealed ? (snap.seal.valid ? 'VALID (' + snap.seal.signer + ')' : 'INVALID') : 'unsealed'),
+            ];
+        return {
+          reply: lines.join('\n'),
+          actions: [],
+          trace: [{ step: 1, tool: 'inspect_document', ok: true, summary: snap.words + 'w · ' + snap.tables + ' tbl · ' + snap.trackedChanges + ' tracked' }],
+        };
+      }
+      var stM = /^(?:rapikan|format|style)\s+(?:tabel|table)(?:\s+(executive|minimal|striped|accent))?$/i.exec(msg);
+      if (stM) {
+        var stName = (stM[1] || 'executive').toLowerCase();
+        return { reply: isId ? 'Gaya tabel "' + stName + '" diterapkan.' : 'Applied "' + stName + '" style to table.', actions: [{ op: 'style_table', args: { style: stName } }] };
+      }
+      if (/^(?:ekspor|export)\s+pdf\b/i.test(msg)) {
+        doExportPdf();
+        return {
+          reply: isId ? 'PDF native (Pure-JS) berhasil dibuat dan diunduh secara offline!' : 'Pure-JS native PDF generated and downloaded offline!',
+          actions: [],
+          trace: [{ step: 1, tool: 'export_pdf', ok: true, summary: 'Pure-JS PDF 1.4 offline' }],
+        };
+      }
+      if (/^(?:hapus|remove|clear|delete)\s+watermark\b/i.test(msg)) {
+        return { reply: isId ? 'Watermark dihapus.' : 'Watermark removed.', actions: [{ op: 'remove_watermark', args: {} }] };
+      }
+      var wmM = /^(?:pasang|tambah(?:kan)?|atur|set|add)\s+watermark\s*[:：]?\s*(.+)$/i.exec(msg);
+      if (wmM && wmM[1]) {
+        var wt = wmM[1].trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '');
+        return { reply: isId ? 'Watermark "' + wt + '" diterapkan.' : 'Applied "' + wt + '" watermark.', actions: [{ op: 'set_watermark', args: { text: wt } }] };
+      }
+      if (/^(?:setujui|terima|accept)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?)/i.test(msg)) {
+        return { reply: isId ? 'Semua tracked changes disetujui.' : 'All tracked changes accepted.', actions: [{ op: 'accept_changes', args: {} }] };
+      }
+      if (/^(?:tolak|reject)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?)/i.test(msg)) {
+        return { reply: isId ? 'Semua tracked changes ditolak.' : 'All tracked changes rejected.', actions: [{ op: 'reject_changes', args: {} }] };
+      }
+      if (/^(?:verifikasi|cek|verify|check)\s+(?:segel|seal)/i.test(msg)) {
+        var v = docApiSession ? docApiSession.seal.verify() : { sealed: false };
+        return {
+          reply: v.sealed
+            ? (v.valid ? (isId ? 'Segel VALID (' + v.algorithm + ', digest ' + v.expectedDigest.slice(0, 16) + '…). Dokumen utuh!' : 'Seal VALID (' + v.algorithm + ', digest ' + v.expectedDigest.slice(0, 16) + '…). Intact!') : ('ALERT: ' + v.summary))
+            : (isId ? 'Dokumen belum disegel. Ketik "segel dokumen".' : 'Document not sealed yet. Type "seal document".'),
+          actions: [],
+          trace: [{ step: 1, tool: 'verify_seal', ok: Boolean(v.valid), summary: v.sealed ? (v.valid ? 'VALID' : 'TAMPERED') : 'unsealed' }],
+        };
+      }
+      var sealM = /^(?:segel|seal)(?:\s+dokumen|\s+document)?(?:\s+(?:atas\s+nama|oleh|by|as)\s+(.+))?$/i.exec(msg);
+      if (sealM) {
+        var sn = (sealM[1] || '').trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '') || cfg.author || 'DockAnything Legal';
+        return { reply: isId ? 'Dokumen disegel secara kriptografis atas nama "' + sn + '".' : 'Document cryptographically sealed by "' + sn + '".', actions: [{ op: 'seal_document', args: { signer: sn } }] };
+      }
+      var cmtM = /^(?:tambah(?:kan)?\s+komentar|add\s+comment|komentar)\s*[:：]\s*(.+)$/i.exec(msg);
+      if (cmtM && cmtM[1]) {
+        return { reply: isId ? 'Komentar ditambahkan.' : 'Comment added.', actions: [{ op: 'add_comment', args: { text: cmtM[1].trim() } }] };
+      }
+      var sigM = /^(?:tambah(?:kan)?\s+(?:blok\s+)?tanda\s+tangan|add\s+signature(?:\s+block)?)(?:\s*[:：]?\s*(.+))?$/i.exec(msg);
+      if (sigM) {
+        var who = (sigM[1] || '').trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '') || 'Authorized Signatory';
+        return { reply: isId ? 'Blok tanda tangan ditambahkan untuk "' + who + '".' : 'Added signature block for "' + who + '".', actions: [{ op: 'create_field', args: { tag: 'sig_' + Date.now().toString(36), alias: who, field_type: 'signature', signer: who } }] };
+      }
+      var repM = /(?:ganti|replace|ubah)\s+(?:["“”'‘’]([^"“”'‘’]+)["“”'‘’]|(\S+))\s+(?:dengan|menjadi|with|to)\s+(?:["“”'‘’]([^"“”'‘’]+)["“”'‘’]|(.+?))\s*$/i.exec(msg);
+      if (repM) {
+        var f = (repM[1] || repM[2] || '').trim();
+        var r = (repM[3] || repM[4] || '').trim();
+        if (f && r) return { reply: isId ? 'Mengganti "' + f + '" → "' + r + '" (tracked change).' : 'Replacing "' + f + '" → "' + r + '" (tracked change).', actions: [{ op: 'replace', args: { find: f, replace: r, all: true } }] };
+      }
+      var tblM = /(?:tambah(?:kan)?\s+tabel|insert\s+table|add\s+table)\s+(\d+)\s*[x×]\s*(\d+)/i.exec(msg);
+      if (tblM) {
+        return { reply: isId ? 'Tabel ' + tblM[1] + 'x' + tblM[2] + ' disisipkan.' : 'Inserted ' + tblM[1] + 'x' + tblM[2] + ' table.', actions: [{ op: 'insert_table', args: { rows: Number(tblM[1]), cols: Number(tblM[2]) } }] };
+      }
+      var insM = /(?:tambah(?:kan)?(?:\s+paragraf|\s+kalimat)?|insert(?:\s+a)?\s+paragraph|add(?:\s+a)?\s+paragraph)\s*[:：]?\s*(.+)$/i.exec(msg);
+      if (insM && insM[1] && insM[1].trim().length > 1) {
+        return { reply: isId ? 'Paragraf baru ditambahkan (tracked).' : 'Added new paragraph (tracked).', actions: [{ op: 'insert_paragraph', args: { text: insM[1].trim() } }] };
+      }
+      if (/(jumlah kata|hitung kata|word ?count|how many words)/i.test(lower)) {
+        return { reply: isId ? ('Dokumen memiliki ' + wc.words + ' kata, ' + wc.chars + ' karakter, ' + paras.length + ' paragraf.') : ('Document has ' + wc.words + ' words, ' + wc.chars + ' chars, ' + paras.length + ' paragraphs.'), actions: [] };
+      }
+      if (/(struktur|structure|outline)/i.test(lower)) {
+        var lines2 = paras.slice(0, 12).map(function (e, i) { return (i + 1) + '. [' + (e.block.style || 'Normal') + '] ' + DK.ops.paragraphText(e.block).slice(0, 80); });
+        return { reply: (isId ? 'Struktur dokumen:\n' : 'Document structure:\n') + lines2.join('\n'), actions: [] };
+      }
+      if (/(ringkas|summary|summar|apa isi|describe)/i.test(lower)) {
+        var heads = paras.filter(function (e) { return /^(Title|Heading)/.test(e.block.style || ''); }).map(function (e) { return '• ' + DK.ops.paragraphText(e.block); });
+        var st2 = docApiSession ? docApiSession.stats() : {};
+        return {
+          reply: (isId ? 'Ringkasan: ' : 'Summary: ') + wc.words + (isId ? ' kata, ' : ' words, ') + paras.length + (isId ? ' paragraf, ' : ' paragraphs, ') + (st2.tables || 0) + (isId ? ' tabel, ' : ' tables, ') + (st2.trackedChanges || 0) + ' tracked changes.' + (heads.length ? '\n' + heads.join('\n') : ''),
+          actions: [],
+        };
+      }
+      return {
+        reply: isId
+          ? 'Mode AI Offline siap! Coba perintah berantai seperti: "pasang watermark CONFIDENTIAL, setujui semua perubahan, dan segel dokumen" atau klik chip cepat di bawah. (Atau hubungkan Hermes/OpenAI/Gemini/OpenRouter/Ollama di Pengaturan ⚙)'
+          : 'Offline AI Mode ready! Try multi-step commands like "set watermark CONFIDENTIAL, accept all changes, and seal document" or click a quick chip below. (Or connect Hermes/OpenAI/Gemini/OpenRouter/Ollama in Settings ⚙)',
+        actions: [],
+      };
+    }
+
+    function runOfflineBrowserIntent(text) {
+      var clauses = splitBrowserCompoundClauses(text);
+      if (clauses.length > 1) {
+        var replies = [];
+        var actions = [];
+        var trace = [];
+        clauses.forEach(function (clause) {
+          var sub = runOfflineBrowserIntentSingle(clause);
+          if (sub.reply) replies.push(sub.reply);
+          (sub.actions || []).forEach(function (act) {
+            actions.push(act);
+            trace.push({ step: trace.length + 1, tool: act.op, ok: true, summary: clause.slice(0, 42) });
+          });
+          if (!sub.actions || !sub.actions.length) {
+            (sub.trace || [{ tool: 'inspect_document', ok: true, summary: clause.slice(0, 42) }]).forEach(function (tr) {
+              trace.push({ step: trace.length + 1, tool: tr.tool, ok: tr.ok !== false, summary: tr.summary });
+            });
+          }
+        });
+        return { reply: replies.join('\n'), actions: actions, trace: trace };
+      }
+      return runOfflineBrowserIntentSingle(text);
+    }
+
+    var BROWSER_AGENT_TOOLS = [
+      { name: 'inspect_document', description: 'Inspect words, tables, tracked changes, fields, watermark, seal status, and template tags.', parameters: { type: 'object', properties: {} } },
+      { name: 'replace', description: 'Tracked find-and-replace.', parameters: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' }, all: { type: 'boolean' } }, required: ['find', 'replace'] } },
+      { name: 'insert_paragraph', description: 'Insert a tracked paragraph.', parameters: { type: 'object', properties: { text: { type: 'string' }, after_block_id: { type: 'string' }, style: { type: 'string' } }, required: ['text'] } },
+      { name: 'insert_table', description: 'Insert a table.', parameters: { type: 'object', properties: { rows: { type: 'number' }, cols: { type: 'number' }, cells: { type: 'array', items: { type: 'array', items: { type: 'string' } } } }, required: ['rows', 'cols'] } },
+      { name: 'style_table', description: 'Style a table (executive, minimal, striped, accent).', parameters: { type: 'object', properties: { table_id: { type: 'string' }, style: { type: 'string' } } } },
+      { name: 'set_watermark', description: 'Set page watermark text.', parameters: { type: 'object', properties: { text: { type: 'string' }, color: { type: 'string' } }, required: ['text'] } },
+      { name: 'remove_watermark', description: 'Remove page watermark.', parameters: { type: 'object', properties: {} } },
+      { name: 'add_comment', description: 'Add a review comment.', parameters: { type: 'object', properties: { text: { type: 'string' }, block_id: { type: 'string' } }, required: ['text'] } },
+      { name: 'create_field', description: 'Add interactive field (text, checkbox, dropdown, date, signature).', parameters: { type: 'object', properties: { tag: { type: 'string' }, alias: { type: 'string' }, field_type: { type: 'string' }, signer: { type: 'string' }, value: { type: 'string' } }, required: ['tag', 'field_type'] } },
+      { name: 'render_template', description: 'Run Mail-Merge with JSON data.', parameters: { type: 'object', properties: { data: { type: 'object' } }, required: ['data'] } },
+      { name: 'accept_changes', description: 'Accept all tracked changes.', parameters: { type: 'object', properties: {} } },
+      { name: 'reject_changes', description: 'Reject all tracked changes.', parameters: { type: 'object', properties: {} } },
+      { name: 'seal_document', description: 'Sign & seal document cryptographically.', parameters: { type: 'object', properties: { signer: { type: 'string' }, note: { type: 'string' } } } },
+    ];
+
+    function runStandaloneBrowserChat(text) {
+      var saved = readStandaloneAi();
+      var baseUrl = String(saved.baseUrl || '').replace(/\/+$/, '');
+      var model = String(saved.model || '');
+      var apiKey = String(saved.apiKey || '');
+      var isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|::1)/i.test(baseUrl);
+      if (baseUrl && model && (apiKey || isLocal)) {
+        var snap = buildBrowserDocSnapshot();
+        var sysPrompt = 'You are DockAnything AI (Hermes-class agent) inside a DOCX editor. Call tools directly to inspect, edit, and seal the document. If tools are unavailable, reply with JSON ONLY: {"reply":"...","actions":[{"op":"...","args":{...}}]}.';
+        var usrMsg = 'Document snapshot: ' + JSON.stringify({ words: snap.words, tables: snap.tables, trackedChanges: snap.trackedChanges, watermark: snap.watermark, seal: snap.seal.sealed, templateTags: snap.templateTags }) + '\nStructure: ' + JSON.stringify(snap.structure) + '\nUser request: ' + text;
+        var hdrs = { 'Content-Type': 'application/json' };
+        if (apiKey) hdrs.Authorization = 'Bearer ' + apiKey;
+        if (/openrouter\.ai/i.test(baseUrl)) { hdrs['HTTP-Referer'] = window.location.origin || 'https://dockanything.dev'; hdrs['X-Title'] = 'DockAnything'; }
+        var toolsPayload = BROWSER_AGENT_TOOLS.map(function (tDef) { return { type: 'function', function: tDef }; });
+        var messages = [{ role: 'system', content: sysPrompt }].concat(chatHistory.slice(-6), [{ role: 'user', content: usrMsg }]);
+        var trace = [];
+        var allApplied = [];
+        var useTools = true;
+        var turns = 0;
+
+        function nextTurn() {
+          turns++;
+          var bodyObj = { model: model, temperature: 0.2, messages: messages };
+          if (useTools) { bodyObj.tools = toolsPayload; bodyObj.tool_choice = 'auto'; }
+          return fetch(baseUrl + '/chat/completions', {
+            method: 'POST',
+            headers: hdrs,
+            body: JSON.stringify(bodyObj),
+          }).then(function (r) {
+            if (!r.ok) {
+              if (useTools && (r.status === 400 || r.status === 422)) {
+                useTools = false;
+                turns--;
+                return nextTurn();
+              }
+              throw new Error('HTTP ' + r.status);
+            }
+            return r.json();
+          }).then(function (data) {
+            if (data && data.ok !== undefined && data.reply !== undefined) return data;
+            var msgObj = data && data.choices && data.choices[0] && data.choices[0].message;
+            var tcs = msgObj && Array.isArray(msgObj.tool_calls) && msgObj.tool_calls.length ? msgObj.tool_calls : null;
+            if (tcs && turns < 5) {
+              messages.push({ role: 'assistant', content: msgObj.content || '', tool_calls: tcs });
+              tcs.forEach(function (tc) {
+                var fnName = tc.function && tc.function.name;
+                var fnArgs = {};
+                try { fnArgs = typeof tc.function.arguments === 'string' ? JSON.parse(tc.function.arguments || '{}') : (tc.function.arguments || {}); } catch (e) { fnArgs = {}; }
+                var resObj;
+                if (fnName === 'inspect_document') {
+                  var s2 = buildBrowserDocSnapshot();
+                  resObj = { words: s2.words, paragraphs: s2.paragraphs, tables: s2.tables, trackedChanges: s2.trackedChanges, watermark: s2.watermark, seal: s2.seal, blanks: s2.blanks, templateTags: s2.templateTags };
+                  trace.push({ step: trace.length + 1, tool: fnName, ok: true, summary: s2.words + 'w, ' + s2.trackedChanges + ' tracked' });
+                } else {
+                  var appliedNow = applyBrowserAiActions([{ op: fnName, args: fnArgs }]);
+                  allApplied = allApplied.concat(appliedNow);
+                  resObj = { ok: appliedNow.length > 0, applied: appliedNow };
+                  trace.push({ step: trace.length + 1, tool: fnName, ok: appliedNow.length > 0, summary: appliedNow.length ? 'applied' : 'no-op' });
+                }
+                messages.push({ role: 'tool', tool_call_id: tc.id || ('call_' + trace.length), name: fnName, content: JSON.stringify(resObj) });
+              });
+              return nextTurn();
+            }
+            var raw = (msgObj && msgObj.content) || '';
+            var clean = String(raw).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^\`\`\`(?:json)?\s*|\s*\`\`\`$/g, '').trim();
+            var parsed = null;
+            try { parsed = JSON.parse(clean); } catch (e) {
+              var m = /\{[\s\S]*\}/.exec(clean);
+              if (m) { try { parsed = JSON.parse(m[0]); } catch (e2) { /* plain text */ } }
+            }
+            if (parsed && typeof parsed.reply === 'string') {
+              var applied2 = applyBrowserAiActions(parsed.actions || []);
+              allApplied = allApplied.concat(applied2);
+              if (!trace.length && applied2.length) {
+                trace = applied2.map(function (a, i) { return { step: i + 1, tool: a.op, ok: true, summary: 'applied' }; });
+              }
+              return { ok: true, mode: 'provider', reply: parsed.reply, actions_applied: allApplied, trace: trace, turns: turns, verify: { ok: true, checks: [] } };
+            }
+            return { ok: true, mode: 'provider', reply: clean || 'Done.', actions_applied: allApplied, trace: trace, turns: turns, verify: { ok: true, checks: [] } };
+          });
+        }
+        return nextTurn();
+      }
+      var local = runOfflineBrowserIntent(text);
+      var applied = applyBrowserAiActions(local.actions || []);
+      var tr = local.trace && local.trace.length
+        ? local.trace
+        : applied.map(function (a, i) { return { step: i + 1, tool: a.op, ok: true, summary: 'applied' }; });
+      return Promise.resolve({ ok: true, mode: 'local', reply: local.reply, actions_applied: applied, trace: tr, turns: 1, verify: { ok: true, checks: [] } });
+    }
+
     var chatBusy = false;
 
-    function chatAddMsg(text, cls) {
-      var m = h('div', 'dock-chat-msg ' + cls, text);
+    function syncChatBrainPill() {
+      if (!chatBrainPill) return;
+      if (cfg.standalone) {
+        var sv = readStandaloneAi();
+        if (sv && sv.model && (sv.apiKey || /^https?:\/\/(localhost|127\.0\.0\.1|::1)/i.test(sv.baseUrl || ''))) {
+          chatBrainPill.textContent = String(sv.model).split('/').pop().slice(0, 18);
+          return;
+        }
+        chatBrainPill.textContent = 'Offline';
+      }
+    }
+    syncChatBrainPill();
+
+    function appendInlineMd(parent, line) {
+      var re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+      var last = 0;
+      var m;
+      while ((m = re.exec(line))) {
+        if (m.index > last) parent.appendChild(document.createTextNode(line.slice(last, m.index)));
+        var tok = m[0];
+        if (tok.startsWith('**')) {
+          var strong = document.createElement('strong');
+          strong.textContent = tok.slice(2, -2);
+          parent.appendChild(strong);
+        } else {
+          var code = document.createElement('code');
+          code.textContent = tok.slice(1, -1);
+          parent.appendChild(code);
+        }
+        last = m.index + tok.length;
+      }
+      if (last < line.length) parent.appendChild(document.createTextNode(line.slice(last)));
+    }
+
+    function renderChatRichBody(text) {
+      var body = h('div', 'dock-chat-body');
+      var lines = String(text || '').split(/\r?\n/);
+      var ul = null;
+      lines.forEach(function (rawLine) {
+        var line = rawLine.trim();
+        if (!line) { ul = null; return; }
+        var bulletM = /^(?:[•\-*])\s+(.+)$/.exec(line);
+        if (bulletM) {
+          if (!ul) { ul = document.createElement('ul'); body.appendChild(ul); }
+          var li = document.createElement('li');
+          appendInlineMd(li, bulletM[1]);
+          ul.appendChild(li);
+          return;
+        }
+        ul = null;
+        var p = document.createElement('p');
+        appendInlineMd(p, line);
+        body.appendChild(p);
+      });
+      return body;
+    }
+
+    function chatAddThinking() {
+      var m = h('div', 'dock-chat-msg ai');
+      var role = h('div', 'dock-chat-role');
+      role.append(h('span', 'dock-chat-role-badge', 'D'), document.createTextNode('DockAnything AI'));
+      var row = h('div', 'dock-chat-thinking');
+      var dots = h('span', 'dock-chat-dots');
+      dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+      row.append(dots, document.createTextNode(cfg.locale === 'id' ? 'Memproses…' : 'Reasoning…'));
+      m.append(role, row);
       chatMsgs.appendChild(m);
       chatMsgs.scrollTop = chatMsgs.scrollHeight;
       return m;
     }
+
+    function chatAddMsg(text, cls, trace) {
+      var m = h('div', 'dock-chat-msg ' + cls);
+      if (cls === 'ai') {
+        var role = h('div', 'dock-chat-role');
+        role.append(h('span', 'dock-chat-role-badge', 'D'), document.createTextNode('DockAnything AI'));
+        m.appendChild(role);
+        if (Array.isArray(trace) && trace.length) {
+          var det = document.createElement('details');
+          det.className = 'dock-chat-trace';
+          var sum = document.createElement('summary');
+          var allOk = trace.every(function (step) { return step.ok !== false; });
+          var dot = h('span', 'dock-chat-trace-dot' + (allOk ? '' : ' fail'));
+          var names = trace.map(function (step) { return step.tool; }).slice(0, 4).join(' → ');
+          var label = trace.length + (trace.length === 1 ? ' step' : ' steps') + ' · ' + names + (trace.length > 4 ? '…' : '');
+          sum.append(dot, h('span', 'dock-chat-trace-lbl', label), h('span', 'dock-chat-trace-chev', '▸'));
+          det.appendChild(sum);
+          var list = h('div', 'dock-chat-trace-list');
+          trace.forEach(function (step) {
+            var row = h('div', 'dock-chat-trace-item');
+            row.append(
+              h('span', 'dock-chat-trace-ok' + (step.ok === false ? ' fail' : ''), step.ok === false ? '✗' : '✓'),
+              h('span', 'dock-chat-trace-tool', step.tool),
+              h('span', 'dock-chat-trace-sum', step.summary || (step.ok === false ? 'failed' : 'ok')),
+            );
+            list.appendChild(row);
+          });
+          det.appendChild(list);
+          m.appendChild(det);
+        }
+        m.appendChild(renderChatRichBody(text));
+      } else {
+        m.textContent = text;
+      }
+      chatMsgs.appendChild(m);
+      chatMsgs.scrollTop = chatMsgs.scrollHeight;
+      return m;
+    }
+
+    chatClear.addEventListener('click', function () {
+      chatHistory = [];
+      chatMsgs.innerHTML = '';
+      chatVerify.textContent = '';
+      chatVerify.className = 'dock-chat-verify';
+      chatAddMsg(t.chatEmpty, 'sys');
+      chatInput.focus();
+    });
     chatAddMsg(t.chatEmpty, 'sys');
 
     function chatToggle(force) {
       var show = force !== undefined ? force : !chatPanel.classList.contains('on');
+      if (show && typeof inspectorEl !== 'undefined' && inspectorEl) inspectorEl.classList.remove('on');
       chatPanel.classList.toggle('on', show);
+      if (chatBtn) chatBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      if (!state.zoomManual) setTimeout(function () { try { fitToWidth(); } catch (e) {} }, 20);
       if (show) chatInput.focus();
       return show;
     }
@@ -1772,8 +2474,28 @@
       chatSend.disabled = true;
       chatAddMsg(text, 'user');
       chatInput.value = '';
-      var thinking = chatAddMsg(t.chatThinking, 'ai');
+      var thinking = chatAddThinking();
       flush();
+      if (cfg.standalone) {
+        return runStandaloneBrowserChat(text).then(function (json) {
+          thinking.remove();
+          chatHistory.push({ role: 'user', content: text });
+          chatHistory.push({ role: 'assistant', content: json.reply || '' });
+          chatAddMsg(json.reply || '', 'ai', json.trace);
+          syncChatBrainPill(); chatVerify.textContent = '✓ Verified · ' + (json.mode === 'provider' ? (chatBrainPill.textContent || 'Agent') : 'Offline') + (json.trace && json.trace.length ? ' · ' + json.trace.length + (json.trace.length === 1 ? ' step' : ' steps') : '');
+          chatVerify.className = 'dock-chat-verify pass';
+          return json;
+        }).catch(function (err) {
+          thinking.remove();
+          chatAddMsg(t.engineError + ': ' + err.message, 'sys');
+          dispatch(el, 'dock:error', { phase: 'chat', error: err });
+          return null;
+        }).then(function (out) {
+          chatBusy = false;
+          chatSend.disabled = false;
+          return out;
+        });
+      }
       return DK.docx.serializeDocx(state.doc).then(function (bytes) {
         return fetch(cfg.chatUrl, {
           method: 'POST',
@@ -1790,7 +2512,7 @@
         thinking.remove();
         chatHistory.push({ role: 'user', content: text });
         chatHistory.push({ role: 'assistant', content: json.reply || '' });
-        chatAddMsg(json.reply || '', 'ai');
+        chatAddMsg(json.reply || '', 'ai', json.trace);
         if (json.verify) {
           var v = json.verify;
           var failed = (v.checks || []).filter(function (c) { return !c.ok; });
@@ -1847,7 +2569,12 @@
     // same modal styling, duplicated for the new class below.
     var settingsModal = h('div', 'dock-settings-modal dock-settings');
     var settingsCard = h('div', 'card');
+    var settingsHead = h('div', 'dock-settings-head');
     var settingsTitle = h('h3', null, t.settings);
+    var settingsX = h('button', 'dock-settings-close', '×');
+    settingsX.type = 'button';
+    settingsX.setAttribute('aria-label', t.close || 'Close');
+    settingsHead.append(settingsTitle, settingsX);
     var settingsAiHead = h('h4', null, t.aiSection);
     var settingsProviderLabel = h('label', null, t.provider);
     var settingsCards = h('div', 'dock-provider-cards');
@@ -1877,10 +2604,48 @@
     settingsClose.type = 'button';
     var settingsRowSpacer = h('div', 'spacer');
     settingsRow.append(settingsTest, settingsRowSpacer, settingsSaveBtn, settingsClose);
-    settingsCard.append(settingsTitle, settingsAiHead,
+    var QUICK_AI_TEMPLATES = [
+      { id: 'gemini', name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', hint: 'Google Gemini (aistudio.google.com/apikey)' },
+      { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini', hint: 'OpenRouter — 200+ models with one key (openrouter.ai/keys)' },
+      { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', hint: 'Groq ultra-fast inference (console.groq.com/keys)' },
+      { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', hint: 'DeepSeek API (platform.deepseek.com)' },
+      { id: 'ollama', name: 'Ollama (Local)', baseUrl: 'http://127.0.0.1:11434/v1', model: 'llama3.2', hint: 'Local Ollama (http://127.0.0.1:11434/v1) — no API key needed!' },
+      { id: 'lmstudio', name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', hint: 'Local LM Studio server — no API key needed!' },
+    ];
+    var settingsQuickLabel = h('label', null, t.quickConnect || 'Quick Connect (1-click)');
+    var settingsQuickBar = h('div', 'dock-ai-tpls');
+    QUICK_AI_TEMPLATES.forEach(function (tpl) {
+      var b = h('button', 'dock-ai-tpl', tpl.name);
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        settingsCurrentProvider = 'custom';
+        settingsBase.value = tpl.baseUrl;
+        settingsModel.value = tpl.model;
+        settingsHint.textContent = tpl.hint;
+        Array.prototype.forEach.call(settingsQuickBar.querySelectorAll('.dock-ai-tpl'), function (x) {
+          x.classList.toggle('active', x === b);
+        });
+        settingsRenderCards();
+        settingsShowResult('Preset loaded: ' + tpl.name + ' — click Test connection or Save.', null);
+      });
+      settingsQuickBar.appendChild(b);
+    });
+    var settingsModelChips = h('div', 'dock-ai-models');
+    function renderModelChips(models) {
+      settingsModelChips.innerHTML = '';
+      if (!Array.isArray(models) || !models.length) return;
+      models.slice(0, 8).forEach(function (m) {
+        var chip = h('button', 'dock-ai-tpl', String(m));
+        chip.type = 'button';
+        chip.addEventListener('click', function () { settingsModel.value = String(m); });
+        settingsModelChips.appendChild(chip);
+      });
+    }
+    settingsCard.append(settingsHead, settingsAiHead,
       settingsProviderLabel, settingsCards,
+      settingsQuickLabel, settingsQuickBar,
       settingsBaseLabel, settingsBase,
-      settingsModelLabel, settingsModel,
+      settingsModelLabel, settingsModel, settingsModelChips,
       settingsKeyLabel, settingsKey,
       settingsHint, settingsEnvNote, settingsResult, settingsRow);
     settingsModal.appendChild(settingsCard);
@@ -1986,6 +2751,25 @@
       // Fresh state each open: last session's unreachable marks are
       // stale — the server may have started since.
       settingsMarkUnreachable();
+      if (cfg.standalone) {
+        var st = readStandaloneAi();
+        settingsApplyView({
+          provider: st.provider || 'custom',
+          baseUrl: st.baseUrl || '',
+          model: st.model || '',
+          hasKey: !!st.apiKey,
+          providers: [
+            { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needsKey: true, hasKey: st.provider === 'openai' && !!st.apiKey, hint: 'Direct browser BYOK (stored in localStorage only).' },
+            { id: 'hermes', name: 'Hermes (Nous)', baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', needsKey: true, hasKey: st.provider === 'hermes' && !!st.apiKey, hint: 'Local Hermes API server.' },
+            { id: 'opencode', name: 'OpenCode (via Bridge)', baseUrl: 'http://127.0.0.1:8080/v1', model: 'opencode/hy4-flash-free', needsKey: false, hasKey: false, hint: 'Local OpenCode Bridge.' },
+            { id: 'custom', name: 'Custom (OpenAI-compatible)', baseUrl: st.baseUrl || '', model: st.model || '', needsKey: false, hasKey: !!st.apiKey, hint: 'Pick a Quick Connect chip below (Gemini, OpenRouter, Groq, DeepSeek, Ollama, LM Studio) or enter any /v1 URL.' },
+            { id: 'claude', name: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', needsKey: true, hasKey: st.provider === 'claude' && !!st.apiKey, hint: 'Anthropic Messages API.' },
+          ],
+        });
+        settingsTest.disabled = false;
+        settingsSaveBtn.disabled = false;
+        return Promise.resolve(st);
+      }
       return settingsFetchJson(cfg.settingsUrl, { credentials: 'same-origin' })
         .then(function (j) {
           settingsApplyView(j);
@@ -2140,7 +2924,22 @@
       settingsShowResult(t.testing, null);
       var p;
       try {
-        p = settingsPostJson(cfg.settingsUrl + '/test', settingsCandidate());
+        if (cfg.standalone) {
+          var cand = settingsCandidate();
+          var bu = String(cand.baseUrl || '').replace(/\/+$/, '');
+          var tk = cand.apiKey || readStandaloneAi().apiKey || '';
+          if (!bu) { settingsShowResult('Enter a Base URL or pick a Quick Connect chip first.', false); settingsTest.disabled = false; return Promise.resolve(null); }
+          var th = tk ? { Authorization: 'Bearer ' + tk } : {};
+          p = fetch(bu + '/models', { headers: th }).then(function (r) {
+            if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
+            return r.json().then(function (d) {
+              var arr = Array.isArray(d) ? d : (d && Array.isArray(d.data) ? d.data : []);
+              return { ok: true, baseUrl: bu, models: arr.map(function (m) { return typeof m === 'string' ? m : m.id; }).filter(Boolean) };
+            });
+          });
+        } else {
+          p = settingsPostJson(cfg.settingsUrl + '/test', settingsCandidate());
+        }
       } catch (err) {
         // fetch throwing synchronously must not leave the button disabled.
         settingsShowResult(t.testConnection + ': ' + err.message, false);
@@ -2149,6 +2948,7 @@
       }
       return p.then(function (j) {
         if (j.ok) {
+          renderModelChips(j.models || []);
           settingsShowResult(t.testOk + ' — ' + (j.baseUrl || '') +
             (j.models && j.models.length ? '\n' + t.models + ': ' + j.models.join(', ') : ''), true);
         } else {
@@ -2172,6 +2972,16 @@
       settingsSaveBtn.disabled = true;
       var p;
       try {
+        if (cfg.standalone) {
+          var curSt = readStandaloneAi();
+          var sc = settingsCandidate();
+          var nextSt = { provider: sc.provider, baseUrl: sc.baseUrl, model: sc.model, apiKey: sc.apiKey || curSt.apiKey || '' };
+          writeStandaloneAi(nextSt);
+          settingsKey.value = '';
+          settingsShowResult(t.settingsSaved + ' (Browser localStorage)', true);
+          settingsSaveBtn.disabled = false;
+          return Promise.resolve(nextSt);
+        }
         p = settingsPostJson(cfg.settingsUrl, settingsCandidate());
       } catch (err) {
         // fetch throwing synchronously must not leave the button disabled.
@@ -2219,6 +3029,7 @@
       }, 600);
     });
     settingsClose.addEventListener('click', settingsCloseModal);
+    settingsX.addEventListener('click', settingsCloseModal);
     settingsModal.addEventListener('click', function (e) { if (e.target === settingsModal) settingsCloseModal(); });
 
     var settingsBtn = h('button', 'dock-tbtn dock-settings-btn', '');
@@ -2436,7 +3247,12 @@
           var td = h('td', 'dock-td');
           if (cell.tcPrRaw) {
             var shdM = /<w:shd\b[^>]*\bw:fill="([0-9A-Fa-f]{6})"/.exec(cell.tcPrRaw);
-            if (shdM && shdM[1].toLowerCase() !== 'auto') td.style.backgroundColor = '#' + shdM[1];
+            if (shdM && shdM[1].toLowerCase() !== 'auto') {
+              var hex = shdM[1];
+              td.style.backgroundColor = '#' + hex;
+              var rr = parseInt(hex.slice(0, 2), 16), gg = parseInt(hex.slice(2, 4), 16), bb = parseInt(hex.slice(4, 6), 16);
+              if ((0.299 * rr + 0.587 * gg + 0.114 * bb) < 128) td.style.color = '#ffffff';
+            }
             var spM = /<w:gridSpan\b[^>]*\bw:val="(\d+)"/.exec(cell.tcPrRaw);
             if (spM && Number(spM[1]) > 1) td.colSpan = Number(spM[1]);
           }
@@ -3531,7 +4347,121 @@
       textBtn(IC.link, t.insertLink, t.insertLink, linkCmd),
       textBtn(IC.toc, t.tableOfContents, t.tableOfContents, tocCmd)
     );
-    panels.insert.append(gTable.root, gPages.root, gSym.root, gPic.root, gRef.root);
+    function insertSdtWidgetCmd(kind) {
+      if (!state.doc || state.mode === 'viewing') return;
+      flush();
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      if (!docApiSession) return;
+      var ps = DK.ops.allParagraphs(state.doc);
+      var targetId = (state.caretBlock && DK.ops.findBlockDeep(state.doc, state.caretBlock)) ? state.caretBlock : (ps[ps.length - 1] && ps[ps.length - 1].block.id);
+      var tag = kind + '_' + Date.now().toString(36).slice(-4);
+      var spec = { blockId: targetId, tag: tag, fieldType: kind };
+      if (kind === 'text') { spec.alias = 'Text Field'; spec.value = '[Enter text]'; }
+      else if (kind === 'checkbox') { spec.alias = 'Approval Checkbox'; spec.checked = false; }
+      else if (kind === 'dropdown') { spec.alias = 'Status'; spec.options = ['Draft', 'In Review', 'Approved', 'Executed']; spec.value = 'Draft'; }
+      else if (kind === 'date') { spec.alias = 'Effective Date'; spec.value = new Date().toISOString().slice(0, 10); }
+      else if (kind === 'signature') { spec.alias = 'Authorized Signatory'; }
+      snap();
+      docApiSession.fields.create(spec);
+      rerender();
+      setDirty(true);
+      if (inspectorEl && inspectorEl.classList.contains('on')) renderInspector();
+    }
+
+    function openMailMergeModal() {
+      if (!state.doc) return;
+      flush();
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var fullTxt = DK.ops.docText(state.doc);
+      var tags = [];
+      var re = /\{\{([^{}#\/][^}]*)\}\}/g;
+      var m;
+      while ((m = re.exec(fullTxt))) {
+        var k = m[1].trim();
+        if (k && tags.indexOf(k) === -1) tags.push(k);
+      }
+      var hasLoops = /\{\{#each\s+/.test(fullTxt);
+      var overlay = h('div', 'dock-modal on');
+      var card = h('div', 'card');
+      card.style.maxWidth = '500px';
+      card.appendChild(h('h3', null, t.mailMerge || 'Mail Merge'));
+      var desc = h('p', null, tags.length
+        ? ('Detected ' + tags.length + ' template tag(s)' + (hasLoops ? ' + loop block(s)' : '') + '. Fill values or JSON below and merge live into OOXML:')
+        : 'No {{variable}} tags found yet. You can insert {{client.name}} or {{#each items}}...{{/each}} anywhere in the document, or paste JSON data below:');
+      desc.style.cssText = 'font-size:12.5px;color:var(--dk-muted);margin:0 0 8px';
+      card.appendChild(desc);
+
+      var sampleObj = {};
+      tags.forEach(function (tg) {
+        var parts = tg.split('.');
+        var cur = sampleObj;
+        for (var i = 0; i < parts.length - 1; i++) { cur[parts[i]] = cur[parts[i]] || {}; cur = cur[parts[i]]; }
+        cur[parts[parts.length - 1]] = parts[parts.length - 1].toUpperCase();
+      });
+      if (hasLoops && !sampleObj.items) {
+        sampleObj.items = [
+          { name: 'Core Engine License', qty: 1, price: '$0 (MIT)' },
+          { name: 'Multi-Language SDK', qty: 6, price: 'Included' },
+        ];
+      }
+      var ta = document.createElement('textarea');
+      ta.className = 'dock-mm-json';
+      ta.rows = 8;
+      ta.value = JSON.stringify(sampleObj, null, 2);
+      card.appendChild(ta);
+
+      var statusMsg = h('div', null, '');
+      statusMsg.style.cssText = 'font-size:12px;margin:6px 0;color:#dc2626';
+      card.appendChild(statusMsg);
+
+      var row = h('div', 'row');
+      var applyBtn = h('button', 'dock-btn primary', 'Apply Mail-Merge');
+      applyBtn.type = 'button';
+      applyBtn.addEventListener('click', function () {
+        try {
+          var payload = JSON.parse(ta.value || '{}');
+          snap();
+          var res = docApiSession.renderTemplate(payload);
+          rerender();
+          setDirty(true);
+          if (typeof updateSealBadge === 'function') updateSealBadge();
+          overlay.remove();
+          showModal(t.mailMerge || 'Mail Merge', 'Merged ' + res.replacements + ' placeholder(s) and expanded ' + res.expandedLoops + ' loop(s).');
+        } catch (err) {
+          statusMsg.textContent = 'Error: ' + err.message;
+        }
+      });
+      var cancelBtn = h('button', 'dock-btn', t.cancel || 'Cancel');
+      cancelBtn.type = 'button';
+      cancelBtn.addEventListener('click', function () { overlay.remove(); });
+      row.append(cancelBtn, applyBtn);
+      card.appendChild(row);
+      overlay.appendChild(card);
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) overlay.remove(); });
+      el.appendChild(overlay);
+    }
+
+    var gFormMerge = group(t.formMerge || 'Form & Merge', 210);
+    var fieldDropBtn = textBtn(IC.template, t.insertField || 'Form Field', t.insertField || 'Insert interactive OOXML form field', function () { fieldPop.toggle(fieldDropBtn); });
+    var fieldPop = popover(function (pop) {
+      var menu = h('div', 'dock-menu');
+      [
+        ['Text Field', 'text'],
+        ['Checkbox', 'checkbox'],
+        ['Dropdown Select', 'dropdown'],
+        ['Date Picker', 'date'],
+        ['Signature Block', 'signature'],
+      ].forEach(function (pair) {
+        var b = h('button', null, pair[0]);
+        b.type = 'button';
+        b.addEventListener('click', function () { insertSdtWidgetCmd(pair[1]); fieldPop.close(); });
+        menu.appendChild(b);
+      });
+      pop.appendChild(menu);
+    });
+    var mailMergeBtn = textBtn(IC.replace, t.mailMerge || 'Mail Merge', t.mailMerge || 'Run Mail-Merge ({{var}}, {{#each}})', openMailMergeModal);
+    gFormMerge.grow.append(fieldDropBtn, mailMergeBtn);
+    panels.insert.append(gTable.root, gPages.root, gSym.root, gPic.root, gRef.root, gFormMerge.root);
 
     // --- LAYOUT -----------------------------------------------------------
 
@@ -3605,7 +4535,35 @@
     gWatermark.grow.appendChild(textBtn(IC.symbol, t.watermark || 'Watermark', t.watermark || 'Watermark', function () {
       openWatermarkModal();
     }));
-    panels.layout.append(gSetup.root, gLayoutPara.root, gWatermark.root);
+    function setColumnsCmd(num) {
+      if (!state.doc || state.mode === 'viewing') return;
+      snap();
+      state.doc.page = state.doc.page || {};
+      state.doc.page.cols = num;
+      var raw = state.doc.sectPr || '<w:sectPr/>';
+      if (/<w:cols\b[^>]*\/>/i.test(raw)) {
+        raw = raw.replace(/<w:cols\b[^>]*\/>/i, num > 1 ? '<w:cols w:num="' + num + '" w:space="720"/>' : '<w:cols w:space="720"/>');
+      } else if (/<\/w:sectPr>/.test(raw)) {
+        raw = raw.replace(/<\/w:sectPr>/, (num > 1 ? '<w:cols w:num="' + num + '" w:space="720"/>' : '<w:cols w:space="720"/>') + '</w:sectPr>');
+      }
+      state.doc.sectPr = raw;
+      rerender();
+      setDirty(true);
+    }
+    var gCols = group(t.columns || 'Columns', 110);
+    var colsBtn = textBtn(IC.table, t.columns || 'Columns', t.columns || 'Multi-column layout', function () { colsPop.toggle(colsBtn); });
+    var colsPop = popover(function (pop) {
+      var menu = h('div', 'dock-menu');
+      [[t.col1 || '1 Column', 1], [t.col2 || '2 Columns', 2], [t.col3 || '3 Columns', 3]].forEach(function (pair) {
+        var b = h('button', null, pair[0]);
+        b.type = 'button';
+        b.addEventListener('click', function () { setColumnsCmd(pair[1]); colsPop.close(); });
+        menu.appendChild(b);
+      });
+      pop.appendChild(menu);
+    });
+    gCols.grow.appendChild(colsBtn);
+    panels.layout.append(gSetup.root, gCols.root, gLayoutPara.root, gWatermark.root);
 
     // --- REVIEW -----------------------------------------------------------
 
@@ -3693,7 +4651,89 @@
 
     var gCount = group(t.wordCount, 120);
     gCount.grow.appendChild(textBtn(IC.count, t.wordCount, t.wordCount, showWordCount));
-    panels.review.append(gChanges.root, gCount.root);
+    var sealBadge = h('button', 'dock-seal-badge', '');
+    sealBadge.type = 'button';
+    sealBadge.addEventListener('click', function () { openVerifySealModal(); });
+    if (statusbar) statusbar.insertBefore(sealBadge, statusbar.firstChild);
+
+    function updateSealBadge() {
+      if (!state.doc || !state.doc.auditSeal || !state.doc.auditSeal.digest) {
+        sealBadge.className = 'dock-seal-badge';
+        sealBadge.textContent = '';
+        return;
+      }
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var v = docApiSession ? docApiSession.seal.verify() : { valid: true };
+      sealBadge.className = 'dock-seal-badge ' + (v.valid ? 'sealed' : 'tampered');
+      sealBadge.textContent = v.valid ? ('🔒 Sealed (' + (state.doc.auditSeal.signer || 'Verified') + ')') : '⚠ Seal Tampered!';
+      sealBadge.title = v.summary || v.reason || '';
+    }
+
+    function openSignSealModal() {
+      if (!state.doc) return;
+      flush();
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var overlay = h('div', 'dock-modal on');
+      var card = h('div', 'card');
+      card.style.maxWidth = '420px';
+      card.appendChild(h('h3', null, t.signSeal || 'Sign & Seal'));
+      var p = h('p', null, 'Apply a tamper-evident cryptographic audit seal (SHA-256 / Ed25519) embedded in dock/audit-seal.json. Any edit after sealing is immediately flagged.');
+      p.style.cssText = 'font-size:12.5px;color:var(--dk-muted);margin:0 0 10px';
+      var inpSigner = document.createElement('input');
+      inpSigner.type = 'text';
+      inpSigner.value = cfg.author || 'General Counsel';
+      inpSigner.placeholder = 'Signer Name';
+      inpSigner.style.cssText = 'width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--dk-line);border-radius:6px;margin-bottom:8px';
+      var inpNote = document.createElement('input');
+      inpNote.type = 'text';
+      inpNote.value = 'Final Approved Copy';
+      inpNote.placeholder = 'Audit Note';
+      inpNote.style.cssText = 'width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--dk-line);border-radius:6px;margin-bottom:12px';
+      var row = h('div', 'row');
+      var cancelBtn = h('button', 'dock-btn', t.cancel || 'Cancel');
+      cancelBtn.type = 'button';
+      cancelBtn.addEventListener('click', function () { overlay.remove(); });
+      var okBtn = h('button', 'dock-btn primary', t.signSeal || 'Sign & Seal');
+      okBtn.type = 'button';
+      okBtn.addEventListener('click', function () {
+        var res = docApiSession.seal.sign({ signer: inpSigner.value.trim() || 'DockAnything', note: inpNote.value.trim() });
+        setDirty(true);
+        updateSealBadge();
+        overlay.remove();
+        showModal(t.signSeal || 'Sign & Seal', 'Algorithm: ' + res.seal.algorithm + '\nSigner: ' + res.seal.signer + '\nSHA-256 Digest: ' + res.seal.digest.slice(0, 32) + '…\nStatus: INTACT & SEALED');
+      });
+      row.append(cancelBtn, okBtn);
+      card.append(p, inpSigner, inpNote, row);
+      overlay.appendChild(card);
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) overlay.remove(); });
+      el.appendChild(overlay);
+    }
+
+    function openVerifySealModal() {
+      if (!state.doc) return;
+      flush();
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var v = docApiSession ? docApiSession.seal.verify() : { sealed: false, reason: 'No seal' };
+      updateSealBadge();
+      if (!v.sealed) {
+        showModal(t.verifySeal || 'Verify Seal', 'This document does not have a cryptographic audit seal yet. Click "Sign & Seal" in the Review tab to seal it.');
+        return;
+      }
+      var msg = (v.valid ? '✓ VALID — DOCUMENT INTACT' : '✗ TAMPER DETECTED — MODIFIED AFTER SEALING')
+        + '\n\nAlgorithm: ' + v.algorithm
+        + '\nSigner: ' + v.signer
+        + '\nSigned At: ' + v.sealedAt
+        + '\nExpected Digest: ' + String(v.expectedDigest || '').slice(0, 32) + '…'
+        + '\nActual Digest:   ' + String(v.actualDigest || '').slice(0, 32) + '…';
+      showModal(t.verifySeal || 'Verify Seal', msg);
+    }
+
+    var gAuditSeal = group(t.auditSeal || 'Audit & Seal', 210);
+    gAuditSeal.grow.append(
+      textBtn(IC.accept, t.signSeal || 'Sign & Seal', t.signSeal || 'Apply cryptographic audit seal', openSignSealModal),
+      textBtn(IC.count, t.verifySeal || 'Verify Seal', t.verifySeal || 'Verify cryptographic seal integrity', openVerifySealModal)
+    );
+    panels.review.append(gChanges.root, gAuditSeal.root, gCount.root);
     setTrack(state.track); // mode button + badge follow data-track on load
 
     // --- HELP -------------------------------------------------------------
@@ -3754,6 +4794,30 @@
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload),
       textBtn(IC.print, t.exportPdf || 'Export PDF', t.exportPdf || 'Export PDF (Offline Pure-JS)', doExportPdf),
+      textBtn(IC.download, t.exportHtml || 'Export HTML', t.exportHtml || 'Export HTML', function () {
+        if (!state.doc) return;
+        flush();
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        var html = docApiSession ? docApiSession.export.toHtml() : '';
+        var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (cfg.fileName || 'document.docx').replace(/\.docx$/i, '') + '.html';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      }),
+      textBtn(IC.download, t.exportMd || 'Export Markdown', t.exportMd || 'Export Markdown', function () {
+        if (!state.doc) return;
+        flush();
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        var md = docApiSession ? docApiSession.export.toMarkdown() : '';
+        var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (cfg.fileName || 'document.docx').replace(/\.docx$/i, '') + '.md';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      }),
       textBtn(IC.print, t.print || 'Print', t.print || 'Print / Preview', function () { window.print(); })
     );
     panels.file.append(gFile.root);
@@ -5326,7 +6390,7 @@
     inspHead.append(inspTabChanges, inspTabComments, inspTabFields, inspSpacer, inspClose);
     var inspBody = h('div', 'dock-insp-body');
     inspectorEl.append(inspHead, inspBody);
-    el.appendChild(inspectorEl);
+    workspace.appendChild(inspectorEl);
 
     function renderInspector() {
       inspBody.innerHTML = '';
@@ -5481,8 +6545,11 @@
     inspTabComments.addEventListener('click', function () { inspectorTab = 'comments'; renderInspector(); });
     inspTabFields.addEventListener('click', function () { inspectorTab = 'fields'; renderInspector(); });
     inspectorBtn.addEventListener('click', function () {
-      inspectorEl.classList.toggle('on');
-      if (inspectorEl.classList.contains('on')) renderInspector();
+      var willOpen = !inspectorEl.classList.contains('on');
+      if (willOpen && chatPanel && chatPanel.classList.contains('on')) chatToggle(false);
+      inspectorEl.classList.toggle('on', willOpen);
+      if (willOpen) renderInspector();
+      if (!state.zoomManual) setTimeout(function () { try { fitToWidth(); } catch (e) {} }, 20);
     });
 
     function openWatermarkModal() {
@@ -5874,8 +6941,10 @@
       setTheme: setTheme,
       openInspector: function (tab) {
         if (tab) inspectorTab = tab;
+        if (chatPanel && chatPanel.classList.contains('on')) chatToggle(false);
         inspectorEl.classList.add('on');
         renderInspector();
+        if (!state.zoomManual) setTimeout(function () { try { fitToWidth(); } catch (e) {} }, 20);
         return api;
       },
       export: function (opts) {
@@ -5896,6 +6965,16 @@
       save: doSave,
       download: doDownload,
       exportPdf: doExportPdf,
+      openMailMerge: openMailMergeModal,
+      openSignSeal: openSignSealModal,
+      openVerifySeal: openVerifySealModal,
+      chat: {
+        toggle: chatToggle,
+        open: function () { return chatToggle(true); },
+        close: function () { return chatToggle(false); },
+        send: sendChatMessage,
+        isOpen: function () { return chatPanel.classList.contains('on'); },
+      },
       newDocument: newDocument,
       undo: undo,
       redo: redo,

@@ -28,7 +28,7 @@ server/rpc.js             Container-free JSON-RPC 2.0 engine bridge (`dock rpc`)
 index.js / index.mjs      Headless Node/TS SDK + AI Agent Toolkit
 sdk/                      Zero-dependency SDKs: Python, Ruby, Java, PHP, Go, Rust
 dist/dock-anything.standalone.js  Single-file zero-server browser editor (122.7 KB gzip)
-server/mcp.js             MCP server (JSON-RPC over stdio, 28 tools)
+server/mcp.js             MCP server (JSON-RPC over stdio, 35 tools + resources + prompts)
 server/http.js            reference HTTP server + demo
 lib/goal.js               goal loop: generate → verify → fix → verify
 lib/proof.js              proof chain: provenance for numbers and clauses
@@ -185,7 +185,10 @@ cd dock-anything
 npm link                      # registers `dock` (or: ln -s "$PWD/bin/dock.js" ~/.local/bin/dock)
 
 dock serve 8000               # demo editor → http://127.0.0.1:8000
-dock mcp ~/docs               # MCP server for AI agents
+dock mcp ~/docs               # MCP server for AI agents (use --hermes for Hermes YAML config)
+dock doctor                   # Zero-dep environment & AI readiness check
+dock pdf contract.docx --native # Pure-JS offline PDF 1.4 export
+dock seal contract.docx --signer "Legal" && dock verify-seal contract.docx
 dock build                    # landing page → docs/
 dock new notes.docx "Notes"   # create a document
 dock check notes.docx         # structure report
@@ -297,6 +300,8 @@ footers and footnotes are not searched yet.
 - **Tracked changes**: `w:ins`/`w:del` with author + date, accept/reject flow.
 
 ## AI chat while editing
+
+**Hermes-grade Agentic AI Chat:** multi-turn native tool calling (OpenAI/Hermes/Ollama/Gemini/OpenRouter/Groq/DeepSeek `tool_calls` + Anthropic Claude `tool_use`), autonomous `verifyDoc` self-repair loop, collapsible step-trace accordions, compound multi-step offline intents, and 6 one-click Quick-Connect templates.
 
 The editor has an **AI Chat** sidebar, and the same chat is available from the
 CLI and the API:
@@ -588,7 +593,7 @@ node server/mcp.js                                  # stdio
 DOCK_WORKSPACE=/path/to/docs node server/mcp.js     # restrict file access
 ```
 
-Register with Hermes:
+Print ready-to-paste Hermes config (`dock mcp --hermes`) or register directly in `~/.hermes/config.yaml`:
 
 ```bash
 hermes mcp add dock-anything --command node --args /path/to/server/mcp.js
@@ -627,6 +632,13 @@ Any MCP client (Claude Code, opencode, Cursor):
 | `dock_set_page` | margins, orientation, Letter/A4 |
 | `dock_review` | accept or reject tracked changes |
 | `dock_chat` | AI chat with an open document |
+| `dock_mail_merge` | Render `{{var}}`, `{{#each}}`, `{{#if}}` templates into a merged DOCX |
+| `dock_seal_sign` | Apply tamper-evident Ed25519 + SHA-256 audit seal inside the DOCX |
+| `dock_seal_verify` | Verify cryptographic seal integrity & signature authenticity |
+| `dock_export_pdf` | Export Pure-JS offline PDF 1.4 (zero LibreOffice, zero Docker) |
+| `dock_watermark` | Set or remove Word-compatible OOXML page watermark |
+| `dock_field` | List, create, fill, sign, or lock interactive OOXML Content Controls (SDT) |
+| `dock_compare` | Generate native Word Redline DOCX (`<w:ins>` / `<w:del>`) from two versions |
 | `dock_negotiate` | two agents redline two drafts inside human bounds |
 | `dock_board` | editorial board review (drafter, fact, legal, style) |
 | `dock_bind` / `dock_refresh` | bind a block to a data source / refresh + re-verify |
@@ -883,7 +895,7 @@ not copied from an older README.
 |---|---|---|
 | engine | 79/79 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace, marker preservation, Find/Replace-All agreement) |
 | import | 27/27 | universal import: pdf/docx/odt/rtf/doc/txt/md/csv/html, format sniffing, verify gate, no file on FAIL |
-| MCP | 82/82 | real JSON-RPC, 27 tools, persisted Word edits |
+| MCP | 100/100 | real JSON-RPC, 35 tools + resources + prompts, Mail-Merge, Ed25519 Seal, Offline PDF, Redline Compare |
 | API (REST) | 35/35 | render/convert/batch/chat/goal/bind/refresh/import/settings + tenant auth |
 | CLI | 19/19 | generate/verify/goal/board/keys/embed/import/ai/update and friends |
 | goal | 14/14 | goal loop: generate → verify → fix → verify |

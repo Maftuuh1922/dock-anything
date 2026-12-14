@@ -523,6 +523,111 @@ const TOOLS = [
       required: ['id', 'op'],
     },
   },
+  {
+    name: 'dock_mail_merge',
+    description: 'Run Mail-Merge template rendering ({{var}}, {{#each items}}...{{/each}}, {{#if cond}}...{{/if}}) on an open document or workspace DOCX file.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id (provide either id or file)' },
+        file: { type: 'string', description: 'Path to template DOCX inside workspace (if not already open)' },
+        data: { type: 'object', description: 'JSON object with template values, arrays, and conditionals' },
+        out: { type: 'string', description: 'Optional output DOCX path inside workspace (saves merged result)' },
+        keep_unresolved: { type: 'boolean', description: 'Keep unmatched {{tags}} instead of blanking them (default false)' },
+      },
+      required: ['data'],
+    },
+  },
+  {
+    name: 'dock_seal_sign',
+    description: 'Apply a tamper-evident Ed25519 + SHA-256 cryptographic audit seal inside a DOCX (customXml/dock-seal.json).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id (provide either id or file)' },
+        file: { type: 'string', description: 'Path to DOCX inside workspace' },
+        signer: { type: 'string', description: 'Signer identity (e.g. "Hermes Legal Agent" or "PT Nusantara Legal")' },
+        note: { type: 'string', description: 'Optional audit note recorded in the seal' },
+        out: { type: 'string', description: 'Optional output DOCX path (defaults to saving file in place when file is passed)' },
+      },
+    },
+  },
+  {
+    name: 'dock_seal_verify',
+    description: 'Verify the Ed25519 + SHA-256 cryptographic audit seal of a DOCX to confirm whether content is intact or tampered.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id (provide either id or file)' },
+        file: { type: 'string', description: 'Path to DOCX inside workspace' },
+      },
+    },
+  },
+  {
+    name: 'dock_export_pdf',
+    description: 'Export a DOCX to a real PDF 1.4 file completely offline using DockAnything Pure-JS PDF engine (zero LibreOffice, zero Docker).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id (provide either id or file)' },
+        file: { type: 'string', description: 'Path to DOCX inside workspace' },
+        out: { type: 'string', description: 'Output PDF path inside workspace (default: replaces .docx with .pdf)' },
+        title: { type: 'string', description: 'Optional PDF metadata title' },
+        author: { type: 'string', description: 'Optional PDF metadata author' },
+      },
+    },
+  },
+  {
+    name: 'dock_watermark',
+    description: 'Set or remove a Word-compatible OOXML page watermark (e.g. CONFIDENTIAL, DRAFT, APPROVED) on an open document.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id' },
+        text: { type: 'string', description: 'Watermark text (required unless remove=true)' },
+        remove: { type: 'boolean', description: 'Set true to remove the watermark' },
+        color: { type: 'string', description: 'Hex color (default #94a3b8)' },
+        opacity: { type: 'number', description: 'Opacity 0.05..0.9 (default 0.22)' },
+        diagonal: { type: 'boolean', description: 'Diagonal angle (default true)' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'dock_field',
+    description: 'Manage interactive OOXML Content Control (SDT) form fields: text, checkbox, dropdown, date, and signature blocks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id' },
+        action: { type: 'string', enum: ['list', 'create', 'set', 'lock'], description: 'Operation to perform on fields' },
+        tag: { type: 'string', description: 'Field tag identifier (required for create/set/lock)' },
+        alias: { type: 'string', description: 'Human-readable field label' },
+        field_type: { type: 'string', enum: ['text', 'checkbox', 'dropdown', 'date', 'signature'], description: 'Field type (for create)' },
+        block_id: { type: 'string', description: 'Target paragraph block id (defaults to last paragraph for create)' },
+        value: { type: 'string', description: 'Field text/date/dropdown value' },
+        checked: { type: 'boolean', description: 'Checkbox checked state' },
+        options: { type: 'array', items: { type: 'string' }, description: 'Dropdown choices' },
+        signer: { type: 'string', description: 'Signer name for signature fields' },
+        locked: { type: 'boolean', description: 'Lock state (for action=lock, default true)' },
+      },
+      required: ['id', 'action'],
+    },
+  },
+  {
+    name: 'dock_compare',
+    description: 'Compare two DOCX files and generate a real Word Redline DOCX with native <w:ins> / <w:del> tracked changes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        base_file: { type: 'string', description: 'Original/base DOCX path inside workspace' },
+        revised_file: { type: 'string', description: 'Revised DOCX path inside workspace' },
+        out: { type: 'string', description: 'Output redline DOCX path inside workspace' },
+        author: { type: 'string', description: 'Author attribution for redline marks (default: DockAnything Compare)' },
+      },
+      required: ['base_file', 'revised_file', 'out'],
+    },
+  },
 ];
 
 // --- tool execution ----------------------------------------------------------
@@ -993,6 +1098,225 @@ async function callTool(name, args) {
       if (s.revision !== beforeRev) entry.dirty = true;
       return res;
     }
+    case 'dock_mail_merge': {
+      let entry = null;
+      let doc = null;
+      if (args.id) {
+        entry = requireDoc(args.id);
+        doc = entry.doc;
+      } else if (args.file) {
+        const abs = workspacePath(args.file);
+        doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(abs)));
+      } else {
+        throw new Error('dock_mail_merge requires either id or file');
+      }
+      const sess = DK.api.wrap(doc, { author: 'hermes-mcp' });
+      const rep = sess.renderTemplate(args.data || {}, { keepUnresolved: Boolean(args.keep_unresolved) });
+      if (entry) entry.dirty = true;
+      let savedTo = null;
+      if (args.out) {
+        const outAbs = workspacePath(args.out);
+        fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+        const bytes = await DK.docx.serializeDocx(doc);
+        fs.writeFileSync(outAbs, Buffer.from(bytes));
+        dropOpenForFile(outAbs);
+        savedTo = path.relative(WORKSPACE, outAbs).replace(/\\/g, '/');
+      } else if (!entry && args.file) {
+        const abs = workspacePath(args.file);
+        const bytes = await DK.docx.serializeDocx(doc);
+        fs.writeFileSync(abs, Buffer.from(bytes));
+        dropOpenForFile(abs);
+        savedTo = path.relative(WORKSPACE, abs).replace(/\\/g, '/');
+      }
+      return {
+        ok: true,
+        id: entry ? entry.id : undefined,
+        replacements: rep.replacements,
+        expanded_loops: rep.expandedLoops,
+        unresolved_tags: rep.unresolvedTags || [],
+        saved_to: savedTo,
+      };
+    }
+    case 'dock_seal_sign': {
+      let entry = null;
+      let doc = null;
+      if (args.id) {
+        entry = requireDoc(args.id);
+        doc = entry.doc;
+      } else if (args.file) {
+        const abs = workspacePath(args.file);
+        doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(abs)));
+      } else {
+        throw new Error('dock_seal_sign requires either id or file');
+      }
+      const signer = String(args.signer || 'Hermes Agent').trim();
+      const note = String(args.note || 'Sealed via DockAnything MCP').trim();
+      const sess = DK.api.wrap(doc, { author: signer });
+      const res = sess.seal.sign({ signer, note });
+      if (entry) entry.dirty = true;
+      let savedTo = null;
+      if (args.out) {
+        const outAbs = workspacePath(args.out);
+        fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+        const bytes = await DK.docx.serializeDocx(doc);
+        fs.writeFileSync(outAbs, Buffer.from(bytes));
+        dropOpenForFile(outAbs);
+        savedTo = path.relative(WORKSPACE, outAbs).replace(/\\/g, '/');
+      } else if (!entry && args.file) {
+        const abs = workspacePath(args.file);
+        const bytes = await DK.docx.serializeDocx(doc);
+        fs.writeFileSync(abs, Buffer.from(bytes));
+        dropOpenForFile(abs);
+        savedTo = path.relative(WORKSPACE, abs).replace(/\\/g, '/');
+      }
+      return {
+        ok: true,
+        sealed: true,
+        id: entry ? entry.id : undefined,
+        signer: res.seal.signer,
+        algorithm: res.seal.algorithm,
+        digest: res.seal.digest,
+        signed_at: res.seal.signedAt,
+        saved_to: savedTo,
+      };
+    }
+    case 'dock_seal_verify': {
+      let doc = null;
+      if (args.id) {
+        doc = requireDoc(args.id).doc;
+      } else if (args.file) {
+        const abs = workspacePath(args.file);
+        doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(abs)));
+      } else {
+        throw new Error('dock_seal_verify requires either id or file');
+      }
+      const ver = DK.api.wrap(doc).seal.verify();
+      return {
+        sealed: Boolean(ver.sealed),
+        valid: Boolean(ver.valid),
+        intact: Boolean(ver.intact),
+        signature_valid: ver.signatureValid !== undefined ? Boolean(ver.signatureValid) : null,
+        signer: ver.signer || null,
+        algorithm: ver.algorithm || null,
+        expected_digest: ver.expectedDigest || null,
+        actual_digest: ver.actualDigest || null,
+        summary: ver.summary || (ver.valid ? 'Seal valid' : (ver.reason || 'Unsealed')),
+      };
+    }
+    case 'dock_export_pdf': {
+      let doc = null;
+      let defaultOut = 'export.pdf';
+      if (args.id) {
+        const entry = requireDoc(args.id);
+        doc = entry.doc;
+        defaultOut = path.relative(WORKSPACE, entry.file).replace(/\.docx$/i, '.pdf');
+      } else if (args.file) {
+        const abs = workspacePath(args.file);
+        doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(abs)));
+        defaultOut = path.relative(WORKSPACE, abs).replace(/\.docx$/i, '.pdf');
+      } else {
+        throw new Error('dock_export_pdf requires either id or file');
+      }
+      const outRel = args.out || defaultOut;
+      const outAbs = workspacePath(outRel);
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      const pdfBytes = DK.api.wrap(doc).export.toPdf({
+        title: args.title || path.basename(outAbs, '.pdf'),
+        author: args.author || 'DockAnything',
+      });
+      fs.writeFileSync(outAbs, Buffer.from(pdfBytes));
+      return {
+        ok: true,
+        file: path.relative(WORKSPACE, outAbs).replace(/\\/g, '/'),
+        bytes: pdfBytes.length,
+        format: 'pdf-1.4',
+        offline: true,
+      };
+    }
+    case 'dock_watermark': {
+      const entry = requireDoc(args.id);
+      const sess = DK.api.wrap(entry.doc, { author: 'hermes-mcp' });
+      if (args.remove) {
+        const res = sess.watermark.remove();
+        entry.dirty = true;
+        return { ok: true, id: entry.id, watermark: null, revision: res.revision };
+      }
+      if (!args.text || !String(args.text).trim()) {
+        throw new Error('dock_watermark needs {text} or {remove: true}');
+      }
+      const res = sess.watermark.set({
+        text: String(args.text).trim(),
+        color: args.color || '#94a3b8',
+        opacity: typeof args.opacity === 'number' ? args.opacity : 0.22,
+        diagonal: args.diagonal !== false,
+      });
+      entry.dirty = true;
+      return { ok: true, id: entry.id, watermark: res.watermark, revision: res.revision };
+    }
+    case 'dock_field': {
+      const entry = requireDoc(args.id);
+      const sess = DK.api.wrap(entry.doc, { author: 'hermes-mcp' });
+      const action = String(args.action || 'list');
+      if (action === 'list') {
+        return { id: entry.id, fields: sess.fields.list() };
+      }
+      if (action === 'create') {
+        const paras = DK.ops.allParagraphs(entry.doc);
+        const targetId = args.block_id || (paras[paras.length - 1] && paras[paras.length - 1].block.id);
+        if (!targetId) throw new Error('dock_field create: document has no paragraphs');
+        const tag = String(args.tag || ('fld_' + Date.now().toString(36)));
+        const ft = args.field_type || 'text';
+        const res = sess.fields.create({
+          blockId: targetId,
+          tag,
+          alias: args.alias || tag,
+          fieldType: ft,
+          value: args.value,
+          checked: args.checked,
+          options: args.options,
+        });
+        if (ft === 'signature' && args.signer) sess.fields.set(tag, { signer: args.signer });
+        entry.dirty = true;
+        return { ok: true, id: entry.id, tag, field_type: ft, revision: res.revision };
+      }
+      if (action === 'set') {
+        if (!args.tag) throw new Error('dock_field set requires {tag}');
+        const val = args.signer ? { signer: args.signer } : (args.checked !== undefined ? Boolean(args.checked) : args.value);
+        const res = sess.fields.set(args.tag, val);
+        entry.dirty = true;
+        return { ok: true, id: entry.id, tag: args.tag, revision: res.revision };
+      }
+      if (action === 'lock') {
+        if (!args.tag) throw new Error('dock_field lock requires {tag}');
+        const res = sess.fields.lock(args.tag, args.locked !== false);
+        entry.dirty = true;
+        return { ok: true, id: entry.id, tag: args.tag, locked: args.locked !== false, revision: res.revision };
+      }
+      throw new Error('dock_field: unknown action ' + action);
+    }
+    case 'dock_compare': {
+      if (!args.base_file || !args.revised_file || !args.out) {
+        throw new Error('dock_compare requires {base_file, revised_file, out}');
+      }
+      const baseAbs = workspacePath(args.base_file);
+      const revAbs = workspacePath(args.revised_file);
+      const outAbs = workspacePath(args.out);
+      const baseDoc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(baseAbs)));
+      const revDoc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(revAbs)));
+      const sess = DK.api.wrap(baseDoc, { author: args.author || 'DockAnything Compare' });
+      const res = await sess.compareWith(revDoc, { author: args.author || 'DockAnything Compare' });
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      const bytes = await DK.docx.serializeDocx(baseDoc);
+      fs.writeFileSync(outAbs, Buffer.from(bytes));
+      dropOpenForFile(outAbs);
+      return {
+        ok: true,
+        file: path.relative(WORKSPACE, outAbs).replace(/\\/g, '/'),
+        bytes: bytes.length,
+        stats: res.stats,
+        tracked_changes: res.trackedChanges,
+      };
+    }
     case 'dock_list': {
       const dir = path.resolve(WORKSPACE, args.dir || '.');
       const rel = path.relative(WORKSPACE, dir);
@@ -1027,7 +1351,7 @@ async function handle(msg) {
   if (method === 'initialize') {
     reply(id, {
       protocolVersion: (params && params.protocolVersion) || PROTOCOL_VERSION,
-      capabilities: { tools: {} },
+      capabilities: { tools: {}, resources: {}, prompts: {} },
       serverInfo: SERVER_INFO,
     });
     return;
@@ -1055,6 +1379,168 @@ async function handle(msg) {
         isError: true,
       });
     }
+    return;
+  }
+
+  if (method === 'resources/list') {
+    const items = [];
+    try {
+      const files = fs.readdirSync(WORKSPACE, { withFileTypes: true })
+        .filter((d) => d.isFile() && d.name.toLowerCase().endsWith('.docx'))
+        .map((d) => d.name);
+      for (const f of files) {
+        items.push({
+          uri: 'dock://file/' + encodeURIComponent(f),
+          name: f,
+          description: 'DOCX document in workspace (' + f + ')',
+          mimeType: 'application/json',
+        });
+      }
+    } catch { /* ignore unreadable dir */ }
+    items.unshift({
+      uri: 'dock://workspace',
+      name: 'DockAnything Workspace Index',
+      description: 'Overview of workspace DOCX files, open sessions, and server capabilities',
+      mimeType: 'application/json',
+    });
+    reply(id, { resources: items });
+    return;
+  }
+
+  if (method === 'resources/read') {
+    const uri = String((params && params.uri) || '');
+    if (uri === 'dock://workspace') {
+      const files = fs.readdirSync(WORKSPACE, { withFileTypes: true })
+        .filter((d) => d.isFile() && d.name.toLowerCase().endsWith('.docx'))
+        .map((d) => d.name);
+      const openDocs = [...new Set(open.values())].map((e) => ({
+        id: e.id,
+        file: path.relative(WORKSPACE, e.file).replace(/\\/g, '/'),
+        dirty: e.dirty,
+      }));
+      reply(id, {
+        contents: [{
+          uri,
+          mimeType: 'application/json',
+          text: JSON.stringify({ server: SERVER_INFO, workspace: WORKSPACE, tools: TOOLS.length, files, open: openDocs }, null, 2),
+        }],
+      });
+      return;
+    }
+    if (uri.startsWith('dock://file/')) {
+      try {
+        const rel = decodeURIComponent(uri.slice('dock://file/'.length));
+        const abs = workspacePath(rel);
+        const doc = await DK.docx.parseDocx(new Uint8Array(fs.readFileSync(abs)));
+        const sess = DK.api.wrap(doc);
+        const payload = {
+          file: rel,
+          stats: sess.stats(),
+          seal: sess.seal.verify(),
+          watermark: sess.watermark.get(),
+          fields: sess.fields.list(),
+          text: DK.ops.docText(doc),
+        };
+        reply(id, {
+          contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(payload, null, 2) }],
+        });
+      } catch (err) {
+        replyError(id, -32602, err.message);
+      }
+      return;
+    }
+    replyError(id, -32602, 'unknown resource uri: ' + uri);
+    return;
+  }
+
+  if (method === 'prompts/list') {
+    reply(id, {
+      prompts: [
+        {
+          name: 'contract_review',
+          description: 'Audit a DOCX contract for risks, placeholders, and missing clauses, leaving tracked changes and comments.',
+          arguments: [{ name: 'file', description: 'Workspace DOCX filename', required: true }],
+        },
+        {
+          name: 'mail_merge_and_seal',
+          description: 'Populate template tags via Mail-Merge, apply Ed25519 cryptographic seal, and export Pure-JS offline PDF.',
+          arguments: [
+            { name: 'file', description: 'Template DOCX filename', required: true },
+            { name: 'signer', description: 'Signer identity for cryptographic seal', required: false },
+          ],
+        },
+        {
+          name: 'redline_compare',
+          description: 'Compare two contract versions into a tracked-changes redline DOCX and summarize material differences.',
+          arguments: [
+            { name: 'base_file', description: 'Original DOCX filename', required: true },
+            { name: 'revised_file', description: 'Revised DOCX filename', required: true },
+          ],
+        },
+      ],
+    });
+    return;
+  }
+
+  if (method === 'prompts/get') {
+    const pname = params && params.name;
+    const pargs = (params && params.arguments) || {};
+    if (pname === 'contract_review') {
+      const f = pargs.file || '<file.docx>';
+      reply(id, {
+        description: 'Contract review workflow using DockAnything MCP',
+        messages: [{
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Review the DOCX contract "${f}" in the workspace:
+1. Call dock_open on "${f}", then dock_structure and dock_read.
+2. Check for unresolved placeholders (___, {{tag}}), ambiguous liability/payment clauses, and seal status via dock_seal_verify.
+3. Add targeted review comments with dock_comment_add and propose edits as tracked changes with dock_replace (track=true).
+4. Save with dock_save and summarize all findings.`,
+          },
+        }],
+      });
+      return;
+    }
+    if (pname === 'mail_merge_and_seal') {
+      const f = pargs.file || '<template.docx>';
+      const signer = pargs.signer || 'Authorized Legal Officer';
+      reply(id, {
+        description: 'Mail-Merge -> Seal -> Offline PDF pipeline',
+        messages: [{
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Run the full document issuance pipeline on "${f}":
+1. Inspect template placeholders with dock_open + dock_read.
+2. Populate values using dock_mail_merge into a new output DOCX.
+3. Sign the output DOCX cryptographically with dock_seal_sign (signer: "${signer}") and verify via dock_seal_verify.
+4. Export a clean offline PDF via dock_export_pdf.`,
+          },
+        }],
+      });
+      return;
+    }
+    if (pname === 'redline_compare') {
+      const a = pargs.base_file || '<base.docx>';
+      const b = pargs.revised_file || '<revised.docx>';
+      reply(id, {
+        description: 'Redline comparison workflow',
+        messages: [{
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Compare "${a}" against "${b}":
+1. Run dock_compare with base_file="${a}", revised_file="${b}", out="redline-diff.docx".
+2. Open "redline-diff.docx" with dock_open and inspect changes.
+3. Provide an executive summary of insertions, deletions, and risk impact.`,
+          },
+        }],
+      });
+      return;
+    }
+    replyError(id, -32602, 'unknown prompt: ' + pname);
     return;
   }
 
