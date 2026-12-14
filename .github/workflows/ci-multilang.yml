@@ -97,7 +97,7 @@ jobs:
           $c = new DockAnything\DockClient(null, null, ['node', 'bin/dock.js', 'rpc']);
           $r = $c->ping();
           if (empty($r['pong'])) exit(1);
-          $d = $c->create('CI PHP', ['Hello PHP'], 'suggesting');
+          $d = $c->create(['title' => 'CI PHP', 'paragraphs' => ['Hello PHP'], 'mode' => 'suggesting']);
           echo "PHP_CI_OK" . PHP_EOL;
           $c->close();
           EOF
