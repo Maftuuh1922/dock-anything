@@ -969,6 +969,9 @@ async function callTool(name, args) {
       else if (op === 'tables.addColumn') res = s.tables.addColumn(a);
       else if (op === 'tables.deleteColumn') res = s.tables.deleteColumn(a);
       else if (op === 'tables.applyStyle') res = s.tables.applyStyle(a);
+      else if (op === 'tables.mergeCells') res = s.tables.mergeCells(a);
+      else if (op === 'tables.splitCell') res = s.tables.splitCell(a);
+      else if (op === 'tables.setColumnWidths') res = s.tables.setColumnWidths(a);
       else if (op === 'bookmarks.list') res = { bookmarks: s.bookmarks.list() };
       else if (op === 'bookmarks.add') res = s.bookmarks.add(a);
       else if (op === 'bookmarks.remove') res = s.bookmarks.remove(a);

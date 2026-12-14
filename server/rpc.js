@@ -30,7 +30,7 @@ const METHODS = [
   'doc.fields.list', 'doc.fields.get', 'doc.fields.set', 'doc.fields.create', 'doc.fields.lock',
   'doc.tables.list', 'doc.tables.getCell', 'doc.tables.setCell',
   'doc.tables.addRow', 'doc.tables.deleteRow', 'doc.tables.addColumn', 'doc.tables.deleteColumn',
-  'doc.tables.applyStyle',
+  'doc.tables.applyStyle', 'doc.tables.mergeCells', 'doc.tables.splitCell', 'doc.tables.setColumnWidths',
   'doc.bookmarks.list', 'doc.bookmarks.add', 'doc.bookmarks.remove',
   'doc.watermark.get', 'doc.watermark.set', 'doc.watermark.remove',
   'doc.compare',
@@ -181,6 +181,9 @@ function createDispatcher(opts = {}) {
       case 'doc.tables.addColumn': return getDoc(params).tables.addColumn(params);
       case 'doc.tables.deleteColumn': return getDoc(params).tables.deleteColumn(params);
       case 'doc.tables.applyStyle': return getDoc(params).tables.applyStyle(params);
+      case 'doc.tables.mergeCells': return getDoc(params).tables.mergeCells(params);
+      case 'doc.tables.splitCell': return getDoc(params).tables.splitCell(params);
+      case 'doc.tables.setColumnWidths': return getDoc(params).tables.setColumnWidths(params);
 
       case 'doc.bookmarks.list': return { ok: true, items: getDoc(params).bookmarks.list() };
       case 'doc.bookmarks.add': return getDoc(params).bookmarks.add(params);

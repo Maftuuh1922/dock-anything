@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dock-anything"
+version = "1.8.0"
+description = "Zero-dependency, container-free DOCX Document API SDK for Python (SuperDoc alternative)"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["docx", "ooxml", "word", "redline", "tracked-changes", "superdoc", "document-api"]
+
+[project.urls]
+Homepage = "https://github.com/Maftuuh1922/dock-anything"
+
+[tool.setuptools]
+py-modules = ["dock_anything"]

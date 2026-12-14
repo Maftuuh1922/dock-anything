@@ -14,3 +14,8 @@ vendor/
 
 __pycache__/
 *.pyc
+dist/dock-rpc
+dist/dock-rpc.exe
+dist/dock-rpc.bundle.cjs
+dist/dock-rpc.blob
+dist/sea-config.json

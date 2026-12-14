@@ -97,12 +97,43 @@
 
   function parseSdtMeta(sdt) {
     if (!sdt || !sdt.pr) return null;
-    var tag = attrVal(sdt.pr, 'w:tag', 'w:val');
-    var alias = attrVal(sdt.pr, 'w:alias', 'w:val');
-    var lock = attrVal(sdt.pr, 'w:lock', 'w:val') || 'unlocked';
-    var id = attrVal(sdt.pr, 'w:id', 'w:val');
+    var pr = sdt.pr;
+    var tag = attrVal(pr, 'w:tag', 'w:val');
+    var alias = attrVal(pr, 'w:alias', 'w:val');
+    var lock = attrVal(pr, 'w:lock', 'w:val') || 'unlocked';
+    var id = attrVal(pr, 'w:id', 'w:val');
     if (!tag && !alias) return null;
-    return { tag: tag || alias, alias: alias || tag, lock: lock, id: id || null };
+    var fieldType = 'text';
+    var checked = null;
+    var options = null;
+    var dateFormat = null;
+    if (/<w(?:14)?:checkBox\b/i.test(pr)) {
+      fieldType = 'checkbox';
+      var cm = /<w(?:14)?:checked\b[^>]*val="([^"]+)"/i.exec(pr);
+      checked = cm ? (cm[1] === '1' || cm[1] === 'true') : false;
+    } else if (/<w:dropDownList\b/i.test(pr) || /<w:comboBox\b/i.test(pr)) {
+      fieldType = 'dropdown';
+      options = [];
+      var reOpt = /<w:listItem\b([^>]*)\/>/gi;
+      var om;
+      while ((om = reOpt.exec(pr))) {
+        var attrs = om[1] || '';
+        var dv = /w:displayText="([^"]*)"/.exec(attrs);
+        var vv = /w:value="([^"]*)"/.exec(attrs);
+        var val = (vv && vv[1]) || (dv && dv[1]) || '';
+        if (val) options.push(val);
+      }
+    } else if (/<w:date\b/i.test(pr)) {
+      fieldType = 'date';
+      var df = /<w:dateFormat\b[^>]*w:val="([^"]+)"/i.exec(pr);
+      dateFormat = df ? df[1] : 'yyyy-MM-dd';
+    } else if (/^sig_|signature/i.test(tag || '') || /dock-signature/i.test(pr)) {
+      fieldType = 'signature';
+    }
+    return {
+      tag: tag || alias, alias: alias || tag, lock: lock, id: id || null,
+      fieldType: fieldType, checked: checked, options: options, dateFormat: dateFormat,
+    };
   }
 
   function visibleTextOfParagraph(p) {
@@ -592,6 +623,11 @@
                   alias: meta.alias,
                   id: meta.id,
                   lock: meta.lock,
+                  fieldType: meta.fieldType,
+                  checked: meta.checked,
+                  options: meta.options,
+                  dateFormat: meta.dateFormat,
+                  signature: (state.doc.signatures && state.doc.signatures[meta.tag]) || null,
                   scope: 'block',
                   blockId: b.id,
                   blockIds: [b.id],
@@ -632,6 +668,10 @@
                     alias: meta2.alias,
                     id: meta2.id,
                     lock: meta2.lock,
+                    fieldType: meta2.fieldType,
+                    checked: meta2.checked,
+                    options: meta2.options,
+                    dateFormat: meta2.dateFormat,
                     scope: 'inline',
                     blockId: b.id,
                     runStart: startRun,
@@ -677,15 +717,45 @@
         if (!b || b.type !== 'paragraph') return;
         affected.push(b.id);
         if (f.scope === 'block') {
+          var sdtObj = (b.sdtStack || []).find(function (s) {
+            var sm = parseSdtMeta(s);
+            return sm && (sm.tag === tag || sm.alias === tag);
+          });
+          var effectiveVal = value;
+          if (f.fieldType === 'checkbox') {
+            var isChecked = value === true || value === 'true' || value === '1' || value === 1 || String(value).indexOf('☑') === 0;
+            if (sdtObj && sdtObj.pr) {
+              sdtObj.pr = sdtObj.pr.replace(/<w:checked\b[^>]*\/>/i, '<w:checked w:val="' + (isChecked ? '1' : '0') + '"/>');
+            }
+            var labelText = (opts.label !== undefined ? String(opts.label) : (visibleTextOfParagraph(b).replace(/^[☑☐]\s*/, '') || f.alias));
+            effectiveVal = (isChecked ? '☑ ' : '☐ ') + labelText;
+          } else if (f.fieldType === 'dropdown') {
+            if (Array.isArray(f.options) && f.options.length && f.options.indexOf(String(value)) === -1 && !opts.allowCustom) {
+              throw err('INVALID_ARGUMENT', 'dropdown "' + tag + '" value must be one of: ' + f.options.join(', '));
+            }
+          } else if (f.fieldType === 'date') {
+            var iso = String(value || '').slice(0, 10);
+            if (sdtObj && sdtObj.pr && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+              sdtObj.pr = sdtObj.pr.replace(/w:fullDate="[^"]*"/, 'w:fullDate="' + iso + 'T00:00:00Z"');
+            }
+            effectiveVal = iso || String(value == null ? '' : value);
+          } else if (f.fieldType === 'signature') {
+            state.doc.signatures = state.doc.signatures || {};
+            var signer = typeof value === 'object' && value ? (value.signer || value.name || state.author) : String(value || state.author);
+            var signedAt = (typeof value === 'object' && value && value.signedAt) ? value.signedAt : date;
+            var svgDataUrl = (typeof value === 'object' && value && value.svgDataUrl) ? value.svgDataUrl : null;
+            state.doc.signatures[f.tag] = { signer: signer, signedAt: signedAt, style: (value && value.style) || 'cursive', svgDataUrl: svgDataUrl };
+            effectiveVal = '✍ Signed by ' + signer + ' (' + signedAt.slice(0, 10) + ')';
+          }
           var firstFmt = (b.runs && b.runs[0]) ? Object.assign({}, b.runs[0]) : {};
           delete firstFmt.text; delete firstFmt.delAuthor; delete firstFmt.delDate; delete firstFmt.insAuthor; delete firstFmt.insDate;
           if (cm === 'tracked') {
             var oldTxt = visibleTextOfParagraph(b);
             var delRun = Object.assign({}, firstFmt, { text: oldTxt, delAuthor: author, delDate: date });
-            var insRun = Object.assign({}, firstFmt, { text: String(value == null ? '' : value), insAuthor: author, insDate: date });
+            var insRun = Object.assign({}, firstFmt, { text: String(effectiveVal == null ? '' : effectiveVal), insAuthor: author, insDate: date });
             b.runs = oldTxt ? [delRun, insRun] : [insRun];
           } else {
-            b.runs = [Object.assign({}, firstFmt, { text: String(value == null ? '' : value) })];
+            b.runs = [Object.assign({}, firstFmt, { text: String(effectiveVal == null ? '' : effectiveVal) })];
           }
         } else {
           // inline field
@@ -718,16 +788,52 @@
       if (!b) throw err('NOT_FOUND', 'block not found: ' + opts.blockId);
       snapshotForUndo();
       var sdtId = String(Math.floor(10000000 + Math.random() * 89999999));
+      var ftype = opts.fieldType || opts.type || 'text';
+      var ctrlXml = '<w:text/>';
+      if (ftype === 'checkbox') {
+        var initChk = Boolean(opts.checked || opts.value === true || opts.value === 'true');
+        ctrlXml = '<w:checkBox><w:checked w:val="' + (initChk ? '1' : '0') + '"/></w:checkBox>';
+      } else if (ftype === 'dropdown') {
+        var optList = Array.isArray(opts.options) && opts.options.length ? opts.options : ['Option A', 'Option B'];
+        ctrlXml = '<w:dropDownList>' + optList.map(function (o) {
+          return '<w:listItem w:displayText="' + escXml(String(o)) + '" w:value="' + escXml(String(o)) + '"/>';
+        }).join('') + '</w:dropDownList>';
+      } else if (ftype === 'date') {
+        var initDate = String(opts.value || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        ctrlXml = '<w:date w:fullDate="' + escXml(initDate) + 'T00:00:00Z"><w:dateFormat w:val="' + escXml(opts.dateFormat || 'yyyy-MM-dd') + '"/></w:date>';
+      } else if (ftype === 'signature') {
+        ctrlXml = '<w:placeholder><w:docPart w:val="dock-signature"/></w:placeholder><w:text/>';
+      }
       var pr = '<w:sdtPr><w:alias w:val="' + escXml(opts.alias || opts.tag) + '"/>' +
         '<w:tag w:val="' + escXml(opts.tag) + '"/><w:id w:val="' + sdtId + '"/>' +
         (opts.lock && opts.lock !== 'unlocked' ? '<w:lock w:val="' + escXml(opts.lock) + '"/>' : '') +
-        '<w:text/></w:sdtPr>';
+        ctrlXml + '</w:sdtPr>';
       b.sdtStack = (b.sdtStack || []).concat([{ pr: pr, extra: [] }]);
-      if (opts.value !== undefined && b.type === 'paragraph') {
-        b.runs = [{ text: String(opts.value) }];
+      if (b.type === 'paragraph') {
+        if (ftype === 'checkbox') {
+          var chk = Boolean(opts.checked || opts.value === true || opts.value === 'true');
+          var lbl = opts.label || visibleTextOfParagraph(b) || opts.alias || opts.tag;
+          b.runs = [{ text: (chk ? '☑ ' : '☐ ') + lbl }];
+        } else if (ftype === 'dropdown') {
+          var initOpt = opts.value !== undefined ? String(opts.value) : (Array.isArray(opts.options) && opts.options[0] ? String(opts.options[0]) : 'Option A');
+          b.runs = [{ text: initOpt }];
+        } else if (ftype === 'date') {
+          b.runs = [{ text: String(opts.value || new Date().toISOString().slice(0, 10)).slice(0, 10) }];
+        } else if (ftype === 'signature') {
+          if (opts.signer) {
+            state.doc.signatures = state.doc.signatures || {};
+            var sAt = new Date().toISOString();
+            state.doc.signatures[opts.tag] = { signer: String(opts.signer), signedAt: sAt, style: 'cursive', svgDataUrl: opts.svgDataUrl || null };
+            b.runs = [{ text: '✍ Signed by ' + opts.signer + ' (' + sAt.slice(0, 10) + ')' }];
+          } else {
+            b.runs = [{ text: opts.value !== undefined ? String(opts.value) : '[Click to sign — ' + (opts.alias || opts.tag) + ']' }];
+          }
+        } else if (opts.value !== undefined) {
+          b.runs = [{ text: String(opts.value) }];
+        }
       }
-      return bumpRevision('fields.create', 'created field "' + opts.tag + '" on ' + b.id, {
-        tag: opts.tag, alias: opts.alias || opts.tag, lock: opts.lock || 'unlocked', affectedBlocks: [b.id],
+      return bumpRevision('fields.create', 'created ' + ftype + ' field "' + opts.tag + '" on ' + b.id, {
+        tag: opts.tag, alias: opts.alias || opts.tag, fieldType: ftype, lock: opts.lock || 'unlocked', affectedBlocks: [b.id],
       });
     }
 
@@ -1122,6 +1228,77 @@
         });
         return bumpRevision('tables.applyStyle', 'applied "' + styleName + '" table style to ' + tbl.id, {
           tableId: tbl.id, style: styleName, affectedBlocks: [tbl.id],
+        });
+      },
+      mergeCells: function (opts) {
+        requireWritable('tables.mergeCells');
+        opts = opts || {};
+        var tbl = findTable(opts.tableId);
+        var ri = Number(opts.row), ci = Number(opts.col), span = Number(opts.colSpan || 2);
+        if (!tbl.rows[ri] || !tbl.rows[ri][ci]) throw err('OUT_OF_RANGE', 'cell not found: ' + ri + ',' + ci);
+        if (span < 2 || ci + span > tbl.rows[ri].length) throw err('OUT_OF_RANGE', 'invalid colSpan: ' + span);
+        snapshotForUndo();
+        var row = tbl.rows[ri];
+        var target = row[ci];
+        var totalSpan = 0;
+        for (var k = 0; k < span; k++) {
+          var c = row[ci + k];
+          var sm = c.tcPrRaw && /<w:gridSpan\b[^>]*w:val="(\d+)"/.exec(c.tcPrRaw);
+          totalSpan += sm ? Number(sm[1]) : 1;
+          if (k > 0) {
+            (c.blocks || []).forEach(function (blk) {
+              var txt = blk.type === 'paragraph' ? visibleTextOfParagraph(blk).trim() : 'x';
+              if (txt) target.blocks.push(blk);
+            });
+          }
+        }
+        var pr = target.tcPrRaw || '<w:tcPr></w:tcPr>';
+        if (/<w:gridSpan\b/.test(pr)) pr = pr.replace(/<w:gridSpan\b[^>]*\/>/, '<w:gridSpan w:val="' + totalSpan + '"/>');
+        else pr = pr.replace('</w:tcPr>', '<w:gridSpan w:val="' + totalSpan + '"/></w:tcPr>');
+        target.tcPrRaw = pr;
+        row.splice(ci + 1, span - 1);
+        return bumpRevision('tables.mergeCells', 'merged ' + span + ' cells at row ' + ri + ', col ' + ci, {
+          tableId: tbl.id, row: ri, col: ci, gridSpan: totalSpan, affectedBlocks: [tbl.id],
+        });
+      },
+      splitCell: function (opts) {
+        requireWritable('tables.splitCell');
+        opts = opts || {};
+        var tbl = findTable(opts.tableId);
+        var ri = Number(opts.row), ci = Number(opts.col);
+        if (!tbl.rows[ri] || !tbl.rows[ri][ci]) throw err('OUT_OF_RANGE', 'cell not found: ' + ri + ',' + ci);
+        var cell = tbl.rows[ri][ci];
+        var sm = cell.tcPrRaw && /<w:gridSpan\b[^>]*w:val="(\d+)"/.exec(cell.tcPrRaw);
+        var span = sm ? Number(sm[1]) : 1;
+        if (span <= 1) throw err('INVALID_OPERATION', 'cell is not horizontally merged');
+        snapshotForUndo();
+        cell.tcPrRaw = cell.tcPrRaw.replace(/<w:gridSpan\b[^>]*\/>/, '');
+        var extras = [];
+        for (var k = 1; k < span; k++) extras.push(makeCell(''));
+        tbl.rows[ri].splice.apply(tbl.rows[ri], [ci + 1, 0].concat(extras));
+        return bumpRevision('tables.splitCell', 'split merged cell at row ' + ri + ', col ' + ci + ' into ' + span + ' cells', {
+          tableId: tbl.id, row: ri, col: ci, parts: span, affectedBlocks: [tbl.id],
+        });
+      },
+      setColumnWidths: function (opts) {
+        requireWritable('tables.setColumnWidths');
+        opts = opts || {};
+        var tbl = findTable(opts.tableId);
+        var widths = Array.isArray(opts.widths) ? opts.widths.map(function (w) { return Math.max(400, Math.round(Number(w))); }) : [];
+        if (!widths.length) throw err('INVALID_ARGUMENT', 'widths must be a non-empty array of dxa integers');
+        snapshotForUndo();
+        tbl.tblGridRaw = '<w:tblGrid>' + widths.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join('') + '</w:tblGrid>';
+        tbl.rows.forEach(function (row) {
+          row.forEach(function (cell, ci) {
+            var w = widths[Math.min(ci, widths.length - 1)];
+            var pr = cell.tcPrRaw || '<w:tcPr></w:tcPr>';
+            if (/<w:tcW\b/.test(pr)) pr = pr.replace(/<w:tcW\b[^>]*\/>/, '<w:tcW w:w="' + w + '" w:type="dxa"/>');
+            else pr = pr.replace('</w:tcPr>', '<w:tcW w:w="' + w + '" w:type="dxa"/></w:tcPr>');
+            cell.tcPrRaw = pr;
+          });
+        });
+        return bumpRevision('tables.setColumnWidths', 'updated column widths on ' + tbl.id, {
+          tableId: tbl.id, widths: widths, affectedBlocks: [tbl.id],
         });
       },
     };
@@ -1769,7 +1946,7 @@
         get: function (tag) {
           var matches = listFields().filter(function (f) { return f.tag === tag || f.alias === tag; });
           if (!matches.length) return null;
-          return { tag: matches[0].tag, alias: matches[0].alias, lock: matches[0].lock, value: matches[0].value, occurrences: matches };
+          return { tag: matches[0].tag, alias: matches[0].alias, lock: matches[0].lock, fieldType: matches[0].fieldType, checked: matches[0].checked, options: matches[0].options, dateFormat: matches[0].dateFormat, signature: matches[0].signature || null, value: matches[0].value, occurrences: matches };
         },
         set: setField,
         create: createField,

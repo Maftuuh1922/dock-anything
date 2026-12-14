@@ -167,7 +167,8 @@
         this._frame = frame;
       }
 
-      connectedCallback() { this._render(); }
+      get editor() { return this._editor || null; }
+    connectedCallback() { this._render(); }
       attributeChangedCallback() {
         if (this.shadowRoot || this._frame) this._render();
       }

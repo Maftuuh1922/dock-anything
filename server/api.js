@@ -386,6 +386,27 @@ async function handle(req, res, url) {
     }
   }
 
+  if (route.startsWith('/api/v1/collab/') && route.endsWith('/presence')) {
+    const doc = decodeURIComponent(route.slice('/api/v1/collab/'.length, -'/presence'.length));
+    if (req.method === 'GET') return json(res, 200, { ok: true, peers: COLLAB.listPeers(doc) }), true;
+    if (req.method === 'POST') {
+      let body;
+      try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+      const r = COLLAB.presence(doc, body || {});
+      return json(res, r.ok ? 200 : 400, r), true;
+    }
+  }
+
+  if (route.startsWith('/api/v1/collab/') && route.endsWith('/event')) {
+    const doc = decodeURIComponent(route.slice('/api/v1/collab/'.length, -'/event'.length));
+    if (req.method === 'POST') {
+      let body;
+      try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+      const r = COLLAB.roomEvent(doc, body || {});
+      return json(res, r.ok ? 200 : 400, r), true;
+    }
+  }
+
   if (route.startsWith('/api/v1/collab/')) {
     const doc = decodeURIComponent(route.slice('/api/v1/collab/'.length));
     if (req.method === 'GET') { COLLAB.sse(req, res, doc, url); return true; }

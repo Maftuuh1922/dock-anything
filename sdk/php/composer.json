@@ -1,0 +1,14 @@
+{
+  "name": "maftuuh1922/dock-anything",
+  "description": "Zero-dependency, container-free DOCX Document API SDK for PHP 8+",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "DockAnything\\": "."
+    }
+  }
+}

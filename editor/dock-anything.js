@@ -76,7 +76,7 @@
       discard: 'Discard', cancel: 'Cancel', unsavedTitle: 'Unsaved changes',
       unsavedChanges: 'This document has unsaved changes. Save them before starting a new document?',
       templatesFailed: 'Could not load templates', templateFailed: 'Could not load the template',
-      reviewingMode: 'Reviewing', suggestingMode: 'Suggesting', viewingMode: 'Viewing', fields: 'Fields', reviewPanel: 'Review', watermark: 'Watermark', theme: 'Theme', noComments: 'No comments yet', addComment: 'Add a comment…',
+      reviewingMode: 'Reviewing', suggestingMode: 'Suggesting', viewingMode: 'Viewing', fields: 'Fields', reviewPanel: 'Review', watermark: 'Watermark', theme: 'Theme', noComments: 'No comments yet', addComment: 'Add a comment…', spellcheck: 'Spellcheck', translate: 'Translate', history: 'History', drafts: 'Drafts', create: 'Create', print: 'Print', compare: 'Compare DOCX', reply: 'Reply', resolve: 'Resolve', reopen: 'Reopen', sign: 'Sign', slashHint: 'Type / for commands',
       add: 'Add', footnote: 'Footnote', footnoteText: 'Footnote text', insertLink: 'Link',
       linkUrl: 'Link URL', tableOfContents: 'Table of Contents',
       noHeadings: 'This document has no headings yet.', linkCopied: 'Link copied',
@@ -140,7 +140,7 @@
       discard: 'Buang', cancel: 'Batal', unsavedTitle: 'Perubahan belum disimpan',
       unsavedChanges: 'Dokumen ini ada perubahan yang belum disimpan. Simpan dulu sebelum membuat dokumen baru?',
       templatesFailed: 'Template gagal dimuat', templateFailed: 'Template gagal dimuat',
-      reviewingMode: 'Meninjau', suggestingMode: 'Menyarankan', viewingMode: 'Melihat', fields: 'Kolom Template', reviewPanel: 'Tinjauan', watermark: 'Watermark', theme: 'Tema', noComments: 'Belum ada komentar', addComment: 'Tambah komentar…',
+      reviewingMode: 'Meninjau', suggestingMode: 'Menyarankan', viewingMode: 'Melihat', fields: 'Kolom Template', reviewPanel: 'Tinjauan', watermark: 'Watermark', theme: 'Tema', noComments: 'Belum ada komentar', addComment: 'Tambah komentar…', spellcheck: 'Ejaan', translate: 'Terjemah', history: 'Riwayat', drafts: 'Draf', create: 'Buat', print: 'Cetak', compare: 'Bandingkan DOCX', reply: 'Balas', resolve: 'Selesai', reopen: 'Buka lagi', sign: 'Tanda Tangan', slashHint: 'Ketik / untuk perintah',
       add: 'Tambah', footnote: 'Catatan kaki', footnoteText: 'Isi catatan kaki', insertLink: 'Tautan',
       linkUrl: 'URL tautan', tableOfContents: 'Daftar Isi',
       noHeadings: 'Dokumen ini belum memiliki heading.', linkCopied: 'Tautan disalin',
@@ -591,6 +591,46 @@
 .dock-floatbar button{border:0;background:transparent;color:#f8fafc;font:600 12px/1 inherit;padding:5px 8px;border-radius:5px;cursor:pointer}
 .dock-floatbar button:hover{background:rgba(255,255,255,.14)}
 .dock-floatbar .sep{width:1px;height:14px;background:rgba(255,255,255,.2);margin:0 3px}
+
+/* Ruler Draggable Margin Handles */
+.dock-ruler-handle{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;background:rgba(37,99,235,.22);transition:background .12s;z-index:2}
+.dock-ruler-handle:hover{background:rgba(37,99,235,.55)}
+.dock-ruler-handle.left{left:-3px;border-radius:2px 0 0 2px}
+.dock-ruler-handle.right{right:-3px;border-radius:0 2px 2px 0}
+.dock-theme-btn{font-size:14px;min-width:30px;justify-content:center}
+
+/* Interactive SDT Widgets on Page */
+.dock-widget{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.dock-widget-chk{cursor:pointer;margin-right:6px}
+.dock-widget-chk input[type="checkbox"]{width:15px;height:15px;accent-color:var(--dk-blue);cursor:pointer;margin:0}
+.dock-widget-select,.dock-widget-input{font:500 12.5px/1.3 system-ui,-apple-system,sans-serif;padding:3px 8px;border:1px solid #bfdbfe;border-radius:6px;background:#f8fafc;color:#0f172a;cursor:pointer}
+.dock-widget-select:focus,.dock-widget-input:focus{outline:none;border-color:var(--dk-blue);box-shadow:0 0 0 2px rgba(37,99,235,.15)}
+.dock-sig-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 14px;border:1.5px dashed #94a3b8;border-radius:8px;background:#f8fafc;max-width:320px;margin:4px 0}
+.dock-sig-card.signed{border-style:solid;border-color:#93c5fd;background:linear-gradient(135deg,#f8fafc,#eff6ff)}
+.dock-sig-cursive{font:italic 600 24px/1.2 "Georgia","Times New Roman",serif;color:#1e3a8a;letter-spacing:.02em}
+.dock-sig-img{max-height:56px;max-width:260px;object-fit:contain}
+.dock-sig-meta{font:500 11px/1.3 system-ui,-apple-system,sans-serif;color:#475569}
+.dock-sig-pad{border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:crosshair;display:block;width:100%}
+
+/* Threaded Comment Reply Style */
+.dock-insp-card.resolved{opacity:.65}
+.dock-insp-reply{font-size:12px;padding:5px 8px;border-left:2px solid var(--dk-blue);background:var(--dk-hover);border-radius:0 6px 6px 0}
+
+/* Inline Tracked-Change Popover & Floating Table Bar */
+.dock-tc-pop,.dock-tbl-bar{display:none;position:fixed;z-index:210;align-items:center;gap:5px;padding:5px 8px;border-radius:8px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:0 8px 24px rgba(15,23,42,.18);font:500 12px/1.2 system-ui,-apple-system,sans-serif}
+.dock-tc-pop.on,.dock-tbl-bar.on{display:flex}
+.dock-tc-lbl{font-size:11.5px;color:#475569;padding:0 4px}
+.dock-tbl-btn{border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;border-radius:5px;padding:3px 7px;font:500 11.5px/1.3 inherit;cursor:pointer}
+.dock-tbl-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
+
+/* Slash Command Palette */
+.dock-slash-pop{display:none;position:fixed;z-index:220;width:236px;padding:6px;border-radius:10px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:0 12px 32px rgba(15,23,42,.20);flex-direction:column;gap:2px}
+.dock-slash-pop.on{display:flex}
+.dock-slash-title{font:600 10.5px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#64748b;padding:4px 8px}
+.dock-slash-item{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:#0f172a;padding:6px 8px;border-radius:6px;font:500 12.5px/1.3 system-ui,sans-serif;cursor:pointer;text-align:left}
+.dock-slash-item:hover{background:#eff6ff;color:#1d4ed8}
+.dock-slash-ic{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;background:#f1f5f9;font-size:11.5px;font-weight:700;color:#334155}
+@media print { .dock-table thead, .dock-table tr:first-child { break-inside: avoid; } .dock-inspector,.dock-ruler,.dock-floatbar,.dock-tc-pop,.dock-tbl-bar,.dock-slash-pop{display:none !important} }
 
 `;
     var s = document.createElement('style');
@@ -1345,29 +1385,28 @@
     }
 
     peerBox = h('div', 'dock-peers');
-    var spellBtn = h('button', 'dock-btn wide', 'Ejaan');
+    var spellBtn = h('button', 'dock-btn wide', t.spellcheck || 'Spellcheck');
     spellBtn.type = 'button';
-    spellBtn.title = 'Periksa ejaan';
-    var translateBtn = h('button', 'dock-btn wide', 'Terjemah');
+    spellBtn.title = t.spellcheck || 'Spellcheck';
+    var translateBtn = h('button', 'dock-btn wide', t.translate || 'Translate');
     translateBtn.type = 'button';
-    translateBtn.title = 'Terjemahan A/B';
-    var versionsBtn = h('button', 'dock-btn wide', 'Riwayat');
+    translateBtn.title = t.translate || 'Translate';
+    var versionsBtn = h('button', 'dock-btn wide', t.history || 'History');
     versionsBtn.type = 'button';
-    versionsBtn.title = 'Riwayat versi';
+    versionsBtn.title = t.history || 'Version history';
     versionsBtn.addEventListener('click', function () { openVersions(); });
-    var settingsBtn = h('button', 'dock-btn wide', 'Pengaturan');
+    var settingsBtn = h('button', 'dock-btn wide', t.settings || 'Settings');
     settingsBtn.type = 'button';
-    settingsBtn.title = 'Pengaturan';
+    settingsBtn.title = t.settings || 'Settings';
+    settingsBtn.style.display = 'none';
     settingsBtn.addEventListener('click', function () { settingsOpen(); });
-    var draftsBtn = h('button', 'dock-btn wide', 'Draf');
-    draftsBtn.type = 'button';
-    draftsBtn.title = 'Draf tersimpan';
+    var draftsBtn = textBtn(IC.template, t.drafts || 'Drafts', t.drafts || 'Saved drafts', function () {});
     var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
     offlineBadge.style.display = 'none';
     var inspectorBtn = h('button', 'dock-btn wide', t.reviewPanel || 'Review');
     inspectorBtn.type = 'button';
     inspectorBtn.title = 'Tracked changes & template fields';
-    var themeBtn = h('button', 'dock-btn sq', '☾');
+    var themeBtn = h('button', 'dock-btn wide dock-theme-btn', 'Dark');
     themeBtn.type = 'button';
     themeBtn.title = t.theme || 'Theme';
     themeBtn.addEventListener('click', function () {
@@ -1402,7 +1441,39 @@
     var rulerBar = h('div', 'dock-ruler');
     var rulerTrack = h('div', 'dock-ruler-track');
     var rulerActive = h('div', 'dock-ruler-active');
+    var rulerHandleL = h('div', 'dock-ruler-handle left');
+    rulerHandleL.title = 'Drag left margin';
+    var rulerHandleR = h('div', 'dock-ruler-handle right');
+    rulerHandleR.title = 'Drag right margin';
+    rulerActive.append(rulerHandleL, rulerHandleR);
     rulerTrack.appendChild(rulerActive);
+    function bindRulerDrag(handle, side) {
+      handle.addEventListener('mousedown', function (ev) {
+        if (!state.doc || !state.doc.page) return;
+        ev.preventDefault();
+        var startX = ev.clientX;
+        var origTwips = side === 'left' ? (state.doc.page.marginLeft || 1440) : (state.doc.page.marginRight || 1440);
+        var z = state.zoom || 1;
+        function onMove(mv) {
+          var dxPx = (mv.clientX - startX) / z;
+          var deltaTwips = Math.round((side === 'left' ? dxPx : -dxPx) * 15);
+          var next = Math.max(360, Math.min(3600, origTwips + deltaTwips));
+          if (side === 'left') state.doc.page.marginLeft = next;
+          else state.doc.page.marginRight = next;
+          updateRuler();
+        }
+        function onUp() {
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+          rerender();
+          setDirty(true);
+        }
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    }
+    bindRulerDrag(rulerHandleL, 'left');
+    bindRulerDrag(rulerHandleR, 'right');
     rulerBar.appendChild(rulerTrack);
     if (cfg.ruler === false) rulerBar.style.display = 'none';
     var canvas = h('div', 'dock-canvas');
@@ -2303,6 +2374,8 @@
           if (cell.tcPrRaw) {
             var shdM = /<w:shd\b[^>]*\bw:fill="([0-9A-Fa-f]{6})"/.exec(cell.tcPrRaw);
             if (shdM && shdM[1].toLowerCase() !== 'auto') td.style.backgroundColor = '#' + shdM[1];
+            var spM = /<w:gridSpan\b[^>]*\bw:val="(\d+)"/.exec(cell.tcPrRaw);
+            if (spM && Number(spM[1]) > 1) td.colSpan = Number(spM[1]);
           }
           cell.blocks.forEach(function (b) {
             if (b.type === 'paragraph') td.appendChild(renderParagraph(b));
@@ -2408,20 +2481,93 @@
           pg.insertBefore(ov, pg.firstChild);
         });
       }
-      // Render visual field badges on SDT paragraphs
-      if (state.doc && state.doc.blocks) {
-        state.doc.blocks.forEach(function (b) {
-          if (b.type === 'paragraph' && Array.isArray(b.sdtStack) && b.sdtStack.length) {
-            var pEl = pages.querySelector('.dock-p[data-block-id="' + b.id + '"]');
-            if (pEl && !pEl.querySelector('.dock-field-badge')) {
-              var pr = b.sdtStack[b.sdtStack.length - 1].pr || '';
-              var tm = /<w:tag\b[^>]*w:val="([^"]+)"/i.exec(pr) || /<w:alias\b[^>]*w:val="([^"]+)"/i.exec(pr);
-              if (tm) {
-                var pill = h('span', 'dock-field-badge', tm[1]);
-                pill.contentEditable = 'false';
-                pEl.insertBefore(pill, pEl.firstChild);
-              }
+      // Render interactive SDT Content Control widgets (text, checkbox, dropdown, date, signature)
+      if (state.doc && state.doc.blocks && DK.api) {
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        var activeFields = docApiSession.fields.list();
+        activeFields.forEach(function (f) {
+          if (f.scope !== 'block') return;
+          var pEl = pages.querySelector('.dock-p[data-block-id="' + f.blockId + '"]');
+          if (!pEl || pEl.querySelector('.dock-field-badge, .dock-widget')) return;
+          var locked = f.lock === 'contentLocked' || f.lock === 'sdtContentLocked';
+          if (f.fieldType === 'checkbox') {
+            var wrap = h('label', 'dock-widget dock-widget-chk');
+            wrap.contentEditable = 'false';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = Boolean(f.checked);
+            cb.disabled = locked || state.mode === 'viewing';
+            cb.addEventListener('change', function () {
+              docApiSession.fields.set(f.tag, cb.checked, { changeMode: 'direct' });
+            });
+            wrap.append(cb, h('span', 'dock-field-badge', f.tag));
+            var firstRun = pEl.querySelector('.dock-r');
+            if (firstRun && /^[☑☐]\s*/.test(firstRun.textContent || '')) {
+              firstRun.textContent = firstRun.textContent.replace(/^[☑☐]\s*/, '');
+              firstRun.dataset.dockChkClean = '1';
             }
+            pEl.insertBefore(wrap, pEl.firstChild);
+          } else if (f.fieldType === 'dropdown' && Array.isArray(f.options)) {
+            var dw = h('span', 'dock-widget dock-widget-dd');
+            dw.contentEditable = 'false';
+            dw.appendChild(h('span', 'dock-field-badge', f.tag));
+            var sel = document.createElement('select');
+            sel.className = 'dock-widget-select';
+            sel.disabled = locked || state.mode === 'viewing';
+            f.options.forEach(function (opt) {
+              var o = document.createElement('option');
+              o.value = opt; o.textContent = opt;
+              if (opt === f.value) o.selected = true;
+              sel.appendChild(o);
+            });
+            sel.addEventListener('change', function () {
+              docApiSession.fields.set(f.tag, sel.value);
+            });
+            dw.appendChild(sel);
+            pEl.innerHTML = '';
+            pEl.appendChild(dw);
+          } else if (f.fieldType === 'date') {
+            var dtW = h('span', 'dock-widget dock-widget-date');
+            dtW.contentEditable = 'false';
+            dtW.appendChild(h('span', 'dock-field-badge', f.tag));
+            var dtIn = document.createElement('input');
+            dtIn.type = 'date';
+            dtIn.className = 'dock-widget-input';
+            dtIn.value = String(f.value || '').slice(0, 10);
+            dtIn.disabled = locked || state.mode === 'viewing';
+            dtIn.addEventListener('change', function () {
+              docApiSession.fields.set(f.tag, dtIn.value);
+            });
+            dtW.appendChild(dtIn);
+            pEl.innerHTML = '';
+            pEl.appendChild(dtW);
+          } else if (f.fieldType === 'signature') {
+            var sigCard = h('div', 'dock-widget dock-sig-card' + (f.signature ? ' signed' : ''));
+            sigCard.contentEditable = 'false';
+            if (f.signature) {
+              if (f.signature.svgDataUrl) {
+                var img = document.createElement('img');
+                img.src = f.signature.svgDataUrl;
+                img.className = 'dock-sig-img';
+                img.alt = f.signature.signer;
+                sigCard.appendChild(img);
+              } else {
+                sigCard.appendChild(h('div', 'dock-sig-cursive', f.signature.signer));
+              }
+              sigCard.appendChild(h('div', 'dock-sig-meta', '✍ Signed by ' + f.signature.signer + ' · ' + String(f.signature.signedAt || '').slice(0, 10) + (locked ? ' · 🔒 Locked' : '')));
+            } else {
+              var sBtn = h('button', 'dock-insp-btn ok', '✍ ' + (t.sign || 'Sign') + ' (' + f.alias + ')');
+              sBtn.type = 'button';
+              sBtn.disabled = locked || state.mode === 'viewing';
+              sBtn.addEventListener('click', function () { openSignatureModal(f.tag, f.alias); });
+              sigCard.appendChild(sBtn);
+            }
+            pEl.innerHTML = '';
+            pEl.appendChild(sigCard);
+          } else {
+            var pill = h('span', 'dock-field-badge', f.tag + (locked ? ' 🔒' : ''));
+            pill.contentEditable = 'false';
+            pEl.insertBefore(pill, pEl.firstChild);
           }
         });
       }
@@ -2537,10 +2683,10 @@
       if (!docIsBlank()) return;
       if (pages.querySelector('.dock-empty')) return;
       var card = h('div', 'dock-empty');
-      var title = h('div', 'dock-empty-title', 'Kanvas kosong');
-      var sub = h('div', 'dock-empty-sub', 'Mulai dari sini: tulis langsung, tempel teks, atau pakai template.');
+      var title = h('div', 'dock-empty-title', cfg.locale === 'id' ? 'Kanvas kosong' : 'Blank canvas');
+      var sub = h('div', 'dock-empty-sub', cfg.locale === 'id' ? 'Mulai dari sini: tulis langsung, tempel teks, atau pakai template.' : 'Start here: type directly, paste content, or choose a template.');
       var row = h('div', 'dock-empty-actions');
-      var write = h('button', 'dock-btn wide', 'Mulai menulis');
+      var write = h('button', 'dock-btn wide', cfg.locale === 'id' ? 'Mulai menulis' : 'Start writing');
       write.type = 'button';
       write.addEventListener('click', function () {
         var block = state.doc.blocks.filter(function (b) { return b && b.type === 'paragraph'; })[0];
@@ -2553,7 +2699,7 @@
         if (node) { node.focus(); setCaretOffset(node, 0); }
         setDirty(true);
       });
-      var tpl = h('button', 'dock-btn wide', 'Pilih template');
+      var tpl = h('button', 'dock-btn wide', cfg.locale === 'id' ? 'Pilih template' : 'Choose template');
       tpl.type = 'button';
       tpl.addEventListener('click', function () { templatePop.toggle(tpl); });
       row.append(write, tpl);
@@ -3430,7 +3576,7 @@
       var th = theme || 'modern';
       el.setAttribute('data-dock-theme', th);
       if (opts && opts.accent) el.style.setProperty('--dk-blue', opts.accent);
-      if (themeBtn) themeBtn.textContent = th === 'dark' ? '☀' : '☾';
+      if (themeBtn) themeBtn.textContent = th === 'dark' ? 'Light' : 'Dark';
       dispatch(el, 'dock:theme', { theme: th });
       return th;
     }
@@ -3439,8 +3585,8 @@
       var sz = pageSizePx();
       var z = state.zoom || 1;
       var w = Math.round(sz.w * z);
-      var ml = Math.round(sz.ml * z);
-      var mr = Math.round(sz.mr * z);
+      var ml = Math.round((sz.left || 96) * z);
+      var mr = Math.round((sz.right || 96) * z);
       rulerTrack.style.width = w + 'px';
       rulerActive.style.left = ml + 'px';
       rulerActive.style.right = mr + 'px';
@@ -3469,7 +3615,8 @@
       rerender();
       setDirty(true);
     });
-    gChanges.grow.append(trackBtn, acceptBtn, rejectBtn);
+    var compareBtn = textBtn(IC.replace, t.compare || 'Compare DOCX', t.compare || 'Compare with another DOCX (redline)', function () { openCompareModal(); });
+    gChanges.grow.append(trackBtn, acceptBtn, rejectBtn, compareBtn);
 
     var gCount = group(t.wordCount, 120);
     gCount.grow.appendChild(textBtn(IC.count, t.wordCount, t.wordCount, showWordCount));
@@ -3533,13 +3680,13 @@
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload),
-      textBtn(IC.print, 'Cetak', 'Cetak / Pratinjau', function () { window.print(); })
+      textBtn(IC.print, t.print || 'Print', t.print || 'Print / Preview', function () { window.print(); })
     );
     panels.file.append(gFile.root);
 
     // Quick actions stay visible on the default Home tab, so "new document",
     // "template" and "drafts" are reachable without hunting for the File tab.
-    var gQuick = group('Buat', 200);
+    var gQuick = group(t.create || 'Create', 210);
     gQuick.grow.append(
       textBtn(IC.newDoc, t.new, t.new, function () { newDocument(); }),
       templateBtn,
@@ -5068,6 +5215,8 @@
     var inspHead = h('div', 'dock-insp-head');
     var inspTabChanges = h('button', 'dock-insp-tab on', t.changes || 'Changes');
     inspTabChanges.type = 'button';
+    var inspTabComments = h('button', 'dock-insp-tab', t.comments || 'Comments');
+    inspTabComments.type = 'button';
     var inspTabFields = h('button', 'dock-insp-tab', t.fields || 'Fields');
     inspTabFields.type = 'button';
     var inspSpacer = h('div', 'spacer');
@@ -5075,7 +5224,7 @@
     var inspClose = h('button', 'dock-btn sq', '×');
     inspClose.type = 'button';
     inspClose.addEventListener('click', function () { inspectorEl.classList.remove('on'); });
-    inspHead.append(inspTabChanges, inspTabFields, inspSpacer, inspClose);
+    inspHead.append(inspTabChanges, inspTabComments, inspTabFields, inspSpacer, inspClose);
     var inspBody = h('div', 'dock-insp-body');
     inspectorEl.append(inspHead, inspBody);
     el.appendChild(inspectorEl);
@@ -5088,6 +5237,7 @@
       }
       if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
       inspTabChanges.classList.toggle('on', inspectorTab === 'changes');
+      inspTabComments.classList.toggle('on', inspectorTab === 'comments');
       inspTabFields.classList.toggle('on', inspectorTab === 'fields');
       if (inspectorTab === 'changes') {
         var list = docApiSession.trackChanges.list();
@@ -5117,6 +5267,64 @@
           });
           actions.append(acc, rej);
           card.append(meta, bodyTxt, actions);
+          inspBody.appendChild(card);
+        });
+      } else if (inspectorTab === 'comments') {
+        var cAddRow = h('div', 'dock-insp-actions');
+        var cIn = h('input', 'dock-insp-input');
+        cIn.placeholder = t.addComment || 'Add a comment…';
+        var cBtn = h('button', 'dock-insp-btn ok', '+');
+        cBtn.type = 'button';
+        cBtn.addEventListener('click', function () {
+          var txt = (cIn.value || '').trim();
+          if (!txt) return;
+          docApiSession.comments.add({ text: txt, author: cfg.author || 'User' });
+          cIn.value = '';
+          renderInspector();
+        });
+        cAddRow.append(cIn, cBtn);
+        inspBody.appendChild(cAddRow);
+        var threads = docApiSession.comments.list();
+        if (!threads.length) {
+          inspBody.appendChild(h('div', 'dock-muted', t.noComments || 'No comments yet.'));
+          return;
+        }
+        threads.forEach(function (th) {
+          var card = h('div', 'dock-insp-card' + (th.resolved ? ' resolved' : ''));
+          var meta = h('div', 'dock-insp-meta');
+          meta.append(h('strong', null, th.author || 'User'), h('span', 'dock-insp-badge ' + (th.resolved ? 'ins' : 'fld'), th.resolved ? '✓ Resolved' : 'Open'));
+          var body = h('div', null, th.text);
+          body.style.fontSize = '12.5px';
+          body.style.cursor = 'pointer';
+          body.addEventListener('click', function () {
+            if (!th.blockId) return;
+            var targetEl = pages.querySelector('[data-block-id="' + th.blockId + '"]');
+            if (targetEl && targetEl.scrollIntoView) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          card.append(meta, body);
+          (th.replies || []).forEach(function (rp) {
+            var rEl = h('div', 'dock-insp-reply');
+            rEl.append(h('strong', null, (rp.author || 'User') + ': '), document.createTextNode(rp.text || ''));
+            card.appendChild(rEl);
+          });
+          var rRow = h('div', 'dock-insp-actions');
+          var rIn = h('input', 'dock-insp-input');
+          rIn.placeholder = (t.reply || 'Reply') + '…';
+          var rSend = h('button', 'dock-insp-btn', t.reply || 'Reply');
+          rSend.type = 'button';
+          rSend.addEventListener('click', function () {
+            if (!rIn.value.trim()) return;
+            docApiSession.comments.reply({ commentId: th.id, text: rIn.value.trim(), author: cfg.author || 'User' });
+            renderInspector();
+          });
+          var resBtn = h('button', 'dock-insp-btn ok', th.resolved ? (t.reopen || 'Reopen') : (t.resolve || 'Resolve'));
+          resBtn.type = 'button';
+          resBtn.addEventListener('click', function () {
+            docApiSession.comments.resolve({ commentId: th.id, resolved: !th.resolved });
+            renderInspector();
+          });
+          rRow.append(rIn, rSend, resBtn);
+          card.appendChild(rRow);
           inspBody.appendChild(card);
         });
       } else {
@@ -5171,6 +5379,7 @@
     }
 
     inspTabChanges.addEventListener('click', function () { inspectorTab = 'changes'; renderInspector(); });
+    inspTabComments.addEventListener('click', function () { inspectorTab = 'comments'; renderInspector(); });
     inspTabFields.addEventListener('click', function () { inspectorTab = 'fields'; renderInspector(); });
     inspectorBtn.addEventListener('click', function () {
       inspectorEl.classList.toggle('on');
@@ -5229,6 +5438,241 @@
     });
     floatbar.append(fSep, fCmt);
     el.appendChild(floatbar);
+
+    // --- Interactive Signature Modal (Draw Canvas + Typed Cursive) ----------
+    function openSignatureModal(tag, alias) {
+      var m = modalShell('✍ ' + (t.sign || 'Sign') + ' — ' + (alias || tag));
+      var nameIn = h('input', 'dock-insp-input');
+      nameIn.placeholder = 'Full Name';
+      nameIn.value = cfg.author || 'Legal Signer';
+      var pad = document.createElement('canvas');
+      pad.width = 360; pad.height = 110;
+      pad.className = 'dock-sig-pad';
+      var ctx = pad.getContext && pad.getContext('2d');
+      var drawing = false, hasStrokes = false;
+      if (ctx) {
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        pad.addEventListener('mousedown', function (e) {
+          drawing = true; hasStrokes = true;
+          var r = pad.getBoundingClientRect();
+          ctx.beginPath(); ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
+        });
+        pad.addEventListener('mousemove', function (e) {
+          if (!drawing) return;
+          var r = pad.getBoundingClientRect();
+          ctx.lineTo(e.clientX - r.left, e.clientY - r.top); ctx.stroke();
+        });
+        pad.addEventListener('mouseup', function () { drawing = false; });
+        pad.addEventListener('mouseleave', function () { drawing = false; });
+      }
+      var row = h('div', 'dock-insp-actions');
+      var clearB = h('button', 'dock-btn', 'Clear');
+      clearB.type = 'button';
+      clearB.addEventListener('click', function () { if (ctx) { ctx.clearRect(0, 0, pad.width, pad.height); hasStrokes = false; } });
+      var applyB = h('button', 'dock-btn primary', 'Apply Signature');
+      applyB.type = 'button';
+      applyB.addEventListener('click', function () {
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        var dataUrl = (hasStrokes && pad.toDataURL) ? pad.toDataURL('image/png') : null;
+        docApiSession.fields.set(tag, { signer: nameIn.value.trim() || 'Signer', svgDataUrl: dataUrl }, { changeMode: 'direct' });
+        m.back.classList.remove('on');
+        if (inspectorEl.classList.contains('on')) renderInspector();
+      });
+      row.append(applyB, clearB);
+      m.body.append(h('div', 'dock-muted', 'Signer Name'), nameIn, h('div', 'dock-muted', 'Draw Signature (optional — or leave blank for cursive)'), pad, row);
+      m.back.classList.add('on');
+    }
+
+    // --- UI Compare Two DOCX Modal (Zero-Server Redline Compare) ------------
+    function openCompareModal() {
+      var m = modalShell(t.compare || 'Compare DOCX (Redline)');
+      var info = h('div', 'dock-muted', 'Choose a revised .docx file to compare against the current document directly in your browser. Differences are marked as native OOXML tracked changes.');
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.docx';
+      inp.className = 'dock-insp-input';
+      var status = h('div', 'dock-muted', '');
+      var go = h('button', 'dock-btn primary', 'Run Redline Compare');
+      go.type = 'button';
+      go.addEventListener('click', function () {
+        var f = inp.files && inp.files[0];
+        if (!f) { status.textContent = 'Select a .docx file first.'; return; }
+        status.textContent = 'Comparing…';
+        f.arrayBuffer().then(function (ab) {
+          return DK.docx.parseDocx(new Uint8Array(ab));
+        }).then(function (otherDoc) {
+          if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+          var res = docApiSession.compareWith(otherDoc, { author: cfg.author || 'Compare' });
+          m.back.classList.remove('on');
+          inspectorTab = 'changes';
+          inspectorEl.classList.add('on');
+          renderInspector();
+          toast('Redline ready: ' + (res.trackedChanges || 0) + ' tracked change(s)');
+        }).catch(function (err) {
+          status.textContent = 'Compare failed: ' + err.message;
+        });
+      });
+      m.body.append(info, inp, go, status);
+      m.back.classList.add('on');
+    }
+
+    // --- Inline Tracked-Change Accept/Reject Popover ------------------------
+    var tcPop = h('div', 'dock-tc-pop');
+    el.appendChild(tcPop);
+    canvas.addEventListener('click', function (ev) {
+      var span = ev.target && ev.target.closest ? ev.target.closest('.dock-ins, .dock-del') : null;
+      if (!span || !state.doc || !DK.api) { tcPop.classList.remove('on'); return; }
+      var pEl = span.closest('.dock-p[data-block-id]');
+      if (!pEl) return;
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var bid = pEl.dataset.blockId;
+      var txt = span.textContent || '';
+      var kind = span.classList.contains('dock-ins') ? 'insert' : 'delete';
+      var match = docApiSession.trackChanges.list().find(function (c) {
+        return c.blockId === bid && c.kind === kind && (c.text === txt || c.text.indexOf(txt) !== -1);
+      });
+      if (!match) { tcPop.classList.remove('on'); return; }
+      tcPop.innerHTML = '';
+      var lbl = h('span', 'dock-tc-lbl', (kind === 'insert' ? '+ ' : '− ') + (match.author || 'Edit'));
+      var okB = h('button', 'dock-insp-btn ok', '✓ Accept');
+      okB.type = 'button';
+      okB.addEventListener('click', function () {
+        docApiSession.trackChanges.decide({ id: match.id, decision: 'accept' });
+        tcPop.classList.remove('on');
+        if (inspectorEl.classList.contains('on')) renderInspector();
+      });
+      var noB = h('button', 'dock-insp-btn no', '✕ Reject');
+      noB.type = 'button';
+      noB.addEventListener('click', function () {
+        docApiSession.trackChanges.decide({ id: match.id, decision: 'reject' });
+        tcPop.classList.remove('on');
+        if (inspectorEl.classList.contains('on')) renderInspector();
+      });
+      tcPop.append(lbl, okB, noB);
+      var r = span.getBoundingClientRect();
+      tcPop.style.left = Math.max(8, Math.round(r.left)) + 'px';
+      tcPop.style.top = Math.max(8, Math.round(r.top - 40)) + 'px';
+      tcPop.classList.add('on');
+    });
+
+    // --- Interactive Floating Table Action Bar ------------------------------
+    var tblBar = h('div', 'dock-tbl-bar');
+    el.appendChild(tblBar);
+    var activeTblCtx = null;
+    canvas.addEventListener('click', function (ev) {
+      var td = ev.target && ev.target.closest ? ev.target.closest('td.dock-td') : null;
+      var tableEl = td ? td.closest('table.dock-table[data-block-id]') : null;
+      if (!td || !tableEl || state.mode === 'viewing' || !DK.api) { tblBar.classList.remove('on'); return; }
+      var tr = td.parentElement;
+      var rowIdx = Array.prototype.indexOf.call(tableEl.querySelectorAll(':scope > tr, :scope > tbody > tr'), tr);
+      var colIdx = Array.prototype.indexOf.call(tr.children, td);
+      var tid = tableEl.dataset.blockId;
+      activeTblCtx = { tableId: tid, row: Math.max(0, rowIdx), col: Math.max(0, colIdx) };
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      tblBar.innerHTML = '';
+      var acts = [
+        ['+ Row', function () { docApiSession.tables.addRow({ tableId: tid, afterRow: activeTblCtx.row }); }],
+        ['− Row', function () { try { docApiSession.tables.deleteRow({ tableId: tid, row: activeTblCtx.row }); } catch (e) { toast(e.message); } }],
+        ['+ Col', function () { docApiSession.tables.addColumn({ tableId: tid, afterCol: activeTblCtx.col }); }],
+        ['− Col', function () { try { docApiSession.tables.deleteColumn({ tableId: tid, col: activeTblCtx.col }); } catch (e) { toast(e.message); } }],
+        ['Merge →', function () { try { docApiSession.tables.mergeCells({ tableId: tid, row: activeTblCtx.row, col: activeTblCtx.col, colSpan: 2 }); } catch (e) { toast(e.message); } }],
+        ['Split', function () { try { docApiSession.tables.splitCell({ tableId: tid, row: activeTblCtx.row, col: activeTblCtx.col }); } catch (e) { toast(e.message); } }],
+        ['Executive', function () { docApiSession.tables.applyStyle({ tableId: tid, style: 'executive' }); }],
+        ['Striped', function () { docApiSession.tables.applyStyle({ tableId: tid, style: 'striped' }); }],
+      ];
+      acts.forEach(function (pair) {
+        var b = h('button', 'dock-tbl-btn', pair[0]);
+        b.type = 'button';
+        b.addEventListener('click', function (e) { e.stopPropagation(); pair[1](); });
+        tblBar.appendChild(b);
+      });
+      var r = tableEl.getBoundingClientRect();
+      tblBar.style.left = Math.max(8, Math.round(r.left)) + 'px';
+      tblBar.style.top = Math.max(8, Math.round(r.top - 36)) + 'px';
+      tblBar.classList.add('on');
+    });
+
+    // --- Notion-Style Slash Command Palette (/ or Ctrl+K) -------------------
+    var slashPop = h('div', 'dock-slash-pop');
+    el.appendChild(slashPop);
+    function openSlashMenu(anchorEl) {
+      if (state.mode === 'viewing' || !state.doc || !DK.api) return;
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var bid = anchorEl && anchorEl.dataset ? anchorEl.dataset.blockId : (state.doc.blocks[state.doc.blocks.length - 1] && state.doc.blocks[state.doc.blocks.length - 1].id);
+      var cmds = [
+        { icon: 'H1', label: 'Heading 1', run: function () { docApiSession.insert({ afterBlockId: bid, text: 'New Section', style: 'Heading1' }); } },
+        { icon: 'H2', label: 'Heading 2', run: function () { docApiSession.insert({ afterBlockId: bid, text: 'Subsection', style: 'Heading2' }); } },
+        { icon: '▦', label: 'Executive Table', run: function () {
+          var ins = docApiSession.insert({ afterBlockId: bid, markdown: '| Item | Details | Amount |\n| --- | --- | --- |\n| Service | Description | $0 |' });
+          if (ins.createdBlocks && ins.createdBlocks[0]) docApiSession.tables.applyStyle({ tableId: ins.createdBlocks[0], style: 'executive' });
+        } },
+        { icon: '☑', label: 'Checkbox Field', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: 'Agree to terms' });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'chk_' + Date.now().toString(36).slice(-4), fieldType: 'checkbox', label: 'Agree to terms', checked: true });
+        } },
+        { icon: '▾', label: 'Dropdown Field', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: 'Approved' });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'status_' + Date.now().toString(36).slice(-4), fieldType: 'dropdown', options: ['Draft', 'In Review', 'Approved', 'Executed'], value: 'Approved' });
+        } },
+        { icon: '📅', label: 'Date Picker Field', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: new Date().toISOString().slice(0, 10) });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'date_' + Date.now().toString(36).slice(-4), fieldType: 'date' });
+        } },
+        { icon: '✍', label: 'Signature Block', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: '' });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'sig_' + Date.now().toString(36).slice(-4), alias: 'Authorized Signature', fieldType: 'signature' });
+        } },
+        { icon: '💧', label: 'Watermark…', run: function () { openWatermarkModal(); } },
+        { icon: '⇄', label: 'Compare DOCX…', run: function () { openCompareModal(); } },
+      ];
+      slashPop.innerHTML = '';
+      slashPop.appendChild(h('div', 'dock-slash-title', 'Insert Block / Field'));
+      cmds.forEach(function (c) {
+        var btn = h('button', 'dock-slash-item');
+        btn.type = 'button';
+        btn.append(h('span', 'dock-slash-ic', c.icon), h('span', null, c.label));
+        btn.addEventListener('click', function () {
+          slashPop.classList.remove('on');
+          c.run();
+        });
+        slashPop.appendChild(btn);
+      });
+      var rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 120, bottom: 220 };
+      slashPop.style.left = Math.max(12, Math.round(rect.left)) + 'px';
+      slashPop.style.top = Math.min((window.innerHeight || 700) - 300, Math.max(80, Math.round(rect.bottom + 4))) + 'px';
+      slashPop.classList.add('on');
+    }
+    el.addEventListener('keydown', function (ev) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        openSlashMenu(document.activeElement);
+        return;
+      }
+      if (ev.key === 'Escape') {
+        slashPop.classList.remove('on');
+        tcPop.classList.remove('on');
+        tblBar.classList.remove('on');
+      }
+      if (ev.key === '/' && ev.target && ev.target.classList && ev.target.classList.contains('dock-p')) {
+        var curTxt = (ev.target.textContent || '').trim();
+        if (!curTxt) {
+          ev.preventDefault();
+          openSlashMenu(ev.target);
+        }
+      }
+    });
+
+    // --- Rich HTML Copy-Paste (Word / Google Docs / Notion) -----------------
+    canvas.addEventListener('paste', function (ev) {
+      if (state.mode === 'viewing' || !ev.clipboardData || !DK.api) return;
+      var html = ev.clipboardData.getData && ev.clipboardData.getData('text/html');
+      if (!html || !/<(h[1-3]|table|ul|ol|strong|b|em|i|p)\b/i.test(html)) return;
+      ev.preventDefault();
+      var targetP = ev.target && ev.target.closest ? ev.target.closest('.dock-p[data-block-id]') : null;
+      var afterId = targetP ? targetP.dataset.blockId : null;
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      docApiSession.insert({ afterBlockId: afterId, html: html });
+    });
 
     function updateFloatbar() {
       if (state.mode === 'viewing' || typeof window === 'undefined' || !window.getSelection) {

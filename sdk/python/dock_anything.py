@@ -39,9 +39,15 @@ class DockError(RuntimeError):
 
 
 def _default_rpc_command() -> List[str]:
+    env_bin = os.environ.get("DOCK_BIN")
+    if env_bin and os.path.isfile(env_bin):
+        return [env_bin]
     env_cmd = os.environ.get("DOCK_RPC_CMD")
     if env_cmd:
         return env_cmd.split()
+    native_bin = Path(__file__).resolve().parents[2] / "dist" / ("dock-rpc.exe" if os.name == "nt" else "dock-rpc")
+    if native_bin.exists() and os.access(native_bin, os.X_OK):
+        return [str(native_bin)]
     repo_bin = Path(__file__).resolve().parents[2] / "bin" / "dock.js"
     if repo_bin.exists():
         return [shutil.which("node") or "node", str(repo_bin), "rpc"]
@@ -260,13 +266,13 @@ class DockClient:
     """Zero-container DockAnything client (stdio `dock rpc` or HTTP REST)."""
 
     def __init__(self, *, url: Optional[str] = None, api_key: Optional[str] = None,
-                 command: Optional[Sequence[str]] = None, workspace: Optional[str] = None,
+                 command: Optional[Sequence[str]] = None, dock_cmd: Optional[Sequence[str]] = None, workspace: Optional[str] = None,
                  author: str = "DockAnything Python"):
         self.url = url.rstrip("/") if url else None
         self.api_key = api_key
         self.author = author
         self.workspace = workspace
-        self._cmd = list(command) if command else None
+        self._cmd = list(command or dock_cmd) if (command or dock_cmd) else None
         self._proc: Optional[subprocess.Popen] = None
         self._req_id = 0
 

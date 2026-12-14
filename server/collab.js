@@ -69,7 +69,7 @@ function roomFor(doc) {
   let room = rooms.get(doc);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) rooms.delete(rooms.keys().next().value);
-    room = { blocks: new Map(), clients: new Set(), touched: Date.now() };
+    room = { blocks: new Map(), clients: new Set(), peers: new Map(), events: [], touched: Date.now() };
     rooms.set(doc, room);
   }
   room.touched = Date.now();
@@ -106,7 +106,8 @@ function sse(req, res, doc, query) {
   });
   const room = roomFor(doc);
   room.clients.add(res);
-  writeEvent(res, 'init', { doc, blocks: snapshot(doc), peers: room.clients.size });
+  const activePeers = listPeers(doc);
+  writeEvent(res, 'init', { doc, blocks: snapshot(doc), peers: room.clients.size, presence: activePeers, recentEvents: room.events.slice(-25) });
   broadcast(doc, 'peers', { count: room.clients.size }, res);
   const ping = setInterval(() => writeEvent(res, 'ping', { t: Date.now() }), 15000);
   const drop = () => {
@@ -198,4 +199,56 @@ function stats() {
   return [...rooms.entries()].map(([doc, r]) => ({ doc, blocks: r.blocks.size, clients: r.clients.size }));
 }
 
-module.exports = { sse, update, snapshot, block, stats };
+function listPeers(doc) {
+  const room = roomFor(doc);
+  const now = Date.now();
+  for (const [cid, info] of room.peers.entries()) {
+    if (now - info.seen > 45000) room.peers.delete(cid);
+  }
+  return [...room.peers.values()];
+}
+
+function presence(doc, payload = {}) {
+  const room = roomFor(doc);
+  const clientId = String(payload.clientId || '').trim();
+  if (!clientId) return { ok: false, error: 'clientId required' };
+  if (payload.leave) {
+    room.peers.delete(clientId);
+    broadcast(doc, 'presence', { peers: listPeers(doc) });
+    return { ok: true, peers: listPeers(doc) };
+  }
+  const entry = {
+    clientId,
+    name: String(payload.name || 'Anonymous').slice(0, 60),
+    color: String(payload.color || '#2563eb').slice(0, 20),
+    blockId: payload.blockId ? String(payload.blockId) : null,
+    offset: Number.isFinite(Number(payload.offset)) ? Number(payload.offset) : 0,
+    selectionEnd: Number.isFinite(Number(payload.selectionEnd)) ? Number(payload.selectionEnd) : null,
+    mode: String(payload.mode || 'editing'),
+    seen: Date.now(),
+  };
+  room.peers.set(clientId, entry);
+  const peers = listPeers(doc);
+  broadcast(doc, 'presence', { peers });
+  return { ok: true, peer: entry, peers };
+}
+
+function roomEvent(doc, payload = {}) {
+  const room = roomFor(doc);
+  const kind = String(payload.kind || 'sync');
+  const allowed = ['comment', 'field', 'redline', 'watermark', 'mode', 'table', 'sync'];
+  if (!allowed.includes(kind)) return { ok: false, error: 'unsupported event kind: ' + kind };
+  const evt = {
+    id: 'ev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    kind,
+    by: String(payload.by || 'peer').slice(0, 60),
+    data: payload.data || {},
+    at: new Date().toISOString(),
+  };
+  room.events.push(evt);
+  if (room.events.length > 100) room.events.shift();
+  broadcast(doc, kind, evt);
+  return { ok: true, event: evt };
+}
+
+module.exports = { sse, update, snapshot, block, stats, presence, listPeers, roomEvent };

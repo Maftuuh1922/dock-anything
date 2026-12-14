@@ -1,0 +1,121 @@
+name: Multi-Language Zero-Container CI
+
+on:
+  push:
+    branches: [master, main, 'feat/**']
+  pull_request:
+
+jobs:
+  node-core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm run build:embed && npm run build:standalone
+      - run: node tests/doc-api.test.mjs && node tests/editor.test.mjs && node tests/fidelity.test.mjs && node tests/ooxml-parts.test.mjs && node tests/npm-package.test.mjs
+
+  python-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          PYTHONPATH=sdk/python python3 -c "
+          from dock_anything import DockClient
+          with DockClient(dock_cmd=['node', 'bin/dock.js', 'rpc']) as c:
+              assert c.ping()['pong'] is True
+              d = c.create(title='CI Python', paragraphs=['Pay in 60 days'], mode='suggesting')
+              h = d.query_match({'type': 'text', 'pattern': '60 days'}, require='first')
+              d.replace(h['items'][0]['target'], '30 days')
+              assert len(d.list_tracked_changes()) == 2
+              print('PYTHON_CI_OK')
+          "
+
+  ruby-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: '3.4' }
+      - run: |
+          ruby -I sdk/ruby -rdock_anything -e "
+          DockAnything::Client.open(dock_cmd: ['node', 'bin/dock.js', 'rpc']) do |c|
+            raise 'ping' unless c.ping['pong']
+            d = c.create(title: 'CI Ruby', paragraphs: ['Hello Ruby'], mode: 'editing')
+            raise 'md' unless d.export_markdown.include?('Hello Ruby')
+          end
+          puts 'RUBY_CI_OK'
+          "
+
+  java-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '21' }
+      - run: |
+          mkdir -p /tmp/dock-java-ci
+          javac -d /tmp/dock-java-ci sdk/java/DockAnything.java
+          cat > /tmp/dock-java-ci/Main.java << 'EOF'
+          public class Main {
+            public static void main(String[] args) throws Exception {
+              try (DockAnything.Client c = DockAnything.connect(new String[]{"node", "bin/dock.js", "rpc"})) {
+                String res = c.callRaw("system.ping", "{}");
+                if (!res.contains("pong")) throw new RuntimeException(res);
+                System.out.println("JAVA_CI_OK");
+              }
+            }
+          }
+          EOF
+          javac -cp /tmp/dock-java-ci -d /tmp/dock-java-ci /tmp/dock-java-ci/Main.java
+          java -cp /tmp/dock-java-ci Main
+
+  php-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3' }
+      - run: |
+          php -r "
+          require 'sdk/php/DockAnything.php';
+          $c = new DockAnything\DockClient(null, ['node', 'bin/dock.js', 'rpc']);
+          $r = $c->ping();
+          if (empty($r['pong'])) exit(1);
+          $d = $c->create('CI PHP', ['Hello PHP'], 'suggesting');
+          echo 'PHP_CI_OK' . PHP_EOL;
+          $c->close();
+          "
+
+  go-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.23' }
+      - working-directory: sdk/go
+      - run: go vet ./...
+
+  rust-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: sdk/rust
+      - run: cargo check

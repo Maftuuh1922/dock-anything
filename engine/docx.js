@@ -1594,6 +1594,13 @@
           if (cm && typeof cm === 'object') doc.commentThreads = cm;
         } catch (e) { /* ignore malformed comment metadata */ }
       }
+      var sigEntry = entries.get('dock/signatures.json');
+      if (sigEntry) {
+        try {
+          var sigs = JSON.parse(new TextDecoder().decode(sigEntry.data));
+          if (sigs && typeof sigs === 'object') doc.signatures = sigs;
+        } catch (e) { /* ignore malformed signatures metadata */ }
+      }
       var wmEntry = entries.get('dock/watermark.json');
       if (wmEntry) {
         try {
@@ -1957,6 +1964,12 @@
       needJsonCt = true;
     } else {
       entries.delete('dock/watermark.json');
+    }
+    if (doc.signatures && Object.keys(doc.signatures).length) {
+      entries.set('dock/signatures.json', new TextEncoder().encode(JSON.stringify(doc.signatures)));
+      needJsonCt = true;
+    } else {
+      entries.delete('dock/signatures.json');
     }
     if (needJsonCt) {
       var ctEntry = entries.get('[Content_Types].xml');
