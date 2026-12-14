@@ -35,7 +35,7 @@ indexSrc = indexSrc.replace(
 );
 
 let rpcSrc = fs.readFileSync(path.join(ROOT, 'server', 'rpc.js'), 'utf8');
-rpcSrc = rpcSrc.replace(/^#!.*\n/, '');
+rpcSrc = rpcSrc.replace(/^\uFEFF?#!.*(?:\r?\n|$)/, '');
 rpcSrc = rpcSrc.replace("const { DockClient } = require('../index.js');", 'const { DockClient } = __dockIndexModule.exports;');
 
 const bundleSrc = `#!/usr/bin/env node

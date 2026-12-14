@@ -49,7 +49,7 @@ jobs:
         with: { ruby-version: '3.4' }
       - run: |
           ruby -I sdk/ruby -rdock_anything -e "
-          DockAnything::Client.open(dock_cmd: ['node', 'bin/dock.js', 'rpc']) do |c|
+          DockAnything::Client.open(command: ['node', 'bin/dock.js', 'rpc']) do |c|
             raise 'ping' unless c.ping['pong']
             d = c.create(title: 'CI Ruby', paragraphs: ['Hello Ruby'], mode: 'editing')
             raise 'md' unless d.export_markdown.include?('Hello Ruby')
@@ -71,7 +71,7 @@ jobs:
           cat > /tmp/dock-java-ci/Main.java << 'EOF'
           public class Main {
             public static void main(String[] args) throws Exception {
-              try (DockAnything.Client c = DockAnything.connect(new String[]{"node", "bin/dock.js", "rpc"})) {
+              try (DockAnything c = new DockAnything(null, java.util.List.of("node", "bin/dock.js", "rpc"))) {
                 String res = c.callRaw("system.ping", "{}");
                 if (!res.contains("pong")) throw new RuntimeException(res);
                 System.out.println("JAVA_CI_OK");
@@ -94,7 +94,7 @@ jobs:
           php << 'EOF'
           <?php
           require 'sdk/php/DockAnything.php';
-          $c = new DockAnything\DockClient(null, ['node', 'bin/dock.js', 'rpc']);
+          $c = new DockAnything\DockClient(null, null, ['node', 'bin/dock.js', 'rpc']);
           $r = $c->ping();
           if (empty($r['pong'])) exit(1);
           $d = $c->create('CI PHP', ['Hello PHP'], 'suggesting');
