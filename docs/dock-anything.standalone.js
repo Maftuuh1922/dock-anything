@@ -1,4 +1,4 @@
-/*! DockAnything Standalone v1.8.0 — Zero-Dependency, Container-Free Browser DOCX Editor & Document API (MIT)
+/*! DockAnything Standalone v2.0.0 — Zero-Dependency, Container-Free Browser DOCX Editor & Document API (MIT)
  *  Usage: <script src="dock-anything.standalone.js"></script>
  *         <dock-anything-editor standalone theme="modern" mode="editing"></dock-anything-editor>
  */
@@ -7735,6 +7735,521 @@
 .dock-slash-ic{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;background:#f1f5f9;font-size:11.5px;font-weight:700;color:#334155}
 @media print { .dock-table thead, .dock-table tr:first-child { break-inside: avoid; } .dock-inspector,.dock-ruler,.dock-floatbar,.dock-tc-pop,.dock-tbl-bar,.dock-slash-pop{display:none !important} }
 
+
+/* === Microsoft Word (Office 365 / Fluent) Authentic Familiar Polish === */
+.dock[data-dock-theme="modern"],
+.dock:not([data-dock-theme="dark"]){
+  --dk-blue:#185abd;--dk-blue-dark:#12458f;--dk-ink:#242424;--dk-muted:#5c5a58;
+  --dk-line:#e1dfdd;--dk-wall:#e8e8e8;--dk-tray:#f3f2f1;--dk-surface:#ffffff;
+  --dk-hover:#edebe9;--dk-active:#e5effa;
+  background:var(--dk-wall);
+}
+/* Iconic Word Blue Title Bar (Light / Modern) */
+.dock[data-dock-theme="modern"] .dock-titlebar,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar{
+  background:linear-gradient(180deg,#1a61c7 0%,#185abd 100%);
+  color:#ffffff;height:44px;padding:0 12px;gap:4px;border-bottom:0;
+}
+.dock-titlebar .dock-qat-sep{
+  width:1px;height:18px;background:rgba(255,255,255,.24);margin:0 4px;flex:0 0 auto;
+}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-qat-sep{background:#334155}
+.dock[data-dock-theme="modern"] .dock-appicon,
+.dock:not([data-dock-theme="dark"]) .dock-appicon{
+  width:26px;height:26px;border-radius:5px;background:rgba(255,255,255,.16);
+  border:1px solid rgba(255,255,255,.28);color:#fff;font-weight:800;font-size:12px;
+  box-shadow:0 1px 2px rgba(0,0,0,.16);display:inline-flex;align-items:center;justify-content:center;
+}
+.dock[data-dock-theme="modern"] .dock-docname,
+.dock:not([data-dock-theme="dark"]) .dock-docname{
+  color:#ffffff;font-weight:600;font-size:13px;letter-spacing:-0.01em;
+  padding:3px 7px;border-radius:4px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.dock[data-dock-theme="modern"] .dock-docname:hover,
+.dock:not([data-dock-theme="dark"]) .dock-docname:hover{background:rgba(255,255,255,.12)}
+.dock[data-dock-theme="modern"] .dock-savehint,
+.dock:not([data-dock-theme="dark"]) .dock-savehint{color:rgba(255,255,255,.84);font-size:11.5px;margin-right:4px}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-tbtn,
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-btn,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-tbtn,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-btn{
+  color:rgba(255,255,255,.95);background:transparent;border-color:transparent;
+  height:28px;border-radius:5px;font-size:12px;display:inline-flex;align-items:center;gap:5px;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-btn:disabled,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-btn:disabled{opacity:.52;color:rgba(255,255,255,.78)}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-tbtn:hover,
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-btn:hover:not(:disabled),
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-tbtn:hover,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-btn:hover:not(:disabled){
+  background:rgba(255,255,255,.16);color:#ffffff;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-tbtn[aria-pressed="true"],
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-tbtn[aria-pressed="true"]{
+  background:rgba(255,255,255,.24);color:#ffffff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.38);
+}
+/* Compact icon-only titlebar utilities so header stays uncluttered like Word */
+.dock-titlebar .dock-tb-ic{
+  width:28px;min-width:28px;padding:0 !important;justify-content:center;
+  font-size:0 !important;line-height:0;position:relative;gap:0 !important;
+}
+.dock-titlebar .dock-tb-ic::before{
+  content:'';width:15px;height:15px;display:block;flex:0 0 auto;
+  background-color:currentColor;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  -webkit-mask-position:center;mask-position:center;
+  -webkit-mask-size:contain;mask-size:contain;
+}
+.dock-titlebar .dock-tb-ic.ic-outline::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' d='M2.5 4h11M2.5 8h8M2.5 12h10'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' d='M2.5 4h11M2.5 8h8M2.5 12h10'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-tb-ic.ic-review::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M3 3h10v10H3zM5.5 6.5h5M5.5 9.5h3.5'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M3 3h10v10H3zM5.5 6.5h5M5.5 9.5h3.5'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-tb-ic.ic-spell::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M2.5 9.5L5 3l2.5 6.5M3.3 7.5h3.4M7.5 12l2 2 4-4.5'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M2.5 9.5L5 3l2.5 6.5M3.3 7.5h3.4M7.5 12l2 2 4-4.5'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-tb-ic.ic-trans::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5h6M5.5 2.5v2M3.5 4.5c.4 2.4 2 4 4 4.8M7.5 4.5c-.5 2.3-2 4-4.5 5M9.5 13.5l2.2-6 2.3 6M10.2 11.5h3'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5h6M5.5 2.5v2M3.5 4.5c.4 2.4 2 4 4 4.8M7.5 4.5c-.5 2.3-2 4-4.5 5M9.5 13.5l2.2-6 2.3 6M10.2 11.5h3'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-tb-ic.ic-hist::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M3.2 5.2A5.5 5.5 0 1 1 2.7 9M3 2.8v2.8h2.8M8 5.2V8l2 1.3'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M3.2 5.2A5.5 5.5 0 1 1 2.7 9M3 2.8v2.8h2.8M8 5.2V8l2 1.3'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-tb-ic.ic-settings::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='2.3' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' d='M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='2.3' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' d='M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1'/%3E%3C/svg%3E");
+}
+/* Word signature right-side pills: Comments, Editing ▾, Share ▾ (preserve exact textContent for tests!) */
+.dock-titlebar .dock-comments-pill::before,
+.dock-titlebar .dock-mode-pill::before,
+.dock-titlebar .dock-share-cta::before,
+.dock-titlebar .dock-theme-btn::before{
+  content:'';width:14px;height:14px;display:inline-block;flex:0 0 auto;background-color:currentColor;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain;
+}
+.dock-titlebar .dock-comments-pill::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round' d='M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round' d='M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-mode-pill::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M11.2 2.8l2 2L5.5 12.5 3 13l.5-2.5z'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M11.2 2.8l2 2L5.5 12.5 3 13l.5-2.5z'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-mode-pill::after,
+.dock-titlebar .dock-share-cta::after{
+  content:'▾';font-size:10px;opacity:.78;margin-left:1px;line-height:1;
+}
+.dock-titlebar .dock-share-cta::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round' d='M9.5 3L13.5 7l-4 4M13 7H7a4 4 0 0 0-4 4v1.5'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round' d='M9.5 3L13.5 7l-4 4M13 7H7a4 4 0 0 0-4 4v1.5'/%3E%3C/svg%3E");
+}
+.dock-titlebar .dock-theme-btn::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M12.5 9.8A5.2 5.2 0 1 1 6.2 3.5a4.2 4.2 0 0 0 6.3 6.3z'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' d='M12.5 9.8A5.2 5.2 0 1 1 6.2 3.5a4.2 4.2 0 0 0 6.3 6.3z'/%3E%3C/svg%3E");
+}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-theme-btn::before{
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' d='M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' d='M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1'/%3E%3C/svg%3E");
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-chatbtn,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-chatbtn{
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.26);
+  padding:0 10px;border-radius:999px;font-weight:600;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-chatbtn:hover,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-chatbtn:hover{
+  background:rgba(255,255,255,.24);
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-share-cta,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-share-cta{
+  background:#ffffff;color:#185abd;font-weight:600;padding:0 11px;border-radius:5px;
+  box-shadow:0 1px 3px rgba(0,0,0,.16);
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-share-cta:hover,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-share-cta:hover{
+  background:#eff6ff;color:#12458f;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-comments-pill,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-comments-pill{
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.20);padding:0 9px;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-mode-pill,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-mode-pill{
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);padding:0 9px;
+}
+/* Centered Word Tell-Me Search box with magnifying glass icon */
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-search,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-search{
+  background-color:rgba(255,255,255,.18);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='rgba(255,255,255,0.88)' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:10px center;background-size:13px 13px;
+  border:1px solid rgba(255,255,255,.28);
+  color:#ffffff;border-radius:6px;height:29px;padding:0 10px 0 30px;width:270px;min-width:170px;max-width:340px;
+  transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-search::placeholder,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-search::placeholder{color:rgba(255,255,255,.86)}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-search:focus,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-search:focus{
+  background-color:#ffffff;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%23605e5c' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E");
+  color:#242424;border-color:#ffffff;box-shadow:0 2px 10px rgba(0,0,0,.20);outline:none;
+}
+.dock[data-dock-theme="modern"] .dock-titlebar .dock-search:focus::placeholder,
+.dock:not([data-dock-theme="dark"]) .dock-titlebar .dock-search:focus::placeholder{color:#605e5c}
+.dock[data-dock-theme="modern"] .dock-avatar,
+.dock:not([data-dock-theme="dark"]) .dock-avatar{
+  background:rgba(255,255,255,.22);border:1.5px solid rgba(255,255,255,.55);color:#ffffff;
+}
+
+/* Update Notification Pill in Titlebar (True Pill + Crisp SVG Arrow, No Emoji) */
+.dock-update-pill{
+  display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 11px !important;margin:0 4px;
+  border-radius:9999px !important;border:1px solid rgba(245,158,11,.65) !important;
+  background:linear-gradient(180deg,#fef3c7 0%,#fde68a 100%) !important;
+  color:#78350f !important;font-weight:700;font-size:11.5px !important;cursor:pointer;
+  box-shadow:0 1px 4px rgba(0,0,0,.18);white-space:nowrap;flex-shrink:0;
+}
+.dock-update-pill:hover{background:#fcd34d !important;color:#451a03 !important}
+.dock-update-pill svg{width:12px;height:12px;flex:0 0 auto;stroke:currentColor}
+.dock-update-modal .card{padding:18px 20px;border-radius:10px;border:1px solid #e2e8f0}
+.dock-update-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.dock-update-head h3{margin:0;font-size:15.5px;font-weight:700}
+.dock-update-x{border:0;background:transparent;color:#64748b;width:26px;height:26px;margin-right:-6px;border-radius:6px;font-size:16px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.dock-update-x:hover{background:#f1f5f9;color:#0f172a}
+.dock-update-steps{display:flex;flex-direction:column;gap:9px;margin:12px 0 14px;padding:12px 14px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0}
+.dock-update-step{display:flex;align-items:flex-start;gap:10px;font-size:12.5px;line-height:1.4;color:#1e293b}
+.dock-update-step .st-ic{width:18px;height:18px;margin-top:1px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#475569;background:#e2e8f0;border:1px solid #cbd5e1;flex:0 0 auto}
+.dock-update-step.done .st-ic{color:#ffffff;background:#16a34a;border-color:#16a34a}
+.dock-update-step.run .st-ic{color:#ffffff;background:#185abd;border-color:#185abd}
+.dock-update-step.fail .st-ic{color:#ffffff;background:#dc2626;border-color:#dc2626}
+.dock-update-modal .row{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px}
+.dock-update-modal .row button{height:32px;padding:0 14px;border-radius:6px;border:1px solid #cbd5e1;background:#ffffff;color:#1e293b;font:600 12.5px/1 inherit;cursor:pointer;transition:background .12s,border-color .12s}
+.dock-update-modal .row button:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8}
+.dock-update-modal .row button.primary{background:#185abd;border-color:#185abd;color:#ffffff;box-shadow:0 1px 2px rgba(24,90,189,.25)}
+.dock-update-modal .row button.primary:hover:not(:disabled){background:#12458f;border-color:#12458f}
+.dock-update-modal .row button:disabled{opacity:.55;cursor:default}
+.dock[data-dock-theme="dark"] .dock-update-modal .card{border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-update-x{color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-update-x:hover{background:#1e293b;color:#f8fafc}
+.dock[data-dock-theme="dark"] .dock-update-steps{background:#111827;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-update-step{color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-update-step .st-ic{background:#334155;border-color:#475569;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-update-modal .row button{background:#1e293b;border-color:#475569;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-update-modal .row button:hover:not(:disabled){background:#334155}
+.dock[data-dock-theme="dark"] .dock-update-modal .row button.primary{background:#2563eb;border-color:#2563eb;color:#ffffff}
+
+/* Fluent Warm Gray Tab Strip + Floating White Ribbon Card (Office 365 style) */
+.dock[data-dock-theme="modern"] .dock-tabs,
+.dock:not([data-dock-theme="dark"]) .dock-tabs{
+  background:var(--dk-tray,#f3f2f1);border-bottom:0;padding:4px 12px 0;gap:2px;
+}
+.dock[data-dock-theme="modern"] .dock-tab,
+.dock:not([data-dock-theme="dark"]) .dock-tab{
+  color:#323130;font-size:12.5px;padding:5px 12px 7px;border-radius:5px 5px 0 0;
+}
+.dock[data-dock-theme="modern"] .dock-tab:hover,
+.dock:not([data-dock-theme="dark"]) .dock-tab:hover{background:rgba(0,0,0,.05)}
+.dock[data-dock-theme="modern"] .dock-tab[aria-selected="true"],
+.dock:not([data-dock-theme="dark"]) .dock-tab[aria-selected="true"]{
+  color:#185abd;font-weight:600;background:transparent;
+}
+.dock[data-dock-theme="modern"] .dock-tab[aria-selected="true"]::after,
+.dock:not([data-dock-theme="dark"]) .dock-tab[aria-selected="true"]::after{
+  left:10px;right:10px;bottom:0;height:2.5px;background:#185abd;border-radius:2px;
+}
+.dock[data-dock-theme="modern"] .dock-tab.file,
+.dock:not([data-dock-theme="dark"]) .dock-tab.file{
+  background:#185abd;color:#ffffff;border-radius:4px;padding:4px 13px 5px;margin-bottom:3px;font-weight:600;
+}
+.dock[data-dock-theme="modern"] .dock-tab.file:hover,
+.dock:not([data-dock-theme="dark"]) .dock-tab.file:hover{background:#12458f}
+
+/* Floating Ribbon Card container — clean zero-scrollbar fit */
+.dock-ribbon-tray{
+  background:var(--dk-tray,#f3f2f1);padding:2px 10px 7px;border-bottom:1px solid var(--dk-line);
+  flex:0 0 auto;position:relative;
+}
+.dock[data-dock-theme="modern"] .dock-ribbon,
+.dock:not([data-dock-theme="dark"]) .dock-ribbon{
+  background:#ffffff;border:1px solid #e1dfdd;border-radius:8px;
+  box-shadow:0 1px 2px rgba(0,0,0,.06),0 3px 10px rgba(0,0,0,.04);
+  padding:5px 32px 2px 8px;scrollbar-width:none;
+}
+.dock-ribbon::-webkit-scrollbar{height:0;display:none}
+.dock-panel.on{width:100%}
+.dock-group{padding:0 8px}
+.dock-group.dock-g-styles{flex:0 1 470px;min-width:220px;max-width:470px;overflow:hidden}
+.dock.dock-ribbon-collapsed .dock-ribbon-tray{padding:0;border-bottom:1px solid var(--dk-line)}
+.dock.dock-ribbon-collapsed .dock-ribbon{display:none}
+.dock-ribbon-collapse{
+  position:absolute;right:16px;bottom:11px;width:22px;height:22px;border:0;border-radius:4px;
+  background:transparent;color:var(--dk-muted);cursor:pointer;display:inline-flex;
+  align-items:center;justify-content:center;font-size:12px;z-index:5;
+}
+.dock-ribbon-collapse:hover{background:var(--dk-hover);color:var(--dk-ink)}
+.dock.dock-ribbon-collapsed .dock-ribbon-collapse{position:static;margin-left:auto;margin-bottom:3px}
+
+/* Fluent Custom Select Arrows (Replace Ugly Native Browser Arrows) */
+.dock-select{
+  -webkit-appearance:none;-moz-appearance:none;appearance:none;
+  padding:0 22px 0 8px !important;border-radius:4px;height:25px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12' fill='none' stroke='%23605e5c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 6px center;background-size:10px 10px;
+}
+.dock[data-dock-theme="dark"] .dock-select{
+  background-color:#0f172a;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12' fill='none' stroke='%23cbd5e1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 6px center;background-size:10px 10px;
+}
+.dock-select.font{width:124px}
+.dock-select.size{width:52px}
+
+/* Word Clipboard: Tall Stacked Paste ▾ + Neat Labeled Cut/Copy/Format Painter */
+.dock-clip-wrap{display:flex;align-items:stretch;gap:3px}
+.dock-btn.dock-paste-big{
+  flex-direction:column;height:54px;min-width:50px;padding:4px 7px;gap:2px;border-radius:5px;
+}
+.dock-btn.dock-paste-big svg{width:20px;height:20px;color:var(--dk-blue)}
+.dock-btn.dock-paste-big .lbl{font-size:11px;font-weight:500;line-height:1.1}
+.dock-btn.dock-paste-big .lbl::after{content:' ▾';font-size:8.5px;opacity:.65}
+.dock-clip-stack{display:flex;flex-direction:column;justify-content:center;gap:1px}
+.dock-clip-stack .dock-btn{height:18px;justify-content:flex-start;padding:0 5px;gap:5px;font-size:11px;min-width:68px}
+.dock-clip-stack .dock-btn svg{width:13px;height:13px;flex:0 0 auto}
+
+/* Word Font Color, Highlight & Split Carets */
+.dock-font-color-ic{display:inline-flex;flex-direction:column;align-items:center;line-height:1;font-weight:700;font-size:12.5px;gap:1px}
+.dock-font-color-ic .dock-swatch{width:13px;height:3px;margin:0;border-radius:1px}
+.dock-btn.has-caret{padding-right:4px;gap:2px}
+.dock-btn.has-caret::after{content:'▾';font-size:8.5px;opacity:.68;line-height:1}
+.dock-btn.dock-pilcrow{font-family:Georgia,serif;font-weight:700;font-size:13.5px}
+
+/* Word WYSIWYG Styles Gallery + Right Vertical Scroll/More Control Strip */
+.dock-styles-shell{display:flex;align-items:stretch;width:100%;min-width:0;border:1px solid #e1dfdd;border-radius:6px;background:#faf9f8;overflow:hidden}
+.dock-stylewrap{
+  display:flex !important;flex-wrap:nowrap;align-items:center;gap:4px;
+  padding:3px 5px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;border:0;background:transparent;
+}
+.dock-stylewrap::-webkit-scrollbar{display:none}
+.dock-styles-nav{
+  display:flex;flex-direction:column;border-left:1px solid #e1dfdd;background:#f3f2f1;width:18px;flex:0 0 18px;
+}
+.dock-styles-nav button{
+  flex:1;border:0;background:transparent;color:#605e5c;cursor:pointer;padding:0;
+  font-size:8px;line-height:1;display:flex;align-items:center;justify-content:center;
+}
+.dock-styles-nav button:hover{background:#e1dfdd;color:#242424}
+.dock-styles-nav button + button{border-top:1px solid #e1dfdd}
+.dock-stylechip{
+  display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-width:60px;height:46px;padding:3px 6px;border:1px solid #edebe9;border-radius:4px;
+  background:#ffffff;color:#605e5c;font-size:9.5px;font-weight:400;line-height:1.15;
+  cursor:pointer;flex:0 0 auto;text-align:center;white-space:nowrap;
+  box-shadow:0 1px 1px rgba(0,0,0,.04);transition:border-color .12s ease,background .12s ease;
+}
+.dock-stylechip:hover{border-color:#185abd;background:#f0f6ff}
+.dock-stylechip.active{border-color:#185abd !important;background:#e8f1fc !important;box-shadow:inset 0 0 0 1px #185abd}
+.dock-stylechip::before{content:"AaBbCc";display:block;font-size:13px;line-height:1.12;font-weight:400;color:#242424;white-space:nowrap}
+.dock-stylechip.h1,.dock-stylechip.h2,.dock-stylechip.h3,.dock-stylechip.title,.dock-stylechip.sub{font-size:9.5px;font-weight:400;color:#605e5c}
+.dock-stylechip.h1::before{font-size:15px;font-weight:700;color:#2f5496}
+.dock-stylechip.h2::before{font-size:13.5px;font-weight:600;color:#2f5496}
+.dock-stylechip.h3::before{font-size:12px;font-weight:600;color:#1f3864}
+.dock-stylechip.title::before{font-size:16px;font-weight:700;color:#1f3864;letter-spacing:-0.02em}
+.dock-stylechip.sub::before{font-size:12px;font-style:italic;color:#595959}
+
+/* Word Editing Group: Stacked Icon + Readable Label */
+.dock-edit-stack{display:flex;flex-direction:column;justify-content:center;gap:1px}
+.dock-edit-stack .dock-btn{height:18px;justify-content:flex-start;padding:0 6px;gap:5px;font-size:11px;min-width:72px}
+.dock-edit-stack .dock-btn svg{width:13px;height:13px;flex-shrink:0}
+
+/* Main Editor Column: Ruler sits directly above Paper Canvas (never floats over AI Chat!) */
+.dock-maincol{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+/* Authentic Microsoft Word Horizontal Ruler */
+.dock-ruler{
+  display:flex;align-items:center;justify-content:center;height:25px;flex:0 0 25px;
+  background:var(--dk-tray,#f3f2f1);border-bottom:1px solid #d2d0ce;position:relative;overflow:hidden;user-select:none;
+}
+.dock-ruler-tabbox{
+  position:absolute;left:8px;top:3px;width:18px;height:18px;border:1px solid #c8c6c4;border-radius:2px;
+  background:#ffffff;color:#323130;display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;cursor:default;z-index:4;box-shadow:0 1px 1px rgba(0,0,0,.04);
+}
+.dock-ruler-track{
+  position:relative;height:17px;background:#d2d0ce;border-radius:1px;overflow:visible;
+  box-shadow:inset 0 1px 0 rgba(0,0,0,.06);
+}
+.dock-ruler-active{
+  position:absolute;top:0;bottom:0;background:#ffffff;border-left:1px solid #b3b0ad;border-right:1px solid #b3b0ad;
+}
+.dock-ruler-tick{
+  position:absolute;top:0;bottom:0;transform:translateX(-50%);pointer-events:none;z-index:2;
+}
+.dock-ruler-tick.major{
+  font:500 9.5px/17px "Segoe UI",system-ui,-apple-system,sans-serif;color:#484644;
+}
+.dock-ruler-tick.major::after{display:none}
+.dock-ruler-tick.half{width:1px;top:5px;bottom:5px;background:#8a8886}
+.dock-ruler-tick.quarter{width:1px;top:7px;bottom:7px;background:#a19f9d}
+.dock-ruler-tick.in-margin.major{color:#605e5c}
+/* Authentic Word Pentagon/Triangle Indent Handles */
+.dock-ruler-handle{
+  position:absolute;top:-3px;bottom:-3px;width:13px;cursor:ew-resize;background:transparent !important;z-index:5;
+  display:flex;align-items:center;justify-content:center;
+}
+.dock-ruler-handle.left{left:-6.5px}
+.dock-ruler-handle.right{right:-6.5px}
+.dock-ruler-handle svg{width:11px;height:22px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+.dock-ruler-handle:hover svg path,.dock-ruler-handle:hover svg rect{fill:#185abd;stroke:#0f3d85}
+
+/* Realistic Word Paper Canvas & Shadow */
+.dock[data-dock-theme="modern"] .dock-canvas,
+.dock:not([data-dock-theme="dark"]) .dock-canvas{background:#e8e8e8;padding:20px 24px 36px}
+.dock[data-dock-theme="modern"] .dock-page,
+.dock:not([data-dock-theme="dark"]) .dock-page{
+  background:#ffffff;border-radius:1px;
+  box-shadow:0 1px 2px rgba(0,0,0,.09),0 6px 22px rgba(0,0,0,.10),0 0 0 1px rgba(0,0,0,.06);
+}
+/* Show/Hide Paragraph Marks (Word ¶ toggle) */
+.dock.show-marks .dock-p::after{
+  content:'¶';color:#185abd;opacity:.48;font-weight:400;font-style:normal;font-size:10pt;margin-left:2px;pointer-events:none;
+}
+/* Perfectly Aligned Outer Left-Margin Track Changes Revision Bar (uses ::before so ¶ can use ::after!) */
+.dock-p:has(.dock-ins),.dock-p:has(.dock-del){position:relative}
+.dock-p:has(.dock-ins)::before,.dock-p:has(.dock-del)::before{
+  content:'';position:absolute;left:var(--dk-rev-x,-22px);top:2px;bottom:2px;width:2.5px;border-radius:2px;background:#c42b1c;pointer-events:none;
+}
+/* Refined Word Modern-Markup Track Changes (less blocky than code diff) */
+.dock-ins{background:rgba(34,197,94,.12);color:#14532d;padding:0 1px;border-radius:2px;text-decoration:underline;text-decoration-color:#16a34a;text-underline-offset:2px}
+.dock-del{background:rgba(239,68,68,.10);color:#991b1b;padding:0 1px;margin-right:2px;border-radius:2px;text-decoration:line-through;text-decoration-color:#dc2626}
+
+/* Word Status Bar + View Switchers + Sleek Fluent Zoom Slider */
+.dock[data-dock-theme="modern"] .dock-statusbar,
+.dock:not([data-dock-theme="dark"]) .dock-statusbar{
+  background:var(--dk-tray,#f3f2f1);border-top:1px solid #d2d0ce;height:28px;color:#323130;font-size:11.5px;gap:6px;padding:0 12px;
+}
+.dock-statusbar .item{padding:2px 6px;border-radius:4px;transition:background .12s ease;display:inline-flex;align-items:center;gap:4px}
+.dock-statusbar .item:hover{background:rgba(0,0,0,.06)}
+.dock-proof-ok{color:#185abd;font-weight:700;font-size:11px;display:inline-flex;align-items:center}
+.dock-views{display:inline-flex;align-items:center;gap:2px;margin-right:8px;padding-right:10px;border-right:1px solid var(--dk-line)}
+.dock-view-btn{
+  border:0;background:transparent;color:var(--dk-muted);width:26px;height:22px;border-radius:4px;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+}
+.dock-view-btn:hover{background:var(--dk-hover);color:var(--dk-ink)}
+.dock-view-btn[aria-pressed="true"]{background:var(--dk-active);color:var(--dk-blue);box-shadow:inset 0 -2px 0 var(--dk-blue)}
+.dock-darkpage-btn{
+  display:none;border:0;background:transparent;color:#cbd5e1;height:22px;padding:0 7px;border-radius:4px;
+  font:500 11px/1 inherit;cursor:pointer;align-items:center;gap:4px;margin-right:6px;
+}
+.dock[data-dock-theme="dark"] .dock-darkpage-btn{display:inline-flex}
+.dock-darkpage-btn:hover{background:rgba(255,255,255,.10);color:#ffffff}
+.dock-darkpage-btn[aria-pressed="true"]{background:rgba(96,165,250,.20);color:#93c5fd}
+
+/* Custom Sleek Fluent Zoom Slider (No Chunky Native Blue Track!) */
+.dock-zoom{position:relative;gap:5px}
+.dock-zoom .dock-btn.sq{width:20px;height:20px;min-width:20px;border-radius:4px;font-size:13px;padding:0;color:var(--dk-muted)}
+.dock-zoom input[type=range]{
+  -webkit-appearance:none;appearance:none;width:104px;height:16px;background:transparent;cursor:pointer;margin:0;
+}
+.dock-zoom input[type=range]::-webkit-slider-runnable-track{
+  height:2px;border-radius:2px;
+  background:linear-gradient(90deg,#a19f9d 0%,#a19f9d 49%,#605e5c 50%,#a19f9d 51%,#a19f9d 100%);
+}
+.dock-zoom input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#ffffff;border:1.5px solid #605e5c;margin-top:-4.5px;box-shadow:0 1px 2px rgba(0,0,0,.18);
+  transition:transform .1s ease,border-color .12s ease;
+}
+.dock-zoom input[type=range]:hover::-webkit-slider-thumb{border-color:#185abd;transform:scale(1.12)}
+.dock-zoom input[type=range]::-moz-range-track{height:2px;border-radius:2px;background:#a19f9d}
+.dock-zoom input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#ffffff;border:1.5px solid #605e5c}
+
+/* View Modes: Read Mode & Web Layout */
+.dock[data-dock-view="read"] .dock-tabs,
+.dock[data-dock-view="read"] .dock-ribbon-tray,
+.dock[data-dock-view="read"] .dock-ruler{display:none}
+.dock[data-dock-view="read"] .dock-canvas{padding:24px 32px 40px}
+.dock[data-dock-view="web"] .dock-ruler{display:none}
+.dock[data-dock-view="web"] .dock-page{width:min(100%,1120px) !important;min-height:auto !important;box-shadow:none !important;border:1px solid var(--dk-line)}
+.dock[data-dock-view="web"] .dock-pagebody{padding:24px 36px !important}
+
+/* Dark Mode: WCAG AA Contrast + Surface Harmony + Optional Dark Paper Mode */
+.dock[data-dock-theme="dark"] .dock-titlebar{height:44px;padding:0 12px;gap:4px;background:#0f172a;border-bottom:1px solid #1e293b}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-btn:disabled{opacity:.52;color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-search{
+  background-color:#1e293b;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%23cbd5e1' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:10px center;background-size:13px 13px;
+  border:1px solid #475569;color:#f1f5f9;border-radius:6px;height:29px;padding:0 10px 0 30px;width:270px;min-width:170px;max-width:340px;
+}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-search::placeholder{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-ribbon-tray{background:#0f172a;border-bottom-color:#1e293b}
+.dock[data-dock-theme="dark"] .dock-ribbon{background:#1e293b;border:1px solid #334155;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.30);padding:5px 32px 2px 8px;scrollbar-width:none}
+.dock[data-dock-theme="dark"] .dock-glabel{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-group{border-right-color:#334155}
+.dock[data-dock-theme="dark"] .dock-styles-shell{background:#0f172a;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-styles-nav{background:#1e293b;border-left-color:#334155}
+.dock[data-dock-theme="dark"] .dock-styles-nav button{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-styles-nav button + button{border-top-color:#334155}
+.dock[data-dock-theme="dark"] .dock-styles-nav button:hover{background:#334155;color:#ffffff}
+.dock[data-dock-theme="dark"] .dock-stylechip,.dock[data-dock-theme="dark"] .dock-stylechip.h1,.dock[data-dock-theme="dark"] .dock-stylechip.h2,.dock[data-dock-theme="dark"] .dock-stylechip.h3,.dock[data-dock-theme="dark"] .dock-stylechip.title,.dock[data-dock-theme="dark"] .dock-stylechip.sub{background:#1e293b;border-color:#334155;color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-stylechip::before{color:#f8fafc}
+.dock[data-dock-theme="dark"] .dock-stylechip.h1::before,.dock[data-dock-theme="dark"] .dock-stylechip.h2::before,.dock[data-dock-theme="dark"] .dock-stylechip.h3::before,.dock[data-dock-theme="dark"] .dock-stylechip.title::before{color:#93c5fd}
+.dock[data-dock-theme="dark"] .dock-stylechip.sub::before{color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-stylechip:hover{border-color:#60a5fa;background:#1e3a5f}
+.dock[data-dock-theme="dark"] .dock-stylechip.active{border-color:#60a5fa !important;background:#1e3a5f !important;box-shadow:inset 0 0 0 1px #60a5fa}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-share-cta{background:#2563eb;color:#ffffff;font-weight:600;padding:0 11px;border-radius:5px}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-share-cta:hover{background:#1d4ed8}
+.dock[data-dock-theme="dark"] .dock-titlebar .dock-mode-pill{background:#1e293b;border:1px solid #334155;padding:0 9px}
+.dock[data-dock-theme="dark"] .dock-statusbar .item:hover{background:rgba(255,255,255,.08)}
+.dock[data-dock-theme="dark"] .dock-btn.dock-paste-big svg{color:#60a5fa}
+.dock[data-dock-theme="dark"] .dock-ruler{background:#0b1220;border-bottom-color:#334155}
+.dock[data-dock-theme="dark"] .dock-ruler-tabbox{background:#1e293b;border-color:#475569;color:#f1f5f9}
+.dock[data-dock-theme="dark"] .dock-ruler-track{background:#131c2e;box-shadow:inset 0 0 0 1px #334155}
+.dock[data-dock-theme="dark"] .dock-ruler-active{background:#253349;border-color:#64748b}
+.dock[data-dock-theme="dark"] .dock-ruler-tick.major{color:#f8fafc}
+.dock[data-dock-theme="dark"] .dock-ruler-tick.in-margin.major{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-ruler-tick.half{background:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-ruler-tick.quarter{background:#64748b}
+.dock[data-dock-theme="dark"] .dock-zoom input[type=range]::-webkit-slider-runnable-track{background:#475569}
+.dock[data-dock-theme="dark"] .dock-zoom input[type=range]::-webkit-slider-thumb{background:#e2e8f0;border-color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-page{box-shadow:0 0 0 1px rgba(148,163,184,.28),0 14px 40px rgba(0,0,0,.55)}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-page{background:#1a2234;color:#f1f5f9;color-scheme:dark;box-shadow:0 0 0 1px #334155,0 14px 40px rgba(0,0,0,.55)}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody,
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p{color:#e2e8f0 !important}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p span:not(.dock-ins):not(.dock-del):not(.dock-findmark):not(.dock-fnmark):not(.dock-cmark){color:#e2e8f0 !important}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Title"],
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Title"] span:not(.dock-ins):not(.dock-del),
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Heading1"],
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Heading1"] span:not(.dock-ins):not(.dock-del),
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Heading2"],
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Heading2"] span:not(.dock-ins):not(.dock-del),
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Heading3"],
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Heading3"] span:not(.dock-ins):not(.dock-del){color:#93c5fd !important}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Subtitle"],
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-pagebody .dock-p[data-style="Subtitle"] span:not(.dock-ins):not(.dock-del){color:#cbd5e1 !important}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-listmark{color:#cbd5e1 !important}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"].show-marks .dock-p::after{color:#93c5fd;opacity:.85}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-ins{background:rgba(34,197,94,.22);color:#86efac !important}
+.dock[data-dock-theme="dark"][data-dock-darkpage="1"] .dock-del{background:rgba(239,68,68,.15);color:#fecaca !important}
+/* Harmonized Dark Mode AI Chat Surface & WCAG AA Contrast */
+.dock[data-dock-theme="dark"] .dock-chat{background:#0f172a;border-left-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-chat-head,.dock[data-dock-theme="dark"] .dock-chat-verify,.dock[data-dock-theme="dark"] .dock-chat-input{background:#0f172a;border-color:#1e293b}
+.dock[data-dock-theme="dark"] .dock-chat-msgs{background:#0f172a}
+.dock[data-dock-theme="dark"] .dock-chat-msg.sys{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-chat-agent-pill{background:#1e293b;border-color:#334155;color:#f8fafc}
+.dock[data-dock-theme="dark"] .dock-chat-tools-pill{background:#1e293b;border-color:#475569;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-chat-composer{background:#1e293b;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-chat-composer:focus-within{background:#1e293b;border-color:#60a5fa}
+.dock[data-dock-theme="dark"] .dock-chat-input input.dock-chat-in::placeholder{color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-chat-plus,.dock[data-dock-theme="dark"] .dock-chat-meta-btn{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-chat-input button.dock-chat-send{background:#334155;color:#cbd5e1}
 `;
     var s = document.createElement('style');
     s.id = 'dock-style';
@@ -7782,6 +8297,7 @@
       importUrl: d.importUrl || '/api/v1/import',
       settingsUrl: d.settingsUrl || '/api/v1/settings/ai',
       templatesUrl: d.templatesUrl || '/api/v1/templates',
+      updateUrl: d.updateUrl === '0' ? false : (d.updateUrl || '/api/v1/update'),
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
@@ -7808,7 +8324,8 @@
 
     // --- shell ------------------------------------------------------------
     var titlebar = h('div', 'dock-titlebar');
-    var appicon = h('div', 'dock-appicon', 'D');
+    var appicon = h('div', 'dock-appicon', '');
+    appicon.innerHTML = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="1.5" y="2" width="15" height="14" rx="2.5" fill="rgba(255,255,255,0.22)" stroke="currentColor" stroke-width="1.3"/><path d="M5.2 5.8h3.4c2.1 0 3.6 1.3 3.6 3.2s-1.5 3.2-3.6 3.2H5.2V5.8Z" fill="currentColor" opacity=".95"/><path d="M6.8 7.3v3.4h1.6c1.2 0 2-.7 2-1.7s-.8-1.7-2-1.7H6.8Z" fill="#185abd"/></svg>';
     var docname = h('span', 'dock-docname', cfg.fileName.replace(/\.docx$/i, ''));
     var savehint = h('span', 'dock-savehint', '');
     var spacer1 = h('div', 'spacer');
@@ -7838,8 +8355,10 @@
         search.blur();
       }
     });
-    var commentsBtn = h('button', 'dock-tbtn', t.comments);
-    var outlineBtn = h('button', 'dock-tbtn', t.outline);
+    var commentsBtn = h('button', 'dock-tbtn dock-comments-pill', t.comments);
+    commentsBtn.title = t.comments;
+    var outlineBtn = h('button', 'dock-tbtn dock-tb-ic ic-outline', t.outline);
+    outlineBtn.title = t.outline;
     var outlinePop = popover(function (pop) {
       var list = h('div', 'dock-menu dock-outline');
       var heads = (state.doc ? state.doc.blocks : []).filter(function (b) {
@@ -7882,7 +8401,150 @@
     outlineBtn.addEventListener('click', function () { outlinePop.toggle(outlineBtn); });
     var editingBtn = h('button', 'dock-tbtn dock-mode-pill', t.editingMode);
     editingBtn.setAttribute('data-mode', 'editing');
-    var shareBtn = h('button', 'dock-tbtn', t.share);
+    var shareBtn = h('button', 'dock-tbtn dock-share-cta', t.share);
+    var updateBtn = h('button', 'dock-tbtn dock-update-pill', '');
+    updateBtn.type = 'button';
+    updateBtn.style.display = 'none';
+    updateBtn.title = cfg.locale === 'id' ? 'Pembaruan DockAnything tersedia' : 'DockAnything update available';
+    var latestUpdateInfo = null;
+
+    function openUpdateModal() {
+      var info = latestUpdateInfo || { current: '?', latest: '?', installKind: 'unknown', releaseUrl: 'https://github.com/Maftuuh1922/dock-anything/releases' };
+      var isId = cfg.locale === 'id';
+      var overlay = h('div', 'dock-modal dock-update-modal on');
+      var card = h('div', 'card');
+      var head = h('div', 'dock-update-head');
+      var title = h('h3', null, isId ? 'Pembaruan DockAnything' : 'Update DockAnything');
+      var closeX = h('button', 'dock-update-x', '×');
+      closeX.type = 'button';
+      closeX.setAttribute('aria-label', isId ? 'Tutup' : 'Close');
+      closeX.addEventListener('click', function () { if (!applyBtn.disabled) overlay.remove(); });
+      head.append(title, closeX);
+      var desc = h('div', 'dock-muted',
+        (isId ? 'Versi baru tersedia: ' : 'A new version is available: ') +
+        'v' + info.current + ' → v' + info.latest
+      );
+      var stepsBox = h('div', 'dock-update-steps');
+      function mkStep(txt, st) {
+        var row = h('div', 'dock-update-step ' + (st || ''));
+        var ic = h('span', 'st-ic', st === 'done' ? '✓' : (st === 'run' ? '↻' : '○'));
+        var tx = h('span', null, txt);
+        row.append(ic, tx);
+        return { row: row, set: function (nextSt, nextTxt) {
+          row.className = 'dock-update-step ' + (nextSt || '');
+          ic.textContent = nextSt === 'done' ? '✓' : (nextSt === 'run' ? '↻' : (nextSt === 'fail' ? '✗' : '○'));
+          if (nextTxt) tx.textContent = nextTxt;
+        } };
+      }
+      var s1 = mkStep(isId ? ('Rilis terbaru terdeteksi (v' + info.latest + ')') : ('Latest release detected (v' + info.latest + ')'), 'done');
+      var s2 = mkStep(isId ? 'Pasang pembaruan di tempat (dokumen & pengaturan tetap aman)' : 'Install update in-place (documents & settings stay safe)', '');
+      var s3 = mkStep(isId ? 'Verifikasi instalasi versi baru' : 'Verify installed version', '');
+      var s4 = mkStep(isId ? 'Mulai ulang server & muat ulang editor otomatis' : 'Restart server & reload editor automatically', '');
+      stepsBox.append(s1.row, s2.row, s3.row, s4.row);
+      var errBox = h('div', 'dock-muted', '');
+      errBox.style.color = '#dc2626';
+      errBox.style.display = 'none';
+      var row = h('div', 'row');
+      var link = h('a', null, isId ? 'Lihat catatan rilis' : 'Release notes');
+      link.href = info.releaseUrl || 'https://github.com/Maftuuh1922/dock-anything/releases';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.style.cssText = 'font-size:12px;color:var(--dk-blue);margin-right:auto;text-decoration:none';
+      var laterBtn = h('button', null, isId ? 'Nanti' : 'Later');
+      laterBtn.type = 'button';
+      laterBtn.addEventListener('click', function () {
+        try { if (typeof localStorage !== 'undefined' && info.latest) localStorage.setItem('dock-dismissed-update', String(info.latest)); } catch (_) {}
+        updateBtn.style.display = 'none';
+        overlay.remove();
+      });
+      var applyBtn = h('button', 'primary', isId ? 'Perbarui Sekarang' : 'Update Now');
+      applyBtn.type = 'button';
+      applyBtn.addEventListener('click', function () {
+        applyBtn.disabled = true;
+        laterBtn.disabled = true;
+        errBox.style.display = 'none';
+        s2.set('run');
+        var headers = {};
+        if (cfg.apiKey) headers['X-API-Key'] = cfg.apiKey;
+        fetch(String(cfg.updateUrl).replace(/\/$/, '') + '/apply', { method: 'POST', headers: headers })
+          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+          .then(function (res) {
+            if (!res.ok || !res.data || !res.data.ok) {
+              var msg = (res.data && res.data.error) || 'Update failed';
+              s2.set('fail');
+              errBox.textContent = msg + (res.data && res.data.hint ? ' — ' + res.data.hint : '');
+              errBox.style.display = 'block';
+              applyBtn.disabled = false;
+              laterBtn.disabled = false;
+              return;
+            }
+            s2.set('done');
+            s3.set('done', (isId ? 'Terverifikasi: v' : 'Verified: v') + (res.data.newVersion || info.latest));
+            if (res.data.restarting) {
+              s4.set('run', isId ? 'Server sedang dimulai ulang…' : 'Restarting server…');
+              var tries = 0;
+              var timer = setInterval(function () {
+                tries += 1;
+                fetch('/api/v1/health', { cache: 'no-store' })
+                  .then(function (hr) { return hr.ok ? hr.json() : null; })
+                  .then(function (hd) {
+                    if (hd && hd.ok) {
+                      clearInterval(timer);
+                      s4.set('done', isId ? 'Selesai! Memuat ulang editor…' : 'Done! Reloading editor…');
+                      setTimeout(function () { if (typeof location !== 'undefined') location.reload(); }, 450);
+                    }
+                  })
+                  .catch(function () {
+                    if (tries > 30) {
+                      clearInterval(timer);
+                      s4.set('done', isId ? 'Pembaruan selesai — muat ulang halaman secara manual.' : 'Update complete — please reload the page.');
+                      laterBtn.disabled = false;
+                    }
+                  });
+              }, 700);
+            } else {
+              s4.set('done', isId ? 'Selesai — silakan muat ulang halaman.' : 'Complete — reload the page to use the new version.');
+              laterBtn.disabled = false;
+            }
+          })
+          .catch(function (e) {
+            s2.set('fail');
+            errBox.textContent = e && e.message ? e.message : 'Network error';
+            errBox.style.display = 'block';
+            applyBtn.disabled = false;
+            laterBtn.disabled = false;
+          });
+      });
+      row.append(link, laterBtn, applyBtn);
+      card.append(head, desc, stepsBox, errBox, row);
+      overlay.appendChild(card);
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay && !applyBtn.disabled) overlay.remove(); });
+      el.appendChild(overlay);
+    }
+    updateBtn.addEventListener('click', function () { openUpdateModal(); });
+
+    function checkForUpdates(force) {
+      if (!cfg.updateUrl || cfg.standalone || typeof fetch !== 'function') return Promise.resolve(null);
+      if (typeof location !== 'undefined' && location.protocol !== 'http:' && location.protocol !== 'https:') return Promise.resolve(null);
+      var url = String(cfg.updateUrl).replace(/\/$/, '') + '/status' + (force ? '?force=1' : '');
+      return fetch(url)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !d.ok) return null;
+          latestUpdateInfo = d;
+          var dismissed = null;
+          try { if (typeof localStorage !== 'undefined') dismissed = localStorage.getItem('dock-dismissed-update'); } catch (_) {}
+          if (d.available && (force || dismissed !== String(d.latest))) {
+            updateBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5M4 7.2L8 3.2l4 4"/></svg><span>v' + String(d.latest).replace(/[^0-9A-Za-z._-]/g, '') + '</span>';
+            updateBtn.title = (cfg.locale === 'id' ? 'Update tersedia: v' : 'Update available: v') + d.current + ' → v' + d.latest;
+            updateBtn.style.display = '';
+          } else if (!d.available) {
+            updateBtn.style.display = 'none';
+          }
+          return d;
+        })
+        .catch(function () { return null; });
+    }
     var avatar = h('div', 'dock-avatar', (cfg.userName || 'D')[0].toUpperCase());
 
     // Comments panel: with a comments API the panel is account-bound — the
@@ -8540,17 +9202,17 @@
     }
 
     peerBox = h('div', 'dock-peers');
-    var spellBtn = h('button', 'dock-btn wide', t.spellcheck || 'Spellcheck');
+    var spellBtn = h('button', 'dock-btn dock-tb-ic ic-spell', t.spellcheck || 'Spellcheck');
     spellBtn.type = 'button';
     spellBtn.title = t.spellcheck || 'Spellcheck';
-    var translateBtn = h('button', 'dock-btn wide', t.translate || 'Translate');
+    var translateBtn = h('button', 'dock-btn dock-tb-ic ic-trans', t.translate || 'Translate');
     translateBtn.type = 'button';
     translateBtn.title = t.translate || 'Translate';
-    var versionsBtn = h('button', 'dock-btn wide', t.history || 'History');
+    var versionsBtn = h('button', 'dock-btn dock-tb-ic ic-hist', t.history || 'History');
     versionsBtn.type = 'button';
     versionsBtn.title = t.history || 'Version history';
     versionsBtn.addEventListener('click', function () { openVersions(); });
-    var settingsBtn = h('button', 'dock-btn wide', t.settings || 'Settings');
+    var settingsBtn = h('button', 'dock-btn dock-tb-ic ic-settings', t.settings || 'Settings');
     settingsBtn.type = 'button';
     settingsBtn.title = t.settings || 'Settings';
     settingsBtn.style.display = 'none';
@@ -8558,17 +9220,19 @@
     var draftsBtn = textBtn(IC.template, t.drafts || 'Drafts', t.drafts || 'Saved drafts', function () {});
     var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
     offlineBadge.style.display = 'none';
-    var inspectorBtn = h('button', 'dock-btn wide', t.reviewPanel || 'Review');
+    var inspectorBtn = h('button', 'dock-btn dock-tb-ic ic-review', t.reviewPanel || 'Review');
     inspectorBtn.type = 'button';
-    inspectorBtn.title = 'Tracked changes & template fields';
-    var themeBtn = h('button', 'dock-btn wide dock-theme-btn', 'Dark');
+    inspectorBtn.title = t.reviewPanel ? (t.reviewPanel + ' (Tracked changes & fields)') : 'Tracked changes & template fields';
+    var themeBtn = h('button', 'dock-btn wide dock-theme-btn', cfg.locale === 'id' ? 'Gelap' : 'Dark');
     themeBtn.type = 'button';
-    themeBtn.title = t.theme || 'Theme';
+    themeBtn.title = t.theme || (cfg.locale === 'id' ? 'Ubah tema Gelap / Terang' : 'Switch Dark / Light theme');
     themeBtn.addEventListener('click', function () {
       var next = (el.getAttribute('data-dock-theme') === 'dark') ? 'modern' : 'dark';
       setTheme(next);
     });
-    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, inspectorBtn, draftsBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, themeBtn, shareBtn, peerBox, avatar);
+    var qatSep = h('span', 'dock-qat-sep');
+    var spacerR = h('div', 'spacer');
+    titlebar.append(appicon, qatSep, docname, savehint, offlineBadge, spacer1, search, spacerR, outlineBtn, inspectorBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, themeBtn, commentsBtn, editingBtn, updateBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -8584,6 +9248,7 @@
       tabButtons[pair[0]] = b;
     });
 
+    var ribbonTray = h('div', 'dock-ribbon-tray');
     var ribbon = h('div', 'dock-ribbon');
     var panels = {};
     ['file', 'home', 'insert', 'layout', 'review', 'help'].forEach(function (k) {
@@ -8592,29 +9257,47 @@
       panels[k] = p;
       ribbon.appendChild(p);
     });
+    var ribbonCollapseBtn = h('button', 'dock-ribbon-collapse', '⌃');
+    ribbonCollapseBtn.type = 'button';
+    ribbonCollapseBtn.title = cfg.locale === 'id' ? 'Ciutkan / bentangkan pita (Ribbon)' : 'Collapse / expand Ribbon';
+    ribbonCollapseBtn.setAttribute('aria-label', ribbonCollapseBtn.title);
+    ribbonCollapseBtn.addEventListener('click', function () {
+      var collapsed = el.classList.toggle('dock-ribbon-collapsed');
+      ribbonCollapseBtn.textContent = collapsed ? '⌄' : '⌃';
+      if (collapsed) tabs.appendChild(ribbonCollapseBtn);
+      else ribbonTray.appendChild(ribbonCollapseBtn);
+    });
+    ribbonTray.append(ribbon, ribbonCollapseBtn);
 
     var rulerBar = h('div', 'dock-ruler');
+    var rulerTabBox = h('div', 'dock-ruler-tabbox', '└');
+    rulerTabBox.title = cfg.locale === 'id' ? 'Tabulasi Kiri (Left Tab)' : 'Left Tab';
     var rulerTrack = h('div', 'dock-ruler-track');
     var rulerActive = h('div', 'dock-ruler-active');
     var rulerHandleL = h('div', 'dock-ruler-handle left');
-    rulerHandleL.title = 'Drag left margin';
+    rulerHandleL.title = cfg.locale === 'id' ? 'Geser margin kiri (First Line / Left Indent)' : 'Drag left margin';
+    rulerHandleL.innerHTML = '<svg viewBox="0 0 12 24" fill="none"><path d="M1 1h10v4.5L6 9.5 1 5.5V1Z" fill="#ffffff" stroke="#605e5c" stroke-width="1.2"/><path d="M6 12.5l5 4V20H1v-3.5l5-4Z" fill="#ffffff" stroke="#605e5c" stroke-width="1.2"/><rect x="1" y="20" width="10" height="3" fill="#ffffff" stroke="#605e5c" stroke-width="1.2"/></svg>';
     var rulerHandleR = h('div', 'dock-ruler-handle right');
-    rulerHandleR.title = 'Drag right margin';
+    rulerHandleR.title = cfg.locale === 'id' ? 'Geser margin kanan (Right Indent)' : 'Drag right margin';
+    rulerHandleR.innerHTML = '<svg viewBox="0 0 12 24" fill="none"><path d="M6 12.5l5 4V21H1v-4.5l5-4Z" fill="#ffffff" stroke="#605e5c" stroke-width="1.2"/></svg>';
     rulerActive.append(rulerHandleL, rulerHandleR);
     rulerTrack.appendChild(rulerActive);
     function bindRulerDrag(handle, side) {
       handle.addEventListener('mousedown', function (ev) {
-        if (!state.doc || !state.doc.page) return;
+        if (!state.doc) return;
+        if (!state.doc.page) state.doc.page = {};
         ev.preventDefault();
         var startX = ev.clientX;
-        var origTwips = side === 'left' ? (state.doc.page.marginLeft || 1440) : (state.doc.page.marginRight || 1440);
+        var origTwips = side === 'left'
+          ? (state.doc.page.left != null ? state.doc.page.left : (state.doc.page.marginLeft || 1440))
+          : (state.doc.page.right != null ? state.doc.page.right : (state.doc.page.marginRight || 1440));
         var z = state.zoom || 1;
         function onMove(mv) {
           var dxPx = (mv.clientX - startX) / z;
           var deltaTwips = Math.round((side === 'left' ? dxPx : -dxPx) * 15);
           var next = Math.max(360, Math.min(3600, origTwips + deltaTwips));
-          if (side === 'left') state.doc.page.marginLeft = next;
-          else state.doc.page.marginRight = next;
+          if (side === 'left') { state.doc.page.left = next; state.doc.page.marginLeft = next; }
+          else { state.doc.page.right = next; state.doc.page.marginRight = next; }
           updateRuler();
         }
         function onUp() {
@@ -8629,7 +9312,7 @@
     }
     bindRulerDrag(rulerHandleL, 'left');
     bindRulerDrag(rulerHandleR, 'right');
-    rulerBar.appendChild(rulerTrack);
+    rulerBar.append(rulerTabBox, rulerTrack);
     if (cfg.ruler === false) rulerBar.style.display = 'none';
     var canvas = h('div', 'dock-canvas');
     var pages = h('div', 'dock-pages');
@@ -8661,11 +9344,55 @@
     zoomPct.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fitToWidth(); }
     });
-    statusbar.append(stPage, stWords, stLang, spacer2, zoomWrap);
+    var viewWrap = h('div', 'dock-views');
+    var currentViewMode = 'print';
+    var viewButtons = {};
+    function setViewMode(vm) {
+      currentViewMode = vm;
+      el.setAttribute('data-dock-view', vm);
+      Object.keys(viewButtons).forEach(function (k) {
+        viewButtons[k].setAttribute('aria-pressed', k === vm ? 'true' : 'false');
+      });
+      if (vm === 'print') updateRuler();
+    }
+    [
+      ['read', cfg.locale === 'id' ? 'Mode Baca' : 'Read Mode', '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 3.5h4.5a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 0-1.5-1.5H2V3.5Z"/><path d="M14 3.5H9.5A1.5 1.5 0 0 0 8 5v8.5a1.5 1.5 0 0 1 1.5-1.5H14V3.5Z"/></svg>'],
+      ['print', cfg.locale === 'id' ? 'Tata Letak Cetak' : 'Print Layout', '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3" y="2" width="10" height="12" rx="1"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3.5"/></svg>'],
+      ['web', cfg.locale === 'id' ? 'Tata Letak Web' : 'Web Layout', '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 5.5h12M6 5.5v8"/></svg>'],
+    ].forEach(function (spec) {
+      var vb = h('button', 'dock-view-btn', '');
+      vb.type = 'button';
+      vb.title = spec[1];
+      vb.setAttribute('aria-label', spec[1]);
+      vb.setAttribute('aria-pressed', spec[0] === 'print' ? 'true' : 'false');
+      vb.innerHTML = spec[2];
+      vb.addEventListener('click', function () { setViewMode(spec[0]); });
+      viewButtons[spec[0]] = vb;
+      viewWrap.appendChild(vb);
+    });
+    el.setAttribute('data-dock-view', 'print');
+    var stProof = h('span', 'item dock-proof-ok', '✓');
+    stProof.title = cfg.locale === 'id' ? 'Tidak ada kesalahan ejaan terdeteksi' : 'No proofing errors';
+    var darkPageBtn = h('button', 'dock-darkpage-btn', cfg.locale === 'id' ? 'Halaman Gelap' : 'Dark Page');
+    darkPageBtn.type = 'button';
+    darkPageBtn.setAttribute('aria-pressed', 'false');
+    darkPageBtn.title = cfg.locale === 'id' ? 'Ganti warna kertas putih / gelap (Mode Gelap)' : 'Switch white / dark page canvas';
+    darkPageBtn.addEventListener('click', function () {
+      var on = el.getAttribute('data-dock-darkpage') === '1';
+      el.setAttribute('data-dock-darkpage', on ? '0' : '1');
+      darkPageBtn.setAttribute('aria-pressed', on ? 'false' : 'true');
+      darkPageBtn.textContent = on
+        ? (cfg.locale === 'id' ? 'Halaman Gelap' : 'Dark Page')
+        : (cfg.locale === 'id' ? 'Halaman Putih' : 'White Page');
+    });
+    statusbar.append(stPage, stWords, stProof, stLang, spacer2, darkPageBtn, viewWrap, zoomWrap);
 
     var workspace = h('div', 'dock-workspace');
-    workspace.appendChild(canvas);
-    el.append(titlebar, tabs, ribbon, rulerBar, workspace, statusbar);
+    var mainCol = h('div', 'dock-maincol');
+    mainCol.append(rulerBar, canvas);
+    workspace.appendChild(mainCol);
+    el.append(titlebar, tabs, ribbonTray, workspace, statusbar);
+    if (typeof window !== 'undefined' && !cfg.standalone) setTimeout(function () { checkForUpdates(false); }, 1200);
 
     // --- AI chat panel ----------------------------------------------------
     // Toggleable sidebar (title-bar button). Sends the current document as
@@ -10515,9 +11242,10 @@
     var settingsBtn = h('button', 'dock-tbtn dock-settings-btn', '');
     settingsBtn.type = 'button';
     settingsBtn.title = t.settings;
-    settingsBtn.innerHTML = IC.gear + '<span>' + t.settings + '</span>';
+    settingsBtn.setAttribute('aria-label', t.settings);
+    settingsBtn.innerHTML = IC.gear;
     settingsBtn.addEventListener('click', function () { settingsOpen(); });
-    titlebar.insertBefore(settingsBtn, spacer1);
+    titlebar.insertBefore(settingsBtn, themeBtn);
 
     // --- state ------------------------------------------------------------
     var state = {
@@ -10699,8 +11427,9 @@
           }
         }
       }
+      var leftIndPt = 0;
       if (b.ind) {
-        if (b.ind.left != null) p.style.marginLeft = (b.ind.left / 20) + 'pt';
+        if (b.ind.left != null) { leftIndPt = b.ind.left / 20; p.style.marginLeft = leftIndPt + 'pt'; }
         if (b.ind.right != null) p.style.marginRight = (b.ind.right / 20) + 'pt';
         if (b.ind.firstLine != null) p.style.textIndent = (b.ind.firstLine / 20) + 'pt';
         if (b.ind.hanging != null) p.style.textIndent = '-' + (b.ind.hanging / 20) + 'pt';
@@ -10710,8 +11439,12 @@
         var mark = h('span', 'dock-listmark', label);
         mark.contentEditable = 'false';
         p.appendChild(mark);
-        if (!b.ind || b.ind.left == null) p.style.marginLeft = '18pt';
-        p.style.textIndent = '-18pt';
+        if (leftIndPt < 24) { leftIndPt = 24; p.style.marginLeft = '24pt'; }
+        p.style.textIndent = '-16pt';
+      }
+      // Keep Word-style Track Changes left margin revision bar cleanly in the outer left page margin!
+      if (p.style && typeof p.style.setProperty === 'function') {
+        p.style.setProperty('--dk-rev-x', (-44 - Math.round(leftIndPt * 1.333)) + 'px');
       }
       if (!b.runs.length) p.appendChild(document.createElement('br'));
       b.runs.forEach(function (r) { p.appendChild(makeRunEl(r)); });
@@ -11595,13 +12328,18 @@
 
     var home = panels.home;
 
-    var gClip = group(t.clipboard, 96);
-    gClip.grow.append(
-      textBtn(IC.paste, t.paste, t.paste, function () { doPaste(); }),
-      iconBtn(IC.cut, t.cut, function () { doCut(); }),
-      iconBtn(IC.copy, t.copy, function () { doCopy(); }),
-      iconBtn(IC.painter, t.formatPainter, copyFormat)
+    var gClip = group(t.clipboard, 128);
+    var clipWrap = h('div', 'dock-clip-wrap');
+    var pasteBig = textBtn(IC.paste, t.paste, t.paste, function () { doPaste(); });
+    pasteBig.classList.add('dock-paste-big');
+    var clipStack = h('div', 'dock-clip-stack');
+    clipStack.append(
+      textBtn(IC.cut, t.cut, t.cut, function () { doCut(); }),
+      textBtn(IC.copy, t.copy, t.copy, function () { doCopy(); }),
+      textBtn(IC.painter, cfg.locale === 'id' ? 'Format' : 'Painter', t.formatPainter, copyFormat)
     );
+    clipWrap.append(pasteBig, clipStack);
+    gClip.grow.appendChild(clipWrap);
     home.appendChild(gClip.root);
 
     var gFont = group(t.font, 272);
@@ -11626,8 +12364,9 @@
     var bSub = letterBtn('x₂', t.subscript, function () { toggleInline('subscript'); }, { small: true });
     var bSup = letterBtn('x²', t.superscript, function () { toggleInline('superscript'); }, { small: true });
 
-    var colorBtn = iconBtn('A<span class="dock-swatch" style="background:#c00000"></span>', t.fontColor,
+    var colorBtn = iconBtn('<span class="dock-font-color-ic"><span>A</span><span class="dock-swatch" style="background:#c00000"></span></span>', t.fontColor,
       function () { colorPop.toggle(colorBtn); });
+    colorBtn.classList.add('has-caret');
     var colorPop = popover(function (pop) {
       var grid = h('div', 'dock-colors');
       COLORS.forEach(function (c) {
@@ -11644,8 +12383,9 @@
       pop.appendChild(grid);
     });
 
-    var hlBtn = iconBtn('<span style="background:#fff2a8;padding:0 2px;border-radius:2px">✎</span>',
+    var hlBtn = iconBtn('<span class="dock-font-color-ic"><span style="font-size:11px">ab</span><span class="dock-swatch" style="background:#fde047"></span></span>',
       t.highlight, function () { hlPop.toggle(hlBtn); });
+    hlBtn.classList.add('has-caret');
     var hlPop = popover(function (pop) {
       var grid = h('div', 'dock-colors');
       HIGHLIGHTS.forEach(function (c) {
@@ -11662,13 +12402,13 @@
       pop.appendChild(grid);
     });
 
-    var clearBtn = iconBtn('⌫', t.clearFormat, clearFmt);
+    var clearBtn = iconBtn('<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 11.5L5.2 3.5l3 8M3.1 9h4.2"/><path d="M9.5 11.2l2.8-2.8 2 2-2.2 2.2H9.8l-.3-1.4Z" fill="#fce7f3" stroke="#be185d"/></svg>', t.clearFormat, clearFmt);
     fontRow2.append(bBold, bItalic, bUnder, bStrike, bSub, bSup, colorBtn, hlBtn, clearBtn);
     fontCol.append(fontRow1, fontRow2);
     gFont.grow.appendChild(fontCol);
     home.appendChild(gFont.root);
 
-    var gPara = group(t.paragraph, 248);
+    var gPara = group(t.paragraph, 184);
     var paraCol = h('div', 'dock-groups');
     var pRow1 = h('div', 'dock-grow');
     var pRow2 = h('div', 'dock-grow');
@@ -11725,29 +12465,83 @@
       pop.appendChild(grid);
     });
 
-    pRow1.append(bulletBtn, numberBtn, indentDec, indentInc);
+    var pilcrowBtn = iconBtn('¶', cfg.locale === 'id' ? 'Tampilkan/Sembunyikan tanda paragraf (¶)' : 'Show/Hide formatting marks (¶)', function () {
+      var on = el.classList.toggle('show-marks');
+      pilcrowBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    pilcrowBtn.classList.add('dock-pilcrow');
+    pilcrowBtn.setAttribute('aria-pressed', 'false');
+    lsBtn.classList.add('has-caret');
+    shadeBtn.classList.add('has-caret');
+    pRow1.append(bulletBtn, numberBtn, indentDec, indentInc, pilcrowBtn);
     pRow2.append(alignL, alignC, alignR, alignJ, lsBtn, shadeBtn);
     paraCol.append(pRow1, pRow2);
     gPara.grow.appendChild(paraCol);
     home.appendChild(gPara.root);
 
-    var gStyles = group(t.styles, 296);
-    gStyles.grow.classList.add('dock-stylewrap');
+    var gStyles = group(t.styles, 260);
+    gStyles.root.classList.add('dock-g-styles');
+    var stylesShell = h('div', 'dock-styles-shell');
+    var styleStrip = h('div', 'dock-stylewrap');
+    var styleChips = {};
     STYLE_PRESETS.forEach(function (sp) {
-      var chip = h('button', 'dock-stylechip' + (sp.cls ? ' ' + sp.cls : ''), t[sp.label]);
+      var extraCls = sp.cls ? ' ' + sp.cls : (sp.id === 'Heading3' ? ' h3' : (sp.id === 'Subtitle' ? ' sub' : ''));
+      var chip = h('button', 'dock-stylechip' + extraCls + (sp.id === 'Normal' ? ' active' : ''), t[sp.label]);
       chip.type = 'button';
+      chip.title = t[sp.label];
+      chip.dataset.styleId = sp.id;
       chip.addEventListener('mousedown', function (e) { e.preventDefault(); });
-      chip.addEventListener('click', function () { applyStyle(sp.id); });
-      gStyles.grow.appendChild(chip);
+      chip.addEventListener('click', function () {
+        applyStyle(sp.id);
+        Object.keys(styleChips).forEach(function (k) { styleChips[k].classList.toggle('active', k === sp.id); });
+      });
+      styleChips[sp.id] = chip;
+      styleStrip.appendChild(chip);
     });
+    var stylesNav = h('div', 'dock-styles-nav');
+    var stPrev = h('button', null, '');
+    stPrev.innerHTML = '<svg width="8" height="8" viewBox="0 0 10 10" fill="currentColor"><path d="M2 6.8h6L5 2.8z"/></svg>';
+    stPrev.type = 'button';
+    stPrev.title = cfg.locale === 'id' ? 'Geser gaya ke kiri' : 'Scroll styles left';
+    stPrev.addEventListener('click', function () { styleStrip.scrollLeft = Math.max(0, (styleStrip.scrollLeft || 0) - 140); });
+    var stNext = h('button', null, '');
+    stNext.innerHTML = '<svg width="8" height="8" viewBox="0 0 10 10" fill="currentColor"><path d="M2 3.2h6L5 7.2z"/></svg>';
+    stNext.type = 'button';
+    stNext.title = cfg.locale === 'id' ? 'Geser gaya ke kanan' : 'Scroll styles right';
+    stNext.addEventListener('click', function () { styleStrip.scrollLeft = (styleStrip.scrollLeft || 0) + 140; });
+    var stMore = h('button', null, '');
+    stMore.innerHTML = '<svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor"><rect x="1.5" y="1.5" width="7" height="1.2"/><path d="M2 4.5h6L5 8.5z"/></svg>';
+    stMore.type = 'button';
+    stMore.title = cfg.locale === 'id' ? 'Semua Gaya' : 'More Styles';
+    var stMorePop = popover(function (pop) {
+      var menu = h('div', 'dock-menu');
+      STYLE_PRESETS.forEach(function (sp) {
+        var b = h('button', null, t[sp.label]);
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          applyStyle(sp.id);
+          Object.keys(styleChips).forEach(function (k) { styleChips[k].classList.toggle('active', k === sp.id); });
+          stMorePop.close();
+        });
+        menu.appendChild(b);
+      });
+      pop.appendChild(menu);
+    });
+    stMore.addEventListener('click', function () { stMorePop.toggle(stMore); });
+    stylesNav.append(stPrev, stNext, stMore);
+    stylesShell.append(styleStrip, stylesNav);
+    gStyles.grow.style.width = '100%';
+    gStyles.grow.appendChild(stylesShell);
     home.appendChild(gStyles.root);
 
-    var gEdit = group(t.editing, 110);
-    gEdit.grow.append(
-      iconBtn(IC.find, t.find, openFind),
-      iconBtn(IC.replace, t.replace, openFindReplace),
-      iconBtn(IC.selectAll, t.selectAll, selectAllText)
+    var gEdit = group(t.editing, 108);
+    var editStack = h('div', 'dock-edit-stack');
+    editStack.append(
+      textBtn(IC.find, t.find, t.find, openFind),
+      textBtn(IC.replace, t.replace, t.replace, openFindReplace),
+      textBtn(IC.selectAll, t.selectAll, t.selectAll, selectAllText)
     );
+    gEdit.grow.appendChild(editStack);
     home.appendChild(gEdit.root);
 
     // --- INSERT -----------------------------------------------------------
@@ -12087,7 +12881,7 @@
       var th = theme || 'modern';
       el.setAttribute('data-dock-theme', th);
       if (opts && opts.accent) el.style.setProperty('--dk-blue', opts.accent);
-      if (themeBtn) themeBtn.textContent = th === 'dark' ? 'Light' : 'Dark';
+      if (themeBtn) themeBtn.textContent = th === 'dark' ? (cfg.locale === 'id' ? 'Terang' : 'Light') : (cfg.locale === 'id' ? 'Gelap' : 'Dark');
       dispatch(el, 'dock:theme', { theme: th });
       return th;
     }
@@ -12096,18 +12890,47 @@
       var sz = pageSizePx();
       var z = state.zoom || 1;
       var w = Math.round(sz.w * z);
-      var ml = Math.round((sz.left || 96) * z);
-      var mr = Math.round((sz.right || 96) * z);
+      var ml = Math.round((sz.left != null ? sz.left : 96) * z);
+      var mr = Math.round((sz.right != null ? sz.right : 96) * z);
+      // Match canvas vertical scrollbar width so ruler stays pixel-aligned with the centered page
+      var sbw = (canvas && canvas.offsetWidth && canvas.clientWidth) ? Math.max(0, canvas.offsetWidth - canvas.clientWidth) : 0;
+      rulerBar.style.paddingRight = sbw + 'px';
       rulerTrack.style.width = w + 'px';
       rulerActive.style.left = ml + 'px';
       rulerActive.style.right = mr + 'px';
       Array.prototype.forEach.call(rulerTrack.querySelectorAll('.dock-ruler-tick'), function (n) { n.remove(); });
       var cmPx = (96 / 2.54) * z;
-      var totalCm = Math.floor(w / cmPx);
-      for (var c = 1; c < totalCm; c++) {
-        var tick = h('span', 'dock-ruler-tick', String(c));
-        tick.style.left = Math.round(c * cmPx) + 'px';
-        rulerTrack.appendChild(tick);
+      if (cmPx < 10) return;
+      function addMark(xPx, kind, label, inMargin) {
+        if (xPx < 4 || xPx > w - 4) return;
+        var cls = 'dock-ruler-tick ' + kind + (inMargin ? ' in-margin' : '');
+        var tk = h('span', cls, label || '');
+        tk.style.left = Math.round(xPx) + 'px';
+        rulerTrack.appendChild(tk);
+      }
+      // Left margin zone: count outward left from left-margin origin (0)
+      var leftMax = Math.floor(ml / cmPx);
+      for (var lc = 1; lc <= leftMax; lc++) {
+        addMark(ml - lc * cmPx, 'major', String(lc), true);
+      }
+      for (var lq = 1; lq * 0.25 * cmPx < ml - 4; lq++) {
+        if (lq % 4 === 0) continue;
+        addMark(ml - lq * 0.25 * cmPx, lq % 2 === 0 ? 'half' : 'quarter', '', true);
+      }
+      // Active writing area + right margin: count rightward from left-margin origin (0)
+      var rightSpanPx = w - ml;
+      var rightMax = Math.floor(rightSpanPx / cmPx);
+      var activeEnd = w - mr;
+      for (var rc = 1; rc <= rightMax; rc++) {
+        var rx = ml + rc * cmPx;
+        if (Math.abs(rx - activeEnd) < 7) continue; // keep right handle clean
+        addMark(rx, 'major', String(rc), rx > activeEnd);
+      }
+      for (var rq = 1; rq * 0.25 * cmPx < rightSpanPx - 4; rq++) {
+        if (rq % 4 === 0) continue;
+        var qx = ml + rq * 0.25 * cmPx;
+        if (Math.abs(qx - activeEnd) < 5) continue;
+        addMark(qx, rq % 2 === 0 ? 'half' : 'quarter', '', qx > activeEnd);
       }
     }
     var trackBtn = textBtn(IC.track, t.trackChanges, t.trackChanges, function () {
@@ -12270,6 +13093,7 @@
     gFile.grow.append(
       textBtn(IC.newDoc, t.new, t.new, function () { newDocument(); }),
       templateBtn,
+      draftsBtn,
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload),
@@ -12302,15 +13126,7 @@
     );
     panels.file.append(gFile.root);
 
-    // Quick actions stay visible on the default Home tab, so "new document",
-    // "template" and "drafts" are reachable without hunting for the File tab.
-    var gQuick = group(t.create || 'Create', 210);
-    gQuick.grow.append(
-      textBtn(IC.newDoc, t.new, t.new, function () { newDocument(); }),
-      templateBtn,
-      draftsBtn
-    );
-    panels.home.insertBefore(gQuick.root, panels.home.firstChild);
+    // File actions (New, Template, Drafts) live cleanly in the File tab like Microsoft Word.
 
     var fileInput = document.createElement('input');
     fileInput.type = 'file';
@@ -12392,9 +13208,9 @@
     var saveBtn = iconBtn(IC.save, t.save, doSave);
     var undoBtn = iconBtn(IC.undo, t.undo, undo);
     var redoBtn = iconBtn(IC.redo, t.redo, redo);
-    titlebar.insertBefore(redoBtn, spacer1);
-    titlebar.insertBefore(undoBtn, spacer1);
-    titlebar.insertBefore(saveBtn, spacer1);
+    titlebar.insertBefore(saveBtn, qatSep);
+    titlebar.insertBefore(undoBtn, qatSep);
+    titlebar.insertBefore(redoBtn, qatSep);
 
     function updateUndoButtons() {
       undoBtn.disabled = state.history.length === 0;
@@ -14419,6 +15235,8 @@
       get mode() { return state.mode || (state.track ? 'suggesting' : 'editing'); },
       setMode: setMode,
       setTheme: setTheme,
+      setViewMode: setViewMode,
+      checkForUpdates: checkForUpdates,
       openInspector: function (tab) {
         if (tab) inspectorTab = tab;
         if (chatPanel && chatPanel.classList.contains('on')) chatToggle(false);
@@ -14577,7 +15395,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.8.0';
+  var VERSION = '2.0.0';
   var DEFAULT_API = 'http://127.0.0.1:8000';
   var TAG = 'dock-anything-editor';
 

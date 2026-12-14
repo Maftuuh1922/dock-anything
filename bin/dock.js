@@ -428,6 +428,15 @@ async function main() {
 
   if (cmd === 'serve') {
     process.argv[3] = process.argv[3] || '8000';
+    // Non-blocking background update notice when starting the local server
+    try {
+      const UPDATE = require(path.join(ROOT, 'lib', 'update.js'));
+      UPDATE.getUpdateStatus({ root: ROOT, current: pkg.version }).then((st) => {
+        if (st && st.available) {
+          console.error(`  ⬆ Update tersedia: ${st.current} → ${st.latest} — jalankan \`dock update\` atau klik tombol Perbarui di editor`);
+        }
+      }).catch(() => {});
+    } catch (_) {}
     require(path.join(ROOT, 'server', 'http.js'));
     return;
   }
@@ -1900,7 +1909,22 @@ const RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
 
 function enc(s) { return new TextEncoder().encode(s); }
 
+function maybePrintCachedUpdateNotice() {
+  try {
+    if (process.env.DOCK_NO_UPDATE_CHECK === '1' || process.env.DOCK_NO_UPDATE_CHECK === 'true') return;
+    const cmd = process.argv[2] || '';
+    if (!cmd || ['mcp', 'rpc', 'update', 'version', '-v', '--version', 'serve'].includes(cmd)) return;
+    if (process.argv.includes('--json')) return;
+    const UPDATE = require(path.join(ROOT, 'lib', 'update.js'));
+    const cached = UPDATE.readUpdateCache();
+    if (cached && UPDATE.parseVersion(cached.latest) && UPDATE.compareVersions(pkg.version, cached.latest) < 0) {
+      console.error(`\n  ⬆ Update tersedia: ${pkg.version} → ${cached.latest} — jalankan \`dock update\``);
+    }
+  } catch (_) {}
+}
+
 main().then((code) => {
+  maybePrintCachedUpdateNotice();
   if (typeof code === 'number') process.exit(code);
 }).catch((err) => {
   console.error(err.message);

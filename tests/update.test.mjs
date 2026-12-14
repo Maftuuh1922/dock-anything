@@ -389,3 +389,50 @@ test('runUpdate: checkOnly reports availability without updating', async () => {
   assert.equal(res.latest, '1.7.0');
   assert.ok(!spawn.calls.some((c) => c.includes('pull') || c.includes('npm i -g')), 'checkOnly must not update');
 });
+
+test('getUpdateStatus: caches latest release and serves instant cache hit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-upd-cache-'));
+  const cachePath = path.join(dir, 'update-cache.json');
+  let fetchCalls = 0;
+  const fetchJson = async () => { fetchCalls += 1; return { tag_name: 'v2.5.0', assets: [] }; };
+  const spawn = () => ({ error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' });
+  const r1 = await UPDATE.getUpdateStatus({ root: dir, current: '2.0.0', cachePath, fetchJson, spawn, env: {} });
+  assert.equal(r1.available, true);
+  assert.equal(r1.latest, '2.5.0');
+  assert.equal(r1.cached, false);
+  assert.equal(fetchCalls, 1);
+  // Second call hits cache without network
+  const r2 = await UPDATE.getUpdateStatus({ root: dir, current: '2.0.0', cachePath, fetchJson, spawn, env: {} });
+  assert.equal(r2.available, true);
+  assert.equal(r2.cached, true);
+  assert.equal(fetchCalls, 1);
+  // Force bypasses cache
+  const r3 = await UPDATE.getUpdateStatus({ root: dir, current: '2.0.0', force: true, cachePath, fetchJson, spawn, env: {} });
+  assert.equal(r3.cached, false);
+  assert.equal(fetchCalls, 2);
+});
+
+test('getUpdateStatus: DOCK_NO_UPDATE_CHECK=1 disables network check', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-upd-off-'));
+  const cachePath = path.join(dir, 'update-cache.json');
+  let called = false;
+  const r = await UPDATE.getUpdateStatus({
+    root: dir, current: '2.0.0', cachePath,
+    env: { DOCK_NO_UPDATE_CHECK: '1' },
+    fetchJson: async () => { called = true; return { tag_name: 'v9.9.9', assets: [] }; },
+  });
+  assert.equal(called, false);
+  assert.equal(r.available, false);
+  assert.equal(r.disabled, true);
+});
+
+test('getUpdateStatus: offline failure returns clean non-throwing report', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-upd-net-'));
+  const cachePath = path.join(dir, 'update-cache.json');
+  const spawn = () => ({ error: new Error('no gh'), status: 1, stdout: '', stderr: '' });
+  const fetchJson = async () => { throw new Error('EAI_AGAIN'); };
+  const r = await UPDATE.getUpdateStatus({ root: dir, current: '2.0.0', cachePath, spawn, fetchJson, env: {} });
+  assert.equal(r.available, false);
+  assert.equal(r.offline, true);
+  assert.equal(r.current, '2.0.0');
+});

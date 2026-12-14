@@ -237,6 +237,23 @@ const server = http.createServer((req, res) => {
 const numericArg = process.argv.slice(2).reverse().find((a) => /^\d+$/.test(a));
 const port = Number(numericArg) || Number(process.env.PORT) || 8000;
 const host = process.env.HOST || '127.0.0.1';
+api.handle.onRestartRequested = (result) => {
+  try {
+    const { spawn } = require('node:child_process');
+    console.log(`dock-anything: updated to ${result.newVersion || 'latest'}, restarting on http://${host}:${port}...`);
+    server.close(() => {
+      const child = spawn(process.execPath, [__filename, String(port)], {
+        detached: true,
+        stdio: 'ignore',
+        env: Object.assign({}, process.env, { PORT: String(port), HOST: host }),
+      });
+      child.unref();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2500).unref();
+  } catch (_) {}
+};
+
 server.listen(port, host, () => {
   console.log(`dock-anything: http://${host}:${port}`);
 });

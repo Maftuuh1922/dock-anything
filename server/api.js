@@ -61,10 +61,12 @@ const GOAL = require('../lib/goal');
 const BINDINGS = require('../lib/bindings');
 const IMPORT = require('../lib/import');
 const TENANT = require('../lib/tenant');
+const UPDATE = require('../lib/update');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PROMPT_DIR = path.join(__dirname, '..', 'prompts');
+const ROOT = path.join(__dirname, '..');
+const PROMPT_DIR = path.join(ROOT, 'prompts');
 const PROMPTS = ['system.md', 'agents.md', 'skill.md', 'tasks.md', 'platforms.md', 'README.md'];
 const PKG = require('../package.json');
 
@@ -216,6 +218,8 @@ const OPENAPI = {
   servers: [{ url: '/api/v1' }],
   paths: {
     '/health': { get: { operationId: 'getHealth', responses: { 200: { description: 'Service info' } } } },
+    '/update/status': { get: { operationId: 'getUpdateStatus', summary: 'Check installed version vs latest release (cached 6h, ?force=1 bypasses cache)', responses: { 200: { description: 'Update status' } } } },
+    '/update/apply': { post: { operationId: 'applyUpdate', summary: 'Run in-place self-update (git pull / npm global) + verify + trigger restart', responses: { 200: { description: 'Update applied' }, 500: { description: 'Update failed (rolled back)' } } } },
     '/schema': { get: { operationId: 'getSchema', responses: { 200: { description: 'Block spec JSON Schema' } } } },
     '/openapi.json': { get: { operationId: 'getOpenApi', responses: { 200: { description: 'This OpenAPI document' } } } },
     '/render': {
@@ -632,6 +636,7 @@ async function handle(req, res, url) {
   // tenant's workspace (CWD) instead of the server cwd.
   const PUBLIC = (route === '/api' || route === '/api/v1') ||
     (req.method === 'GET' && route === '/api/v1/health') ||
+    (req.method === 'GET' && route === '/api/v1/update/status') ||
     (req.method === 'GET' && route === '/api/v1/openapi.json');
   let tenant = null;
   if (TENANT.enforcementOn() && !PUBLIC) {
@@ -643,7 +648,7 @@ async function handle(req, res, url) {
   if (route === '/api' || route === '/api/v1') {
     json(res, 200, {
       ok: true, name: 'dock-anything', version: VERSION,
-      endpoints: ['GET /api/v1/health', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/import', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'GET /api/v1/settings/ai', 'POST /api/v1/settings/ai', 'POST /api/v1/settings/ai/test', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
+      endpoints: ['GET /api/v1/health', 'GET /api/v1/update/status', 'POST /api/v1/update/apply', 'GET /api/v1/schema', 'GET /api/v1/openapi.json', 'POST /api/v1/render', 'POST /api/v1/convert', 'POST /api/v1/import', 'POST /api/v1/batch', 'GET /api/v1/chat', 'POST /api/v1/chat', 'GET /api/v1/settings/ai', 'POST /api/v1/settings/ai', 'POST /api/v1/settings/ai/test', 'POST /api/v1/goal', 'POST /api/v1/bind', 'POST /api/v1/refresh', 'GET /api/v1/templates', 'POST /api/v1/templates/<name>', 'GET /api/v1/prompts', 'GET /api/v1/prompts/<name>'],
     });
     return true;
   }
@@ -652,6 +657,27 @@ async function handle(req, res, url) {
     const formats = ['docx', 'pdf', 'html', 'md', 'json', 'svg'];
     if (PDF.findChrome()) { formats.push('png'); }
     json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats, chrome: PDF.findChrome() || null });
+    return true;
+  }
+
+  if (req.method === 'GET' && route === '/api/v1/update/status') {
+    const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
+    const st = await UPDATE.getUpdateStatus({ root: ROOT, current: VERSION, force });
+    json(res, 200, Object.assign({ ok: true }, st));
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/update/apply') {
+    try {
+      const result = await UPDATE.runUpdate({ root: ROOT, current: VERSION });
+      const restarting = !!(result.updated && typeof handle.onRestartRequested === 'function');
+      json(res, 200, Object.assign({ ok: true, restarting }, result));
+      if (restarting) {
+        setTimeout(() => { try { handle.onRestartRequested(result); } catch (_) {} }, 450);
+      }
+    } catch (e) {
+      json(res, 500, { ok: false, error: e.message, hint: e.hint || null });
+    }
     return true;
   }
 
