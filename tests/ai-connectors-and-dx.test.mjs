@@ -548,3 +548,52 @@ test('Offline compound multi-step brain & deep audit + dock mcp --hermes CLI', a
   assert.match(mcpCli.stdout, /dock-anything:/);
   assert.match(mcpCli.stdout, /server\/mcp\.js/);
 });
+
+test('Hermes-grade 44-tool suite + 5 built-in skills + slash commands & extended ops', async () => {
+  assert.equal(CHAT.AGENT_TOOLS.length, 44);
+  assert.equal(Object.keys(CHAT.BUILTIN_SKILLS).length, 5);
+
+  const spec = {
+    title: 'Master Services Agreement',
+    blocks: [
+      { type: 'heading', level: 1, text: 'Scope of Work' },
+      { type: 'paragraph', text: 'Payment terms Net 30 for PT Nusantara.' },
+      { type: 'table', header: ['Item', 'Price'], rows: [['Platform Setup', 'Rp 15.000.000']] },
+    ],
+  };
+
+  // /tools & /review slash commands
+  const toolsRes = await CHAT.handleChat({ mode: 'local', spec, message: '/tools' });
+  assert.equal(toolsRes.ok, true);
+  assert.match(toolsRes.reply, /44 tools/);
+
+  const reviewRes = await CHAT.handleChat({ mode: 'local', spec, message: '/review' });
+  assert.equal(reviewRes.ok, true);
+  assert.equal(reviewRes.trace[0].tool, 'load_skill');
+  assert.equal(reviewRes.trace[0].kind, 'skill');
+  assert.equal(reviewRes.trace[1].tool, 'editorial_review');
+  assert.match(reviewRes.reply, /Editorial & Legal Review/);
+
+  // Extended mutating actions: table ops, footnote, bookmark, comment reply/resolve, TOC, page setup
+  const BLOCKS = require(path.join(ROOT, 'server', 'blocks.js'));
+  const doc = BLOCKS.build(spec);
+  const applied = CHAT.applyActions(doc, [
+    { op: 'add_table_row', args: { cells: ['Support', 'Rp 5.000.000'] } },
+    { op: 'update_table_cell', args: { row: 1, col: 1, text: 'Rp 18.000.000' } },
+    { op: 'add_comment', args: { text: 'Confirm pricing', author: 'Legal' } },
+    { op: 'reply_comment', args: { text: 'Confirmed by CFO', author: 'Finance' } },
+    { op: 'resolve_comment', args: { resolved: true } },
+    { op: 'add_footnote', args: { text: 'Prices exclude 11% VAT.' } },
+    { op: 'add_bookmark', args: { name: 'pricing_clause' } },
+    { op: 'update_toc', args: {} },
+    { op: 'set_page_setup', args: { orientation: 'landscape', size: 'A4' } },
+  ]);
+  assert.equal(applied.length, 9);
+  const sess = DK.api.wrap(doc);
+  assert.equal(sess.tables.list()[0].rows, 3);
+  const threads = sess.comments.list();
+  assert.equal(threads.length, 1);
+  assert.equal(threads[0].replies.length, 1);
+  assert.equal(threads[0].resolved, true);
+  assert.equal(sess.bookmarks.list().some((b) => b.name === 'pricing_clause'), true);
+});

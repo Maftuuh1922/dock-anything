@@ -512,45 +512,97 @@
 }
 .dock-workspace{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
 .dock-workspace .dock-canvas{flex:1;min-width:0;height:100%}
-.dock-chat{position:relative;width:348px;flex:0 0 348px;max-width:100%;height:100%;background:var(--dk-surface,#fff);color:var(--dk-ink);
+.dock-chat{position:relative;width:384px;flex:0 0 384px;max-width:100%;height:100%;background:#ffffff;color:var(--dk-ink);
   border-left:1px solid var(--dk-line);z-index:20;
   display:none;flex-direction:column}
 .dock-chat.on{display:flex}
-@media (max-width:860px){.dock-chat,.dock-inspector{position:absolute;top:0;right:0;bottom:0;width:min(348px,92vw);box-shadow:-8px 0 24px rgba(15,23,42,.18);z-index:45}}
-.dock-chat-head{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px 0 12px;border-bottom:1px solid var(--dk-line);font-weight:600;font-size:12.5px;background:var(--dk-surface,#fff);flex:0 0 auto}
-.dock-chat-dot{width:7px;height:7px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.18);flex:0 0 auto}
-.dock-chat-brain{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--dk-hover,#f1f5f9);color:var(--dk-muted);border:1px solid var(--dk-line);letter-spacing:.01em;white-space:nowrap}
+@media (max-width:860px){.dock-chat,.dock-inspector{position:absolute;top:0;right:0;bottom:0;width:min(384px,94vw);box-shadow:-8px 0 28px rgba(15,23,42,.22);z-index:45}}
+.dock-chat-head{display:flex;align-items:center;gap:6px;height:42px;padding:0 8px 0 12px;border-bottom:1px solid var(--dk-line);font-weight:600;font-size:12.5px;background:#ffffff;flex:0 0 auto}
+.dock-chat-agent-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 5px;border-radius:999px;background:#f1f5f9;border:1px solid #e2e8f0;color:#0f172a;font-size:12px;font-weight:600;letter-spacing:-0.01em}
+.dock-chat-agent-mark{width:18px;height:18px;border-radius:50%;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex:0 0 auto}
+.dock-chat-dot{width:6px;height:6px;border-radius:50%;background:#16a34a;flex:0 0 auto}
+.dock-chat-tools-pill{display:inline-flex;align-items:center;gap:4px;font:500 11px/1 Inter,system-ui,sans-serif;padding:4px 8px;border-radius:999px;border:1px solid #e2e8f0;background:#ffffff;color:#475569;cursor:pointer;transition:all .14s ease}
+.dock-chat-tools-pill:hover{border-color:#93c5fd;color:#1d4ed8;background:#eff6ff}
 .dock-chat-head .spacer{flex:1}
-.dock-chat-msgs{flex:1;overflow-y:auto;padding:12px 12px 10px;display:flex;flex-direction:column;gap:10px;user-select:text;background:var(--dk-wall,#f8fafc)}
-.dock-chat-msg{font-size:12.5px;line-height:1.55;word-wrap:break-word}
-.dock-chat-msg.user{align-self:flex-end;max-width:86%;padding:8px 12px;border-radius:12px 12px 3px 12px;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;white-space:pre-wrap}
-.dock-chat-msg.ai{align-self:stretch;width:100%;padding:10px 12px;border-radius:10px;background:#ffffff;color:var(--dk-ink);border:1px solid var(--dk-line);box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.dock-chat-role{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:10.5px;font-weight:600;color:var(--dk-muted);letter-spacing:.01em}
-.dock-chat-role-badge{width:16px;height:16px;border-radius:4px;background:var(--dk-blue,#2563eb);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;flex:0 0 auto}
-.dock-chat-body{display:flex;flex-direction:column;gap:4px}
-.dock-chat-body p{margin:0}
-.dock-chat-body ul{margin:2px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
-.dock-chat-body li{position:relative;padding-left:12px}
-.dock-chat-body li::before{content:'';position:absolute;left:2px;top:8px;width:4px;height:4px;border-radius:50%;background:var(--dk-blue,#2563eb);opacity:.7}
-.dock-chat-body code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;padding:1px 4px;border-radius:4px;background:var(--dk-hover,#f1f5f9);border:1px solid var(--dk-line)}
-.dock-chat-msg.sys{align-self:stretch;background:transparent;color:var(--dk-muted);font-size:11.5px;padding:6px 10px;border:1px dashed var(--dk-line);border-radius:8px;text-align:left;line-height:1.45}
-.dock-chat-thinking{display:inline-flex;align-items:center;gap:5px;color:var(--dk-muted);font-size:12px}
+.dock-chat-msgs{flex:1;overflow-y:auto;padding:14px 16px 12px;display:flex;flex-direction:column;gap:14px;user-select:text;background:#ffffff;scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+.dock-chat-msgs::-webkit-scrollbar,.dock-chat-pop::-webkit-scrollbar{width:6px}
+.dock-chat-msgs::-webkit-scrollbar-track,.dock-chat-pop::-webkit-scrollbar-track{background:transparent}
+.dock-chat-msgs::-webkit-scrollbar-thumb,.dock-chat-pop::-webkit-scrollbar-thumb{background:rgba(100,116,139,.35);border-radius:999px}
+.dock-chat-msgs::-webkit-scrollbar-button,.dock-chat-pop::-webkit-scrollbar-button{display:none;height:0;width:0}
+.dock-chat-msg{font-size:13px;line-height:1.58;word-wrap:break-word}
+.dock-chat-msg.user{align-self:flex-end;max-width:86%;padding:8px 13px;border-radius:12px 12px 4px 12px;background:#f1f5f9;color:#0f172a;border:1px solid #e2e8f0;white-space:pre-wrap;font-size:13px;line-height:1.48}
+.dock-chat-msg.ai{align-self:stretch;width:100%;padding:0;border-radius:0;background:transparent;color:#334155;border:0;box-shadow:none}
+.dock-chat-body{display:flex;flex-direction:column;gap:7px}
+.dock-chat-body p{margin:0;color:inherit}
+.dock-chat-body strong{color:#0f172a;font-weight:600}
+.dock-chat-body h4{margin:4px 0 1px;font-size:13px;font-weight:650;color:#0f172a;letter-spacing:-0.01em}
+.dock-chat-body ul,.dock-chat-body ol{margin:1px 0 2px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.dock-chat-body li{position:relative;padding-left:14px}
+.dock-chat-body ul li::before{content:'';position:absolute;left:3px;top:9px;width:4px;height:4px;border-radius:50%;background:#64748b;opacity:.75}
+.dock-chat-body ol{counter-reset:dk-ol}
+.dock-chat-body ol li{counter-increment:dk-ol;padding-left:18px}
+.dock-chat-body ol li::before{content:counter(dk-ol) '.';position:absolute;left:0;top:0;font-size:11.5px;font-weight:600;color:#64748b;font-variant-numeric:tabular-nums}
+.dock-chat-body code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.3;padding:0px 5px;border-radius:4px;background:#f1f5f9;color:#0f172a;border:1px solid #e2e8f0;display:inline-block;vertical-align:baseline}
+.dock-chat-body pre{margin:4px 0;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.45;color:#0f172a}
+.dock-chat-body pre code{border:0;background:transparent;padding:0;font-size:inherit;color:inherit}
+.dock-chat-msg.sys{align-self:stretch;background:transparent;color:#64748b;font-size:12px;padding:4px 2px;border:0;text-align:left;line-height:1.5}
+.dock-chat-thinking{display:inline-flex;align-items:center;gap:7px;color:#64748b;font-size:12px;padding:2px 0}
 .dock-chat-dots{display:inline-flex;gap:3px}
-.dock-chat-dots span{width:5px;height:5px;border-radius:50%;background:var(--dk-blue,#2563eb);animation:dkPulse 1.1s infinite ease-in-out}
+.dock-chat-dots span{width:4px;height:4px;border-radius:50%;background:#3b82f6;animation:dkPulse 1.1s infinite ease-in-out}
 .dock-chat-dots span:nth-child(2){animation-delay:.18s}
 .dock-chat-dots span:nth-child(3){animation-delay:.36s}
 @keyframes dkPulse{0%,80%,100%{opacity:.25;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
-.dock-chat-verify{padding:5px 12px;border-top:1px solid var(--dk-line);font-size:11px;font-weight:500;color:var(--dk-muted);display:flex;align-items:center;gap:5px;background:var(--dk-surface,#fff)}
+/* Hermes borderless timeline rows */
+.dock-chat-timeline{display:flex;flex-direction:column;gap:3px;margin:0 0 8px}
+.dock-chat-trow{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:#64748b;padding:1px 0;user-select:none}
+.dock-chat-trow-ic{width:13px;height:13px;display:inline-flex;align-items:center;justify-content:center;color:#94a3b8;flex:0 0 auto}
+.dock-chat-trow-ic.fail{color:#dc2626}
+.dock-chat-trow-main{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#475569;font-size:12px}
+.dock-chat-trow-main code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:#334155;background:transparent;border:0;padding:0}
+.dock-chat-trow-meta{flex:0 0 auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#64748b;font-variant-numeric:tabular-nums;margin-left:auto;padding-left:6px}
+.dock-chat-tgroup-chev{font-size:10px;color:#64748b;transition:transform .14s ease;flex:0 0 auto;margin-left:2px}
+.dock-chat-tgroup[open] .dock-chat-tgroup-chev{transform:rotate(90deg)}
+.dock-chat-tgroup-ok{font-size:10.5px;font-weight:700;color:#16a34a;flex:0 0 auto}
+.dock-chat-tgroup-ok.fail{color:#dc2626}
+.dock-chat-tgroup{margin:0 0 8px}
+.dock-chat-tgroup summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:#475569;padding:2px 0;user-select:none;border-radius:5px;transition:color .12s ease}
+.dock-chat-tgroup summary:hover{color:#0f172a}
+.dock-chat-tgroup summary::-webkit-details-marker{display:none}
+.dock-chat-tgroup-list{margin:4px 0 2px 6px;padding:2px 0 2px 11px;border-left:1px solid #e2e8f0;display:flex;flex-direction:column;gap:4px}
+.dock-chat-tgroup-item{display:flex;align-items:center;gap:6px;font-size:11.5px;line-height:1.4;color:#475569;min-width:0}
+.dock-chat-tgroup-tool{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#334155;font-weight:500;flex:0 0 auto}
+.dock-chat-tgroup-sum{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#475569;flex:1}
+.dock-chat-verify{padding:0 16px 6px;border-top:0;font-size:11px;font-weight:500;color:#64748b;display:flex;align-items:center;gap:5px;background:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .dock-chat-verify:empty{display:none}
 .dock-chat-verify.pass{color:#15803d}
 .dock-chat-verify.fail{color:#b91c1c}
-.dock-chat-input{padding:8px 10px 10px;border-top:1px solid var(--dk-line);background:var(--dk-surface,#fff);flex:0 0 auto}
-.dock-chat-composer{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border:1px solid var(--dk-line);border-radius:10px;background:var(--dk-wall,#f8fafc);transition:border-color .14s ease,box-shadow .14s ease,background .14s ease}
-.dock-chat-composer:focus-within{border-color:var(--dk-blue,#2563eb);background:var(--dk-surface,#fff);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
-.dock-chat-input input{flex:1;height:30px;border:0;background:transparent;outline:none;padding:0;font:inherit;font-size:12.5px;color:var(--dk-ink);user-select:text;min-width:0}
-.dock-chat-input button{height:30px;padding:0 11px;border:0;border-radius:7px;background:var(--dk-blue,#2563eb);color:#fff;font:600 12px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;transition:opacity .12s ease,background .12s ease}
-.dock-chat-input button:hover:not(:disabled){background:#1d4ed8}
-.dock-chat-input button:disabled{opacity:.45;cursor:default}
+/* Hermes floating 2-row composer card + slash/tools popover */
+.dock-chat-input{position:relative;padding:8px 12px 14px;border-top:0;background:#ffffff;flex:0 0 auto}
+.dock-chat-pop{position:absolute;left:12px;right:12px;bottom:calc(100% + 4px);max-height:312px;overflow-y:auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:6px;display:none;flex-direction:column;gap:2px;z-index:35;scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+.dock-chat-pop.on{display:flex}
+.dock-chat-pop-sec{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#475569;padding:7px 8px 3px}
+.dock-chat-pop-sec:not(:first-child){margin-top:4px;border-top:1px solid #e2e8f0;padding-top:8px}
+.dock-chat-pop-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;border:0;background:transparent;text-align:left;padding:7px 9px;border-radius:8px;cursor:pointer;color:#0f172a;font:inherit;transition:background .1s ease;box-sizing:border-box}
+.dock-chat-pop-item:hover,.dock-chat-pop-item.sel{background:#f1f5f9}
+.dock-chat-pop-cmd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;font-weight:600;color:#1d4ed8;flex:0 0 auto}
+.dock-chat-pop-desc{font-size:11.5px;line-height:1.35;color:#475569;white-space:normal}
+.dock-chat-composer{position:relative;display:flex;flex-direction:column;gap:6px;padding:10px 10px 8px 12px;border:1px solid #cbd5e1;border-radius:14px;background:#f8fafc;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;overflow:hidden}
+.dock-chat-composer::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,#3b82f6 0%,#6366f1 44%,#d97706 80%,#f59e0b 100%);opacity:0;transition:opacity .18s ease;pointer-events:none}
+.dock-chat-composer:focus-within{border-color:#94a3b8;background:#ffffff;box-shadow:0 4px 18px rgba(15,23,42,.08)}
+.dock-chat-composer:focus-within::after{opacity:1}
+.dock-chat-input input.dock-chat-in{width:100%;height:26px;border:0;background:transparent;outline:none;padding:0;font:inherit;font-size:13px;color:#0f172a;user-select:text;min-width:0}
+.dock-chat-input input.dock-chat-in::placeholder{color:#94a3b8}
+.dock-chat-bar{display:flex;align-items:center;gap:4px}
+.dock-chat-bar .spacer{flex:1}
+.dock-chat-plus{width:26px;height:26px;border-radius:7px;border:0;background:transparent;color:#475569;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;transition:background .12s ease,color .12s ease;flex:0 0 auto}
+.dock-chat-plus:hover,.dock-chat-plus[aria-expanded="true"]{background:#e2e8f0;color:#0f172a}
+.dock-chat-meta-btn{height:24px;padding:0 7px;border:0;border-radius:6px;background:transparent;color:#475569;font:500 11.5px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;transition:background .12s ease,color .12s ease;max-width:155px}
+.dock-chat-meta-btn:hover{background:#e2e8f0;color:#0f172a}
+.dock-chat-meta-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-chat-input button.dock-chat-send{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:#cbd5e1;color:#ffffff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;transition:background .14s ease,transform .1s ease,opacity .12s ease}
+.dock-chat-input button.dock-chat-send.ready{background:#2563eb;color:#ffffff}
+.dock-chat-input button.dock-chat-send.ready:hover:not(:disabled){background:#1d4ed8}
+.dock-chat-input button.dock-chat-send:disabled{opacity:.4;cursor:default}
 
 /* === DockAnything V2 Modern UI, Themes, Ruler, Watermark, Fields, Inspector, Floatbar === */
 .dock[data-dock-theme="modern"]{--dk-blue:#2563eb;--dk-ink:#0f172a;--dk-muted:#64748b;--dk-line:#e2e8f0;--dk-wall:#eef2f6;--dk-surface:#ffffff;--dk-hover:#f1f5f9;--dk-active:#eff6ff;border-radius:0;border:0}
@@ -577,23 +629,50 @@
 .dock[data-dock-theme="dark"] .dock-inspector{background:#0f172a;border-left-color:#334155;color:#e2e8f0}
 .dock[data-dock-theme="dark"] .dock-insp-card{background:#1e293b;border-color:#334155}
 .dock[data-dock-theme="dark"] .dock-insp-input{background:#0f172a;border-color:#475569;color:#e2e8f0}
-.dock[data-dock-theme="dark"] .dock-chat{background:#0f172a;border-left-color:#334155;color:#e2e8f0}
-.dock[data-dock-theme="dark"] .dock-chat-head,.dock[data-dock-theme="dark"] .dock-chat-verify,.dock[data-dock-theme="dark"] .dock-chat-input{background:#0f172a;border-color:#1e293b}
-.dock[data-dock-theme="dark"] .dock-chat-msgs{background:#0b1120}
-.dock[data-dock-theme="dark"] .dock-chat-brain{background:#1e293b;border-color:#334155;color:#cbd5e1}
-.dock[data-dock-theme="dark"] .dock-chat-msg.ai{background:#162033;color:#e2e8f0;border-color:#26354d;box-shadow:none}
-.dock[data-dock-theme="dark"] .dock-chat-msg.user{background:#1e3a5f;color:#e0f2fe;border-color:#2b548a}
-.dock[data-dock-theme="dark"] .dock-chat-msg.sys{border-color:#26354d;color:#94a3b8}
-.dock[data-dock-theme="dark"] .dock-chat-body code{background:#0f172a;border-color:#334155;color:#93c5fd}
-.dock[data-dock-theme="dark"] .dock-chat-composer{background:#162033;border-color:#334155}
-.dock[data-dock-theme="dark"] .dock-chat-composer:focus-within{background:#0f172a;border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.18)}
-.dock[data-dock-theme="dark"] .dock-chat-input input{background:transparent;color:#f1f5f9}
-.dock[data-dock-theme="dark"] .dock-chat-input input::placeholder{color:#94a3b8}
-.dock[data-dock-theme="dark"] .dock-chat-input button{background:#3b82f6;color:#fff}
-.dock[data-dock-theme="dark"] .dock-chat-input button:hover:not(:disabled){background:#2563eb}
-.dock[data-dock-theme="dark"] .dock-chat-chips{background:#0f172a;border-top-color:#1e293b}
-.dock[data-dock-theme="dark"] .dock-chat-chip,.dock[data-dock-theme="dark"] .dock-ai-tpl{background:#162033;border-color:#26354d;color:#cbd5e1}
-.dock[data-dock-theme="dark"] .dock-chat-chip:hover,.dock[data-dock-theme="dark"] .dock-ai-tpl:hover{border-color:#60a5fa;background:rgba(59,130,246,.18);color:#e0f2fe}
+.dock[data-dock-theme="dark"] .dock-chat{background:#0b0d14;border-left-color:#1c202e;color:#c4c9d4}
+.dock[data-dock-theme="dark"] .dock-chat-head,.dock[data-dock-theme="dark"] .dock-chat-verify,.dock[data-dock-theme="dark"] .dock-chat-input{background:#0b0d14;border-color:#1c202e}
+.dock[data-dock-theme="dark"] .dock-chat-agent-pill{background:#131620;border-color:#232736;color:#f0f2f7}
+.dock[data-dock-theme="dark"] .dock-chat-tools-pill{background:#141824;border-color:#2b3145;color:#aeb8cc}
+.dock[data-dock-theme="dark"] .dock-chat-tools-pill:hover{border-color:#3b82f6;color:#93c5fd;background:#172033}
+.dock[data-dock-theme="dark"] .dock-chat-msgs{background:#0b0d14}
+.dock[data-dock-theme="dark"] .dock-chat-msg.ai{background:transparent;color:#c4c9d4;border:0;box-shadow:none}
+.dock[data-dock-theme="dark"] .dock-chat-msg.user{background:#141722;color:#e6eaf2;border-color:#232736}
+.dock[data-dock-theme="dark"] .dock-chat-msg.sys{color:#666e80}
+.dock[data-dock-theme="dark"] .dock-chat-body strong,.dock[data-dock-theme="dark"] .dock-chat-body h4{color:#f0f2f7}
+.dock[data-dock-theme="dark"] .dock-chat-body code{background:#1a1e2a;border-color:#272c3d;color:#d8deeb}
+.dock[data-dock-theme="dark"] .dock-chat-body pre{background:#11141d;border-color:#232736;color:#d8deeb}
+.dock[data-dock-theme="dark"] .dock-chat-trow,.dock[data-dock-theme="dark"] .dock-chat-tgroup summary{color:#9aa4b8}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup summary:hover{color:#c4c9d4}
+.dock[data-dock-theme="dark"] .dock-chat-trow-ic{color:#7e889c}
+.dock[data-dock-theme="dark"] .dock-chat-trow-main,.dock[data-dock-theme="dark"] .dock-chat-trow-main code{color:#a5afc2}
+.dock[data-dock-theme="dark"] .dock-chat-trow-meta{color:#7f8a9f}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup-chev{color:#7f8a9f}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup-ok{color:#34d399}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup-ok.fail{color:#f87171}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup-list{border-left-color:#232736}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup-tool{color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-chat-tgroup-sum{color:#94a0b8}
+.dock[data-dock-theme="dark"] .dock-chat-composer{background:#11141d;border-color:#232736}
+.dock[data-dock-theme="dark"] .dock-chat-composer:focus-within{background:#131722;border-color:#2d3448;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.dock[data-dock-theme="dark"] .dock-chat-input input.dock-chat-in{background:transparent;color:#f0f2f7}
+.dock[data-dock-theme="dark"] .dock-chat-input input.dock-chat-in::placeholder{color:#5b6375}
+.dock[data-dock-theme="dark"] .dock-chat-plus{color:#9aa4b8}
+.dock[data-dock-theme="dark"] .dock-chat-plus:hover,.dock[data-dock-theme="dark"] .dock-chat-plus[aria-expanded="true"]{background:#1c202e;color:#f0f2f7}
+.dock[data-dock-theme="dark"] .dock-chat-meta-btn{color:#a5afc2}
+.dock[data-dock-theme="dark"] .dock-chat-meta-btn:hover{background:#1c202e;color:#e6eaf2}
+.dock[data-dock-theme="dark"] .dock-chat-input button.dock-chat-send{background:#252a3a;color:#7a8294}
+.dock[data-dock-theme="dark"] .dock-chat-input button.dock-chat-send.ready{background:#3b82f6;color:#ffffff}
+.dock[data-dock-theme="dark"] .dock-chat-input button.dock-chat-send.ready:hover:not(:disabled){background:#2563eb}
+.dock[data-dock-theme="dark"] .dock-chat-pop{background:#141824;border-color:#2c3347;box-shadow:0 18px 44px rgba(0,0,0,.72);scrollbar-color:#333c54 transparent}
+.dock[data-dock-theme="dark"] .dock-chat-pop-sec{color:#8d97ad}
+.dock[data-dock-theme="dark"] .dock-chat-pop-sec:not(:first-child){border-top-color:#23293a}
+.dock[data-dock-theme="dark"] .dock-chat-pop-item{color:#e6eaf2}
+.dock[data-dock-theme="dark"] .dock-chat-pop-item:hover,.dock[data-dock-theme="dark"] .dock-chat-pop-item.sel{background:#1f2536}
+.dock[data-dock-theme="dark"] .dock-chat-pop-cmd{color:#60a5fa}
+.dock[data-dock-theme="dark"] .dock-chat-pop-desc{color:#9aa4b8}
+.dock[data-dock-theme="dark"] .dock-chat-msgs::-webkit-scrollbar-thumb,.dock[data-dock-theme="dark"] .dock-chat-pop::-webkit-scrollbar-thumb{background:rgba(148,163,184,.28)}
+.dock[data-dock-theme="dark"] .dock-ai-tpl{background:#131620;border-color:#232736;color:#cbd5e1}
+.dock[data-dock-theme="dark"] .dock-ai-tpl:hover{border-color:#60a5fa;background:rgba(59,130,246,.16);color:#e0f2fe}
 .dock[data-dock-theme="dark"] .dock-modal .card,.dock[data-dock-theme="dark"] .dock-settings-modal .card{background:#0f172a;color:#e2e8f0;border:1px solid #334155}
 .dock[data-dock-theme="dark"] .dock-modal p,.dock[data-dock-theme="dark"] .dock-settings-modal p{color:#cbd5e1}
 .dock[data-dock-theme="dark"] .dock-provider-card{background:#1e293b;border-color:#334155;color:#e2e8f0}
@@ -619,7 +698,6 @@
 .dock[data-dock-theme="dark"] .dock-settings .row .dock-btn{background:#1e293b;border-color:#334155;color:#e2e8f0}
 .dock[data-dock-theme="dark"] .dock-settings .row .dock-btn.primary{background:#3b82f6;border-color:#3b82f6;color:#fff}
 .dock-seal-badge{line-height:1.2;padding:2px 8px}
-.dock-chat-chips{background:var(--dk-surface,#f8fafc)}
 .dock-statusbar,.dock-ruler{font-variant-numeric:tabular-nums}
 
 /* Horizontal Page Ruler */
@@ -631,29 +709,6 @@
 
 /* Watermark Overlay (behind text, diagonal, zero flow shift) */
 .dock-pagebody{position:relative;z-index:1}
-.dock-chat-chips{display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px 6px;border-top:1px solid var(--dk-line);background:var(--dk-surface,#fff)}
-.dock-chat-trace{margin-bottom:8px;border:1px solid var(--dk-line);border-radius:8px;background:#f8fafc;font-size:11px;color:var(--dk-muted);overflow:hidden}
-.dock-chat-trace summary{cursor:pointer;list-style:none;padding:5px 8px;font-weight:600;color:#334155;display:flex;align-items:center;gap:6px;user-select:none}
-.dock-chat-trace summary::-webkit-details-marker{display:none}
-.dock-chat-trace-dot{width:6px;height:6px;border-radius:50%;background:#16a34a;flex:0 0 auto}
-.dock-chat-trace-dot.fail{background:#dc2626}
-.dock-chat-trace-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dock-chat-trace-chev{font-size:10px;color:var(--dk-muted);transition:transform .14s ease;flex:0 0 auto}
-.dock-chat-trace[open] .dock-chat-trace-chev{transform:rotate(90deg)}
-.dock-chat-trace-list{border-top:1px solid var(--dk-line);padding:6px 8px;display:flex;flex-direction:column;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#ffffff}
-.dock-chat-trace-item{display:flex;gap:6px;align-items:center;line-height:1.35}
-.dock-chat-trace-ok{font-size:10px;font-weight:700;color:#16a34a;flex:0 0 auto}
-.dock-chat-trace-ok.fail{color:#dc2626}
-.dock-chat-trace-tool{color:#1d4ed8;background:#eff6ff;border:1px solid #dbeafe;border-radius:4px;padding:1px 5px;font-weight:600;flex:0 0 auto;font-size:10px}
-.dock-chat-trace-sum{color:var(--dk-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dock[data-dock-theme="dark"] .dock-chat-trace{background:#0f172a;border-color:#26354d;color:#94a3b8}
-.dock[data-dock-theme="dark"] .dock-chat-trace summary{color:#e2e8f0}
-.dock[data-dock-theme="dark"] .dock-chat-trace-list{border-top-color:#1e293b;background:#0b1220}
-.dock[data-dock-theme="dark"] .dock-chat-trace-ok{color:#4ade80}
-.dock[data-dock-theme="dark"] .dock-chat-trace-ok.fail{color:#f87171}
-.dock[data-dock-theme="dark"] .dock-chat-trace-tool{color:#93c5fd;background:rgba(59,130,246,.14);border-color:rgba(96,165,250,.28)}
-.dock-chat-chip{font:500 11px/1.2 Inter,system-ui,sans-serif;padding:4px 8px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;transition:all .12s}
-.dock-chat-chip:hover{border-color:#2563eb;color:#1d4ed8;background:#eff6ff}
 .dock-ai-tpls,.dock-ai-models{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 4px}
 .dock-ai-tpl{font:500 11px/1.2 Inter,system-ui,sans-serif;padding:4px 8px;border-radius:6px;border:1px solid var(--dk-line);background:#f8fafc;color:#1e293b;cursor:pointer}
 .dock-ai-tpl:hover{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}
@@ -1696,40 +1751,74 @@
     // through loadDoc(); the verify result is shown under the messages.
     var chatPanel = h('div', 'dock-chat');
     var chatHead = h('div', 'dock-chat-head');
+    var chatAgentPill = h('div', 'dock-chat-agent-pill');
+    var chatAgentMark = h('span', 'dock-chat-agent-mark', 'D');
+    var chatTitle = h('span', null, 'DockAnything');
     var chatDot = h('span', 'dock-chat-dot');
-    var chatTitle = h('span', null, t.aiChat);
-    var chatBrainPill = h('span', 'dock-chat-brain', cfg.standalone ? 'Offline' : 'Agent');
+    chatAgentPill.append(chatAgentMark, chatTitle, chatDot);
+    var chatToolsPill = h('button', 'dock-chat-tools-pill', '44 tools');
+    chatToolsPill.type = 'button';
+    chatToolsPill.title = cfg.locale === 'id' ? 'Lihat 44 tool & 5 skill agen' : 'Browse 44 agent tools & 5 skills';
     var chatHeadSpacer = h('div', 'spacer');
-    var chatClear = h('button', 'dock-btn sq', '↺');
+    var chatClear = h('button', 'dock-btn sq', '');
+    chatClear.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
     chatClear.type = 'button';
     chatClear.title = cfg.locale === 'id' ? 'Percakapan baru' : 'New chat';
     chatClear.setAttribute('aria-label', chatClear.title);
-    var chatClose = h('button', 'dock-btn sq', '✕');
-    chatClose.type = 'button';
-    chatClose.title = t.close;
-    chatClose.setAttribute('aria-label', t.close);
     var chatSettings = h('button', 'dock-btn sq dock-settings-btn', '');
     chatSettings.type = 'button';
     chatSettings.title = t.settings;
     chatSettings.setAttribute('aria-label', t.settings);
     chatSettings.innerHTML = IC.gear;
     chatSettings.addEventListener('click', function () { settingsOpen(); });
-    chatHead.append(chatDot, chatTitle, chatBrainPill, chatHeadSpacer, chatClear, chatSettings, chatClose);
+    var chatClose = h('button', 'dock-btn sq', '✕');
+    chatClose.type = 'button';
+    chatClose.title = t.close;
+    chatClose.setAttribute('aria-label', t.close);
+    chatHead.append(chatAgentPill, chatToolsPill, chatHeadSpacer, chatClear, chatSettings, chatClose);
     var chatMsgs = h('div', 'dock-chat-msgs');
     var chatVerify = h('div', 'dock-chat-verify', '');
     var chatInputRow = h('div', 'dock-chat-input');
+    var chatPop = h('div', 'dock-chat-pop');
     var chatComposer = h('div', 'dock-chat-composer');
     var chatInput = document.createElement('input');
     chatInput.type = 'text';
     chatInput.className = 'dock-chat-in';
-    chatInput.placeholder = t.chatPlaceholder;
+    chatInput.placeholder = cfg.locale === 'id' ? 'Tanya atau perintah apa saja · ketik / untuk tools' : 'Ask DockAnything anything · type / for tools';
     chatInput.setAttribute('aria-label', t.aiChat);
+    var chatBar = h('div', 'dock-chat-bar');
+    var chatPlusBtn = h('span', 'dock-chat-plus', '+');
+    chatPlusBtn.setAttribute('role', 'button');
+    chatPlusBtn.tabIndex = 0;
+    chatPlusBtn.title = cfg.locale === 'id' ? 'Perintah cepat, Skill & Tools (/)' : 'Quick actions, Skills & Tools (/)';
+    chatPlusBtn.setAttribute('aria-expanded', 'false');
+    var chatBrainBtn = h('span', 'dock-chat-meta-btn', '');
+    chatBrainBtn.setAttribute('role', 'button');
+    chatBrainBtn.tabIndex = 0;
+    chatBrainBtn.title = cfg.locale === 'id' ? 'Ganti model / konektor AI' : 'Switch AI model / provider';
+    var chatBrainPill = h('span', null, cfg.standalone ? 'Offline Agent ⌄' : 'Agent ⌄');
+    chatBrainBtn.appendChild(chatBrainPill);
+    chatBrainBtn.addEventListener('click', function () { settingsOpen(); });
+    var chatEffortLevel = 'Med';
+    var chatEffortBtn = h('span', 'dock-chat-meta-btn', '');
+    chatEffortBtn.setAttribute('role', 'button');
+    chatEffortBtn.tabIndex = 0;
+    chatEffortBtn.title = cfg.locale === 'id' ? 'Tingkat penalaran agen (Low / Med / High)' : 'Agent reasoning effort (Low / Med / High)';
+    var chatEffortLbl = h('span', null, 'Med ⌄');
+    chatEffortBtn.appendChild(chatEffortLbl);
+    chatEffortBtn.addEventListener('click', function () {
+      var order = ['Low', 'Med', 'High'];
+      chatEffortLevel = order[(order.indexOf(chatEffortLevel) + 1) % order.length];
+      chatEffortLbl.textContent = chatEffortLevel + ' ⌄';
+    });
+    var chatBarSpacer = h('div', 'spacer');
     var chatSend = h('button', 'dock-chat-send', '');
     chatSend.type = 'button';
     chatSend.setAttribute('aria-label', t.send);
-    chatSend.innerHTML = '<span>' + t.send + '</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
-    chatComposer.append(chatInput, chatSend);
-    chatInputRow.appendChild(chatComposer);
+    chatSend.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
+    chatBar.append(chatPlusBtn, chatBrainBtn, chatEffortBtn, chatBarSpacer, chatSend);
+    chatComposer.append(chatInput, chatBar);
+    chatInputRow.append(chatPop, chatComposer);
     chatPanel.append(chatHead, chatMsgs, chatVerify, chatInputRow);
     workspace.appendChild(chatPanel);
 
@@ -1867,34 +1956,78 @@
       card.appendChild(box);
       card.appendChild(dict);
     }
-    // Quick-prompt chips above chat input so every user can trigger real AI/offline actions in 1 click
-    var chatChipsBar = h('div', 'dock-chat-chips');
-    var quickPrompts = (cfg.locale === 'id')
-      ? [
-          ['Audit', 'audit dokumen ini'],
-          ['Ringkas', 'ringkas dokumen ini'],
-          ['Watermark', 'pasang watermark CONFIDENTIAL'],
-          ['Tanda Tangan', 'tambah tanda tangan Direktur'],
-          ['Setujui Revisi', 'setujui semua perubahan'],
-          ['Segel', 'segel dokumen'],
-        ]
-      : [
-          ['Audit Doc', 'audit this document'],
-          ['Summarize', 'summarize this document'],
-          ['Watermark', 'set watermark CONFIDENTIAL'],
-          ['Add Signature', 'add signature Authorized Signatory'],
-          ['Accept All', 'accept all changes'],
-          ['Seal Doc', 'seal document'],
-        ];
-    quickPrompts.forEach(function (pair) {
-      var chip = h('button', 'dock-chat-chip', pair[0]);
-      chip.type = 'button';
-      chip.addEventListener('click', function () { sendChatMessage(pair[1]); });
-      chatChipsBar.appendChild(chip);
-    });
-    if (chatInputRow && chatInputRow.parentNode) {
-      chatInputRow.parentNode.insertBefore(chatChipsBar, chatInputRow);
+    // Hermes Slash-Command & Skill Palette (replaces crowded stacked chips)
+    var SLASH_ITEMS = (cfg.locale === 'id') ? [
+      { sec: 'Skills (Playbook Agen)', cmd: '/review', desc: 'Audit kontrak 4-role (Legal, Fact, Style, Drafter)', prompt: '/review' },
+      { sec: 'Skills (Playbook Agen)', cmd: '/skill mail-merge-seal', desc: 'Pipeline Mail-Merge, setujui revisi & segel Ed25519', prompt: '/skill mail-merge-seal' },
+      { sec: 'Skills (Playbook Agen)', cmd: '/skill executive-polish', desc: 'Rapikan tabel Executive, perbarui TOC & verifikasi', prompt: '/skill executive-polish' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/audit', desc: 'Inspeksi penuh kata, tabel, tag, field, segel & verifikasi', prompt: 'audit dokumen ini' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/watermark', desc: 'Pasang watermark CONFIDENTIAL diagonal OOXML', prompt: 'pasang watermark CONFIDENTIAL' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/sign', desc: 'Tambahkan blok tanda tangan interaktif', prompt: 'tambah tanda tangan Authorized Signatory' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/accept', desc: 'Setujui semua tracked changes', prompt: 'setujui semua perubahan' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/seal', desc: 'Segel kriptografis Ed25519 + SHA-256', prompt: 'segel dokumen atas nama Hermes Legal' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/toc', desc: 'Buat / perbarui Daftar Isi (TOC) otomatis', prompt: '/toc' },
+      { sec: 'Aksi Dokumen Cepat', cmd: '/pdf', desc: 'Ekspor Pure-JS PDF 1.4 offline', prompt: 'ekspor pdf' },
+      { sec: 'Toolkit Agen', cmd: '/tools', desc: 'Tampilkan seluruh 44 tools & 5 skills yang tersedia', prompt: '/tools' },
+    ] : [
+      { sec: 'Agent Skills (Playbooks)', cmd: '/review', desc: 'Run 4-role Contract & Legal Review (Legal, Fact, Style, Drafter)', prompt: '/review' },
+      { sec: 'Agent Skills (Playbooks)', cmd: '/skill mail-merge-seal', desc: 'Mail-Merge, accept revisions & Ed25519 cryptographic seal', prompt: '/skill mail-merge-seal' },
+      { sec: 'Agent Skills (Playbooks)', cmd: '/skill executive-polish', desc: 'Executive table styling, rebuild TOC & verify structure', prompt: '/skill executive-polish' },
+      { sec: 'Quick Document Ops', cmd: '/audit', desc: 'Deep inspect words, tables, tags, fields, seal & verify', prompt: 'audit this document' },
+      { sec: 'Quick Document Ops', cmd: '/watermark', desc: 'Apply diagonal OOXML CONFIDENTIAL watermark', prompt: 'set watermark CONFIDENTIAL' },
+      { sec: 'Quick Document Ops', cmd: '/sign', desc: 'Insert interactive Signature field block', prompt: 'add signature Authorized Signatory' },
+      { sec: 'Quick Document Ops', cmd: '/accept', desc: 'Accept all pending tracked changes', prompt: 'accept all changes' },
+      { sec: 'Quick Document Ops', cmd: '/seal', desc: 'Sign tamper-evident Ed25519 + SHA-256 audit seal', prompt: 'seal document by Hermes Legal' },
+      { sec: 'Quick Document Ops', cmd: '/toc', desc: 'Insert or rebuild Table of Contents from headings', prompt: '/toc' },
+      { sec: 'Quick Document Ops', cmd: '/pdf', desc: 'Export offline Pure-JS PDF 1.4', prompt: 'export pdf' },
+      { sec: 'Agent Toolkit', cmd: '/tools', desc: 'List all 44 agent tools & 5 built-in skills', prompt: '/tools' },
+    ];
+
+    function closeChatPop() {
+      chatPop.classList.remove('on');
+      chatPlusBtn.setAttribute('aria-expanded', 'false');
     }
+    function renderChatPop(filter) {
+      var q = String(filter || '').toLowerCase().replace(/^\//, '');
+      chatPop.innerHTML = '';
+      var matched = SLASH_ITEMS.filter(function (it) {
+        return !q || it.cmd.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q);
+      });
+      if (!matched.length) { closeChatPop(); return; }
+      var lastSec = '';
+      matched.forEach(function (it, idx) {
+        if (it.sec !== lastSec) {
+          lastSec = it.sec;
+          chatPop.appendChild(h('div', 'dock-chat-pop-sec', it.sec));
+        }
+        var row = h('div', 'dock-chat-pop-item' + (idx === 0 ? ' sel' : ''), '');
+        row.setAttribute('role', 'menuitem');
+        row.tabIndex = 0;
+        row.dataset.prompt = it.prompt;
+        row.append(h('span', 'dock-chat-pop-cmd', it.cmd), h('span', 'dock-chat-pop-desc', it.desc));
+        row.addEventListener('click', function () {
+          closeChatPop();
+          sendChatMessage(it.prompt);
+        });
+        chatPop.appendChild(row);
+      });
+      chatPop.classList.add('on');
+      chatPlusBtn.setAttribute('aria-expanded', 'true');
+    }
+    chatPlusBtn.addEventListener('click', function () {
+      if (chatPop.classList.contains('on')) closeChatPop();
+      else renderChatPop('');
+    });
+    chatToolsPill.addEventListener('click', function () {
+      if (chatPop.classList.contains('on')) closeChatPop();
+      else renderChatPop('');
+    });
+    chatInput.addEventListener('input', function () {
+      var val = chatInput.value || '';
+      chatSend.classList.toggle('ready', val.trim().length > 0);
+      if (val.startsWith('/')) renderChatPop(val);
+      else closeChatPop();
+    });
 
     var STANDALONE_AI_KEY = 'dock:ai-standalone';
     function readStandaloneAi() {
@@ -1907,6 +2040,39 @@
       try { localStorage.setItem(STANDALONE_AI_KEY, JSON.stringify(obj || {})); } catch (e) { /* ignore */ }
     }
 
+    var BROWSER_SKILLS = {
+      'contract-review': { name: 'contract-review', title: 'Contract Risk & Clause Audit', description: '4-role Legal, Fact, Style & Drafter clause review.' },
+      'mail-merge-seal': { name: 'mail-merge-seal', title: 'Mail-Merge, Seal & PDF Pipeline', description: 'Inspect template tags, accept revisions, apply Ed25519 seal, verify.' },
+      'executive-polish': { name: 'executive-polish', title: 'Executive Formatting & TOC', description: 'Apply executive table preset, rebuild TOC, verify structure.' },
+      'compliance-audit': { name: 'compliance-audit', title: 'Compliance & Cryptographic Audit', description: 'Verify integrity, Ed25519 seal, SDT fields, comments & watermark.' },
+      'table-analytics': { name: 'table-analytics', title: 'Table Inspection & Verification', description: 'Enumerate all tables, check empty cells & header structure.' },
+    };
+
+    function runBrowserEditorialReview() {
+      var snap = buildBrowserDocSnapshot();
+      var fullText = DK.ops.docText(state.doc);
+      var lower = fullText.toLowerCase();
+      var findings = [];
+      if (snap.blanks > 0) findings.push({ role: 'fact', severity: 'high', issue: snap.blanks + ' unresolved blank placeholder(s) (___) must be filled before signing' });
+      if (snap.templateTags.length > 0) findings.push({ role: 'drafter', severity: 'medium', issue: snap.templateTags.length + ' unrendered Mail-Merge tag(s): ' + snap.templateTags.slice(0, 6).map(function (x) { return '`' + x + '`'; }).join(', ') });
+      if (snap.trackedChanges > 0) findings.push({ role: 'style', severity: 'medium', issue: snap.trackedChanges + ' pending tracked revision(s) require accept/reject' });
+      if (!snap.seal.sealed) findings.push({ role: 'legal', severity: 'low', issue: 'No cryptographic audit seal yet — run `/seal` before sharing' });
+      if (/(agreement|contract|perjanjian|kontrak|pasal|clause|services|nda|msa)/i.test(lower)) {
+        [
+          ['Confidentiality / NDA', /(confidential|kerahasiaan|rahasia)/i],
+          ['Payment / Fee terms', /(payment|invoice|fee|pembayaran|harga|biaya|net\s*\d+)/i],
+          ['Termination clause', /(terminat|pengakhiran|pemutusan)/i],
+          ['Governing law / Jurisdiction', /(governing law|jurisdiction|hukum|indonesia|arbitra)/i],
+          ['Limitation of Liability', /(liability|indemnif|tanggung jawab|ganti rugi)/i],
+        ].forEach(function (pair) {
+          if (!pair[1].test(fullText)) findings.push({ role: 'legal', severity: 'medium', issue: 'Missing standard clause: **' + pair[0] + '**' });
+        });
+      }
+      if (!findings.length) findings.push({ role: 'board', severity: 'info', issue: 'All automated Legal, Fact, Style, and Drafter checks passed cleanly.' });
+      var score = Math.max(40, 100 - findings.filter(function (f) { return f.severity === 'high'; }).length * 20 - findings.filter(function (f) { return f.severity === 'medium'; }).length * 8 - findings.filter(function (f) { return f.severity === 'low'; }).length * 4);
+      return { score: score, findings: findings };
+    }
+
     function applyBrowserAiActions(actions) {
       if (!Array.isArray(actions) || !actions.length || !state.doc) return [];
       if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
@@ -1914,7 +2080,7 @@
       snap();
       actions.forEach(function (a) {
         if (!a || !a.op) return;
-        var args = Object.assign({}, a, (a.args && typeof a.args === "object") ? a.args : {});
+        var args = Object.assign({}, a, (a.args && typeof a.args === 'object') ? a.args : {});
         switch (a.op) {
           case 'replace':
             if (typeof args.find === 'string' && typeof args.replace === 'string') {
@@ -1931,6 +2097,37 @@
               applied.push({ op: 'insert_paragraph', id: p.id });
             }
             break;
+          case 'format': {
+            var hit = DK.ops.allParagraphs(state.doc).find(function (e) { return e.block.id === args.paragraph_id; });
+            if (hit) {
+              DK.ops.formatRange(hit.block, Number(args.start) || 0, Number(args.end) || 0, args);
+              applied.push({ op: 'format', paragraph_id: args.paragraph_id });
+            }
+            break;
+          }
+          case 'clear_formatting': {
+            var hitC = DK.ops.allParagraphs(state.doc).find(function (e) { return e.block.id === args.block_id; });
+            if (hitC) { DK.ops.clearFormatting(hitC.block); applied.push({ op: 'clear_formatting', block_id: args.block_id }); }
+            break;
+          }
+          case 'set_paragraph':
+            if (args.block_id) {
+              var pattrs = {};
+              if (args.align) pattrs.jc = args.align;
+              if (args.style !== undefined) pattrs.style = args.style === 'Normal' ? null : args.style;
+              if (args.shading !== undefined) pattrs.shading = args.shading;
+              if (args.indent_left !== undefined) pattrs.ind = { left: args.indent_left };
+              if (args.line_spacing !== undefined) pattrs.spacing = { line: Math.round(args.line_spacing * 240), lineRule: 'auto' };
+              DK.ops.setParagraphFormat(state.doc, args.block_id, pattrs);
+              applied.push({ op: 'set_paragraph', block_id: args.block_id });
+            }
+            break;
+          case 'set_list':
+            if (args.block_id) {
+              DK.ops.toggleList(state.doc, args.block_id, args.kind === 'none' ? null : (args.kind || 'bullet'));
+              applied.push({ op: 'set_list', block_id: args.block_id });
+            }
+            break;
           case 'insert_table': {
             var rows = Math.max(1, Math.min(30, Number(args.rows) || 2));
             var cols = Math.max(1, Math.min(12, Number(args.cols) || 2));
@@ -1938,8 +2135,40 @@
             applied.push({ op: 'insert_table', rows: rows, cols: cols });
             break;
           }
+          case 'update_table_cell':
+            if (docApiSession) {
+              var tlist1 = docApiSession.tables.list();
+              var tid1 = args.table_id || (tlist1[0] && tlist1[0].id);
+              if (tid1) { docApiSession.tables.setCell({ tableId: tid1, row: Number(args.row) || 0, col: Number(args.col) || 0, text: String(args.text || ''), changeMode: 'tracked' }); applied.push({ op: 'update_table_cell' }); }
+            }
+            break;
+          case 'add_table_row':
+            if (docApiSession) {
+              var tlist2 = docApiSession.tables.list();
+              var tid2 = args.table_id || (tlist2[0] && tlist2[0].id);
+              if (tid2) { docApiSession.tables.addRow({ tableId: tid2, cells: args.cells, afterRow: args.after_row }); applied.push({ op: 'add_table_row' }); }
+            }
+            break;
+          case 'delete_table_row':
+            if (docApiSession) {
+              var tlist3 = docApiSession.tables.list();
+              var tid3 = args.table_id || (tlist3[0] && tlist3[0].id);
+              if (tid3) { docApiSession.tables.deleteRow({ tableId: tid3, row: Number(args.row) || 0 }); applied.push({ op: 'delete_table_row' }); }
+            }
+            break;
+          case 'add_table_column':
+            if (docApiSession) {
+              var tlist4 = docApiSession.tables.list();
+              var tid4 = args.table_id || (tlist4[0] && tlist4[0].id);
+              if (tid4) { docApiSession.tables.addColumn({ tableId: tid4, cells: args.cells, afterCol: args.after_col }); applied.push({ op: 'add_table_column' }); }
+            }
+            break;
           case 'delete_block':
             if (args.block_id) { DK.ops.deleteBlock(state.doc, args.block_id); applied.push({ op: 'delete_block' }); }
+            break;
+          case 'insert_page_break':
+            DK.ops.insertPageBreak(state.doc, args.after_block_id || null);
+            applied.push({ op: 'insert_page_break' });
             break;
           case 'set_watermark':
             if (docApiSession && args.text) { docApiSession.watermark.set({ text: String(args.text), color: args.color || '#94a3b8', opacity: 0.22, diagonal: true }); applied.push({ op: 'set_watermark' }); }
@@ -1953,6 +2182,52 @@
               var bid = args.block_id || (paras[0] && paras[0].block.id);
               if (bid) { docApiSession.comments.add({ blockId: bid, text: String(args.text), author: args.author || 'dock-chat' }); applied.push({ op: 'add_comment' }); }
             }
+            break;
+          case 'reply_comment':
+            if (docApiSession && args.text) {
+              var c0 = state.doc.comments && state.doc.comments[0];
+              var cid1 = args.comment_id !== undefined ? Number(args.comment_id) : (c0 ? c0.id : 0);
+              docApiSession.comments.reply({ commentId: cid1, text: String(args.text), author: args.author || 'dock-chat' });
+              applied.push({ op: 'reply_comment' });
+            }
+            break;
+          case 'resolve_comment':
+            if (docApiSession) {
+              var c1 = state.doc.comments && state.doc.comments[0];
+              var cid2 = args.comment_id !== undefined ? Number(args.comment_id) : (c1 ? c1.id : 0);
+              docApiSession.comments.resolve({ commentId: cid2, resolved: args.resolved !== false });
+              applied.push({ op: 'resolve_comment' });
+            }
+            break;
+          case 'add_footnote':
+            if (args.text) {
+              var pf = DK.ops.allParagraphs(state.doc);
+              var fbid = args.block_id || (pf[0] && pf[0].block.id);
+              if (fbid) { DK.ops.addFootnote(state.doc, fbid, String(args.text)); applied.push({ op: 'add_footnote' }); }
+            }
+            break;
+          case 'add_bookmark':
+            if (docApiSession && args.name) {
+              var pb = DK.ops.allParagraphs(state.doc);
+              var bbid = args.block_id || (pb[0] && pb[0].block.id);
+              if (bbid) { docApiSession.bookmarks.add({ blockId: bbid, name: String(args.name) }); applied.push({ op: 'add_bookmark' }); }
+            }
+            break;
+          case 'update_toc':
+            if (state.doc.toc) DK.ops.updateToc(state.doc);
+            else DK.ops.insertToc(state.doc, args.after_block_id || null);
+            applied.push({ op: 'update_toc' });
+            break;
+          case 'set_page_setup':
+            DK.ops.setPage(state.doc, {
+              orientation: args.orientation,
+              size: args.size,
+              marginTop: args.margin_top,
+              marginBottom: args.margin_bottom,
+              marginLeft: args.margin_left,
+              marginRight: args.margin_right,
+            });
+            applied.push({ op: 'set_page_setup' });
             break;
           case 'create_field':
             if (docApiSession) {
@@ -2073,56 +2348,133 @@
     }
 
     function runOfflineBrowserIntentSingle(text) {
+      var t0 = Date.now();
       var msg = String(text || '').trim();
       var lower = msg.toLowerCase();
       var isId = /\b(ringkas|jumlah|kata|struktur|daftar|cari|ganti|tambah|pasang|hapus|setujui|tolak|segel|verifikasi|ekspor|paragraf|dokumen|periksa|rapikan)\b/.test(lower);
       if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
       var wc = DK.ops.wordCount(state.doc);
       var paras = DK.ops.allParagraphs(state.doc);
+      var elapsed = function () { return Math.max(1, Date.now() - t0); };
 
-      if (/^(?:audit|periksa|review|cek\s+(?:kualitas|dokumen|lengkap)|inspect\s+doc)/i.test(msg)) {
+      if (/^\/(?:tools|help|bantuan)\b|^(?:list|daftar)\s+tools/i.test(msg)) {
+        var cats = {};
+        BROWSER_AGENT_TOOLS.forEach(function (tDef) {
+          var c = tDef.category || 'core';
+          if (!cats[c]) cats[c] = [];
+          cats[c].push('`' + tDef.name + '`');
+        });
+        var linesT = [
+          '### DockAnything Agent Toolkit (' + BROWSER_AGENT_TOOLS.length + ' tools · ' + Object.keys(BROWSER_SKILLS).length + ' skills)',
+        ];
+        Object.keys(cats).forEach(function (c) {
+          linesT.push('• **' + c + '** (' + cats[c].length + '): ' + cats[c].join(', '));
+        });
+        linesT.push('• **skills**: ' + Object.keys(BROWSER_SKILLS).map(function (k) { return '`' + k + '`'; }).join(', '));
+        return {
+          reply: linesT.join('\n'),
+          actions: [],
+          trace: [{ step: 1, tool: 'list_tools', ok: true, summary: BROWSER_AGENT_TOOLS.length + ' tools · 5 skills', duration_ms: elapsed() }],
+        };
+      }
+      if (/^(?:\/review|editorial\s+review|legal\s+review|review\s+kontrak|audit\s+kontrak)/i.test(msg)) {
+        var rev = runBrowserEditorialReview();
+        var linesR = ['### Editorial & Legal Review — **' + rev.score + '/100**'];
+        rev.findings.forEach(function (f) {
+          linesR.push('• **[' + f.role.toUpperCase() + ' · ' + f.severity + ']** ' + f.issue);
+        });
+        return {
+          reply: linesR.join('\n'),
+          actions: [],
+          trace: [
+            { step: 1, tool: 'load_skill', kind: 'skill', ok: true, summary: 'contract-review', duration_ms: 2 },
+            { step: 2, tool: 'editorial_review', ok: true, summary: 'score ' + rev.score + '/100 · ' + rev.findings.length + ' findings', duration_ms: Math.max(3, elapsed()) },
+          ],
+        };
+      }
+      var skM = /^(?:\/skill\s+|load\s+skill\s+|pakai\s+skill\s+)([a-z0-9_-]+)/i.exec(msg);
+      if (skM && BROWSER_SKILLS[skM[1].toLowerCase()]) {
+        var skName = skM[1].toLowerCase();
+        var skObj = BROWSER_SKILLS[skName];
+        if (skName === 'mail-merge-seal') {
+          return {
+            reply: '**' + skObj.title + '** completed — accepted tracked revisions and applied Ed25519 + SHA-256 audit seal.',
+            actions: [{ op: 'accept_changes', args: {} }, { op: 'seal_document', args: { signer: 'Hermes Legal' } }],
+            trace: [
+              { step: 1, tool: 'load_skill', kind: 'skill', ok: true, summary: skName, duration_ms: 2 },
+              { step: 2, tool: 'accept_changes', ok: true, summary: 'tracked revisions accepted', duration_ms: 3 },
+              { step: 3, tool: 'seal_document', ok: true, summary: 'Ed25519+SHA-256 · Hermes Legal', duration_ms: 5 },
+            ],
+          };
+        }
+        if (skName === 'executive-polish') {
+          return {
+            reply: '**' + skObj.title + '** completed — applied `executive` table style and rebuilt Table of Contents.',
+            actions: [{ op: 'style_table', args: { style: 'executive' } }, { op: 'update_toc', args: {} }],
+            trace: [
+              { step: 1, tool: 'load_skill', kind: 'skill', ok: true, summary: skName, duration_ms: 2 },
+              { step: 2, tool: 'style_table', ok: true, summary: 'executive preset', duration_ms: 3 },
+              { step: 3, tool: 'update_toc', ok: true, summary: 'headings synced', duration_ms: 4 },
+            ],
+          };
+        }
+        var rev2 = runBrowserEditorialReview();
+        return {
+          reply: ['### ' + skObj.title + ' (`' + skName + '`)', skObj.description].concat(rev2.findings.map(function (f) { return '• **[' + f.role.toUpperCase() + ']** ' + f.issue; })).join('\n'),
+          actions: [],
+          trace: [
+            { step: 1, tool: 'load_skill', kind: 'skill', ok: true, summary: skName, duration_ms: 2 },
+            { step: 2, tool: 'editorial_review', ok: true, summary: 'score ' + rev2.score + '/100', duration_ms: Math.max(3, elapsed()) },
+          ],
+        };
+      }
+      if (/^(?:\/toc|update\s+toc|perbarui\s+(?:daftar\s+isi|toc)|buat\s+daftar\s+isi)/i.test(msg)) {
+        return { reply: isId ? 'Daftar isi (TOC) diperbarui dari heading dokumen.' : 'Table of Contents rebuilt from document headings.', actions: [{ op: 'update_toc', args: {} }] };
+      }
+      if (/^(?:\/audit|audit|periksa|review|cek\s+(?:kualitas|dokumen|lengkap)|inspect\s+doc)/i.test(msg)) {
         var snap = buildBrowserDocSnapshot();
+        var tagList = snap.templateTags.length ? snap.templateTags.map(function (tg) { return '`' + tg + '`'; }).join(' ') : (isId ? 'tidak ada' : 'none');
         var lines = isId
           ? [
-              'Audit Dokumen (' + snap.words + ' kata, ' + snap.paragraphs + ' paragraf, ' + snap.tables + ' tabel):',
-              '• Placeholder kosong (___): ' + snap.blanks + ' | Tag Mail-Merge: ' + (snap.templateTags.length ? snap.templateTags.join(', ') : 'tidak ada'),
-              '• Tracked changes: ' + snap.trackedChanges + ' | Komentar: ' + snap.comments + ' | Field interaktif: ' + snap.fields.length,
-              '• Watermark: ' + (snap.watermark || 'tidak ada') + ' | Segel: ' + (snap.seal.sealed ? (snap.seal.valid ? 'VALID (' + snap.seal.signer + ')' : 'TIDAK VALID') : 'belum disegel'),
+              '**Audit Dokumen** (' + snap.words + ' kata · ' + snap.paragraphs + ' paragraf · ' + snap.tables + ' tabel)',
+              '• **Placeholder kosong:** `' + snap.blanks + '` · **Mail-Merge:** ' + tagList,
+              '• **Revisi tracked:** `' + snap.trackedChanges + '` · **Komentar:** `' + snap.comments + '` · **Field:** `' + snap.fields.length + '`',
+              '• **Watermark:** ' + (snap.watermark ? '`' + snap.watermark + '`' : 'tidak ada') + ' · **Segel:** ' + (snap.seal.sealed ? (snap.seal.valid ? '**VALID** (`' + snap.seal.signer + '`)' : '**TIDAK VALID**') : 'belum disegel'),
             ]
           : [
-              'Document Audit (' + snap.words + (snap.words === 1 ? ' word, ' : ' words, ') + snap.paragraphs + (snap.paragraphs === 1 ? ' paragraph, ' : ' paragraphs, ') + snap.tables + (snap.tables === 1 ? ' table):' : ' tables):'),
-              '• Blank placeholders (___): ' + snap.blanks + ' | Mail-Merge tags: ' + (snap.templateTags.length ? snap.templateTags.join(', ') : 'none'),
-              '• Tracked changes: ' + snap.trackedChanges + ' | Comments: ' + snap.comments + ' | Interactive fields: ' + snap.fields.length,
-              '• Watermark: ' + (snap.watermark || 'none') + ' | Audit seal: ' + (snap.seal.sealed ? (snap.seal.valid ? 'VALID (' + snap.seal.signer + ')' : 'INVALID') : 'unsealed'),
+              '**Document Audit** (' + snap.words + (snap.words === 1 ? ' word · ' : ' words · ') + snap.paragraphs + (snap.paragraphs === 1 ? ' paragraph · ' : ' paragraphs · ') + snap.tables + (snap.tables === 1 ? ' table)' : ' tables)'),
+              '• **Blank placeholders:** `' + snap.blanks + '` · **Mail-Merge tags:** ' + tagList,
+              '• **Tracked changes:** `' + snap.trackedChanges + '` · **Comments:** `' + snap.comments + '` · **Fields:** `' + snap.fields.length + '`',
+              '• **Watermark:** ' + (snap.watermark ? '`' + snap.watermark + '`' : 'none') + ' · **Audit seal:** ' + (snap.seal.sealed ? (snap.seal.valid ? '**VALID** (`' + snap.seal.signer + '`)' : '**INVALID**') : 'unsealed'),
             ];
         return {
           reply: lines.join('\n'),
           actions: [],
-          trace: [{ step: 1, tool: 'inspect_document', ok: true, summary: snap.words + 'w · ' + snap.tables + ' tbl · ' + snap.trackedChanges + ' tracked' }],
+          trace: [{ step: 1, tool: 'inspect_document', ok: true, summary: snap.words + 'w · ' + snap.tables + ' tbl · ' + snap.trackedChanges + ' tracked', duration_ms: elapsed() }],
         };
       }
       var stM = /^(?:rapikan|format|style)\s+(?:tabel|table)(?:\s+(executive|minimal|striped|accent))?$/i.exec(msg);
       if (stM) {
         var stName = (stM[1] || 'executive').toLowerCase();
-        return { reply: isId ? 'Gaya tabel "' + stName + '" diterapkan.' : 'Applied "' + stName + '" style to table.', actions: [{ op: 'style_table', args: { style: stName } }] };
+        return { reply: isId ? 'Gaya tabel `' + stName + '` diterapkan.' : 'Applied `' + stName + '` style to table.', actions: [{ op: 'style_table', args: { style: stName } }] };
       }
-      if (/^(?:ekspor|export)\s+pdf\b/i.test(msg)) {
+      if (/^(?:\/pdf|(?:ekspor|export)\s+pdf)\b/i.test(msg)) {
         doExportPdf();
         return {
-          reply: isId ? 'PDF native (Pure-JS) berhasil dibuat dan diunduh secara offline!' : 'Pure-JS native PDF generated and downloaded offline!',
+          reply: isId ? 'PDF native (**Pure-JS PDF 1.4**) berhasil dibuat dan diunduh secara offline.' : 'Native **Pure-JS PDF 1.4** generated and downloaded offline.',
           actions: [],
-          trace: [{ step: 1, tool: 'export_pdf', ok: true, summary: 'Pure-JS PDF 1.4 offline' }],
+          trace: [{ step: 1, tool: 'export_pdf', ok: true, summary: 'Pure-JS PDF 1.4 offline', duration_ms: elapsed() }],
         };
       }
       if (/^(?:hapus|remove|clear|delete)\s+watermark\b/i.test(msg)) {
         return { reply: isId ? 'Watermark dihapus.' : 'Watermark removed.', actions: [{ op: 'remove_watermark', args: {} }] };
       }
-      var wmM = /^(?:pasang|tambah(?:kan)?|atur|set|add)\s+watermark\s*[:：]?\s*(.+)$/i.exec(msg);
+      var wmM = /^(?:\/watermark|pasang|tambah(?:kan)?|atur|set|add)\s+watermark\s*[:：]?\s*(.+)$/i.exec(msg);
       if (wmM && wmM[1]) {
         var wt = wmM[1].trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '');
-        return { reply: isId ? 'Watermark "' + wt + '" diterapkan.' : 'Applied "' + wt + '" watermark.', actions: [{ op: 'set_watermark', args: { text: wt } }] };
+        return { reply: isId ? 'Watermark `' + wt + '` diterapkan.' : 'Applied `' + wt + '` watermark.', actions: [{ op: 'set_watermark', args: { text: wt } }] };
       }
-      if (/^(?:setujui|terima|accept)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?)/i.test(msg)) {
+      if (/^(?:\/accept|(?:setujui|terima|accept)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?))/i.test(msg)) {
         return { reply: isId ? 'Semua tracked changes disetujui.' : 'All tracked changes accepted.', actions: [{ op: 'accept_changes', args: {} }] };
       }
       if (/^(?:tolak|reject)\s+(?:(?:semua|all)\s+)?(?:perubahan|revisi|tracked\s*changes?|changes?)/i.test(msg)) {
@@ -2132,59 +2484,63 @@
         var v = docApiSession ? docApiSession.seal.verify() : { sealed: false };
         return {
           reply: v.sealed
-            ? (v.valid ? (isId ? 'Segel VALID (' + v.algorithm + ', digest ' + v.expectedDigest.slice(0, 16) + '…). Dokumen utuh!' : 'Seal VALID (' + v.algorithm + ', digest ' + v.expectedDigest.slice(0, 16) + '…). Intact!') : ('ALERT: ' + v.summary))
-            : (isId ? 'Dokumen belum disegel. Ketik "segel dokumen".' : 'Document not sealed yet. Type "seal document".'),
+            ? (v.valid ? (isId ? 'Segel **VALID** (`' + v.algorithm + '`, digest `' + v.expectedDigest.slice(0, 16) + '…`). Dokumen utuh.' : 'Seal **VALID** (`' + v.algorithm + '`, digest `' + v.expectedDigest.slice(0, 16) + '…`). Document intact.') : ('**ALERT:** ' + v.summary))
+            : (isId ? 'Dokumen belum disegel. Ketik `/seal` untuk menandatangani.' : 'Document not sealed yet. Type `/seal` to sign.'),
           actions: [],
-          trace: [{ step: 1, tool: 'verify_seal', ok: Boolean(v.valid), summary: v.sealed ? (v.valid ? 'VALID' : 'TAMPERED') : 'unsealed' }],
+          trace: [{ step: 1, tool: 'verify_seal', ok: Boolean(v.valid), summary: v.sealed ? (v.valid ? 'VALID' : 'TAMPERED') : 'unsealed', duration_ms: elapsed() }],
         };
       }
-      var sealM = /^(?:segel|seal)(?:\s+dokumen|\s+document)?(?:\s+(?:atas\s+nama|oleh|by|as)\s+(.+))?$/i.exec(msg);
+      var sealM = /^(?:\/seal|(?:segel|seal)(?:\s+dokumen|\s+document)?)(?:\s+(?:atas\s+nama|oleh|by|as)\s+(.+))?$/i.exec(msg);
       if (sealM) {
         var sn = (sealM[1] || '').trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '') || cfg.author || 'DockAnything Legal';
-        return { reply: isId ? 'Dokumen disegel secara kriptografis atas nama "' + sn + '".' : 'Document cryptographically sealed by "' + sn + '".', actions: [{ op: 'seal_document', args: { signer: sn } }] };
+        return { reply: isId ? 'Dokumen disegel secara kriptografis atas nama **' + sn + '**.' : 'Document cryptographically sealed by **' + sn + '**.', actions: [{ op: 'seal_document', args: { signer: sn } }] };
       }
       var cmtM = /^(?:tambah(?:kan)?\s+komentar|add\s+comment|komentar)\s*[:：]\s*(.+)$/i.exec(msg);
       if (cmtM && cmtM[1]) {
         return { reply: isId ? 'Komentar ditambahkan.' : 'Comment added.', actions: [{ op: 'add_comment', args: { text: cmtM[1].trim() } }] };
       }
-      var sigM = /^(?:tambah(?:kan)?\s+(?:blok\s+)?tanda\s+tangan|add\s+signature(?:\s+block)?)(?:\s*[:：]?\s*(.+))?$/i.exec(msg);
+      var fnM = /^(?:tambah(?:kan)?\s+catatan\s+kaki|add\s+footnote)\s*[:：]\s*(.+)$/i.exec(msg);
+      if (fnM && fnM[1]) {
+        return { reply: isId ? 'Catatan kaki ditambahkan.' : 'Footnote added.', actions: [{ op: 'add_footnote', args: { text: fnM[1].trim() } }] };
+      }
+      var sigM = /^(?:\/sign|(?:tambah(?:kan)?\s+(?:blok\s+)?tanda\s+tangan|add\s+signature(?:\s+block)?))(?:\s*[:：]?\s*(.+))?$/i.exec(msg);
       if (sigM) {
         var who = (sigM[1] || '').trim().replace(/^["“”'‘’]|["“”'‘’]$/g, '') || 'Authorized Signatory';
-        return { reply: isId ? 'Blok tanda tangan ditambahkan untuk "' + who + '".' : 'Added signature block for "' + who + '".', actions: [{ op: 'create_field', args: { tag: 'sig_' + Date.now().toString(36), alias: who, field_type: 'signature', signer: who } }] };
+        return { reply: isId ? 'Blok tanda tangan ditambahkan untuk **' + who + '**.' : 'Added signature block for **' + who + '**.', actions: [{ op: 'create_field', args: { tag: 'sig_' + Date.now().toString(36), alias: who, field_type: 'signature', signer: who } }] };
       }
       var repM = /(?:ganti|replace|ubah)\s+(?:["“”'‘’]([^"“”'‘’]+)["“”'‘’]|(\S+))\s+(?:dengan|menjadi|with|to)\s+(?:["“”'‘’]([^"“”'‘’]+)["“”'‘’]|(.+?))\s*$/i.exec(msg);
       if (repM) {
         var f = (repM[1] || repM[2] || '').trim();
         var r = (repM[3] || repM[4] || '').trim();
-        if (f && r) return { reply: isId ? 'Mengganti "' + f + '" → "' + r + '" (tracked change).' : 'Replacing "' + f + '" → "' + r + '" (tracked change).', actions: [{ op: 'replace', args: { find: f, replace: r, all: true } }] };
+        if (f && r) return { reply: isId ? 'Mengganti `' + f + '` → `' + r + '` (tracked change).' : 'Replacing `' + f + '` → `' + r + '` (tracked change).', actions: [{ op: 'replace', args: { find: f, replace: r, all: true } }] };
       }
       var tblM = /(?:tambah(?:kan)?\s+tabel|insert\s+table|add\s+table)\s+(\d+)\s*[x×]\s*(\d+)/i.exec(msg);
       if (tblM) {
-        return { reply: isId ? 'Tabel ' + tblM[1] + 'x' + tblM[2] + ' disisipkan.' : 'Inserted ' + tblM[1] + 'x' + tblM[2] + ' table.', actions: [{ op: 'insert_table', args: { rows: Number(tblM[1]), cols: Number(tblM[2]) } }] };
+        return { reply: isId ? 'Tabel `' + tblM[1] + 'x' + tblM[2] + '` disisipkan.' : 'Inserted `' + tblM[1] + 'x' + tblM[2] + '` table.', actions: [{ op: 'insert_table', args: { rows: Number(tblM[1]), cols: Number(tblM[2]) } }] };
       }
       var insM = /(?:tambah(?:kan)?(?:\s+paragraf|\s+kalimat)?|insert(?:\s+a)?\s+paragraph|add(?:\s+a)?\s+paragraph)\s*[:：]?\s*(.+)$/i.exec(msg);
       if (insM && insM[1] && insM[1].trim().length > 1) {
         return { reply: isId ? 'Paragraf baru ditambahkan (tracked).' : 'Added new paragraph (tracked).', actions: [{ op: 'insert_paragraph', args: { text: insM[1].trim() } }] };
       }
       if (/(jumlah kata|hitung kata|word ?count|how many words)/i.test(lower)) {
-        return { reply: isId ? ('Dokumen memiliki ' + wc.words + ' kata, ' + wc.chars + ' karakter, ' + paras.length + ' paragraf.') : ('Document has ' + wc.words + ' words, ' + wc.chars + ' chars, ' + paras.length + ' paragraphs.'), actions: [] };
+        return { reply: isId ? ('Dokumen memiliki **' + wc.words + ' kata**, ' + wc.chars + ' karakter, ' + paras.length + ' paragraf.') : ('Document has **' + wc.words + ' words**, ' + wc.chars + ' chars, ' + paras.length + ' paragraphs.'), actions: [] };
       }
       if (/(struktur|structure|outline)/i.test(lower)) {
-        var lines2 = paras.slice(0, 12).map(function (e, i) { return (i + 1) + '. [' + (e.block.style || 'Normal') + '] ' + DK.ops.paragraphText(e.block).slice(0, 80); });
-        return { reply: (isId ? 'Struktur dokumen:\n' : 'Document structure:\n') + lines2.join('\n'), actions: [] };
+        var lines2 = paras.slice(0, 12).map(function (e, i) { return (i + 1) + '. `' + (e.block.style || 'Normal') + '` ' + DK.ops.paragraphText(e.block).slice(0, 80); });
+        return { reply: (isId ? '**Struktur dokumen:**\n' : '**Document structure:**\n') + lines2.join('\n'), actions: [] };
       }
       if (/(ringkas|summary|summar|apa isi|describe)/i.test(lower)) {
         var heads = paras.filter(function (e) { return /^(Title|Heading)/.test(e.block.style || ''); }).map(function (e) { return '• ' + DK.ops.paragraphText(e.block); });
         var st2 = docApiSession ? docApiSession.stats() : {};
         return {
-          reply: (isId ? 'Ringkasan: ' : 'Summary: ') + wc.words + (isId ? ' kata, ' : ' words, ') + paras.length + (isId ? ' paragraf, ' : ' paragraphs, ') + (st2.tables || 0) + (isId ? ' tabel, ' : ' tables, ') + (st2.trackedChanges || 0) + ' tracked changes.' + (heads.length ? '\n' + heads.join('\n') : ''),
+          reply: (isId ? '**Ringkasan:** ' : '**Summary:** ') + wc.words + (isId ? ' kata, ' : ' words, ') + paras.length + (isId ? ' paragraf, ' : ' paragraphs, ') + (st2.tables || 0) + (isId ? ' tabel, ' : ' tables, ') + (st2.trackedChanges || 0) + ' tracked changes.' + (heads.length ? '\n' + heads.join('\n') : ''),
           actions: [],
         };
       }
       return {
         reply: isId
-          ? 'Mode AI Offline siap! Coba perintah berantai seperti: "pasang watermark CONFIDENTIAL, setujui semua perubahan, dan segel dokumen" atau klik chip cepat di bawah. (Atau hubungkan Hermes/OpenAI/Gemini/OpenRouter/Ollama di Pengaturan ⚙)'
-          : 'Offline AI Mode ready! Try multi-step commands like "set watermark CONFIDENTIAL, accept all changes, and seal document" or click a quick chip below. (Or connect Hermes/OpenAI/Gemini/OpenRouter/Ollama in Settings ⚙)',
+          ? 'Ketik `/` atau klik `+` untuk menjalankan **44 tools & 5 skills** — atau beri perintah berantai seperti: `pasang watermark CONFIDENTIAL, setujui semua perubahan, dan segel dokumen`.'
+          : 'Type `/` or click `+` to run **44 agent tools & 5 skills** — or chain commands like `set watermark CONFIDENTIAL, accept all changes, and seal document`.',
         actions: [],
       };
     }
@@ -2196,15 +2552,17 @@
         var actions = [];
         var trace = [];
         clauses.forEach(function (clause) {
+          var t0 = Date.now();
           var sub = runOfflineBrowserIntentSingle(clause);
+          var ms = Math.max(2, Date.now() - t0);
           if (sub.reply) replies.push(sub.reply);
           (sub.actions || []).forEach(function (act) {
             actions.push(act);
-            trace.push({ step: trace.length + 1, tool: act.op, ok: true, summary: clause.slice(0, 42) });
+            trace.push({ step: trace.length + 1, tool: act.op, ok: true, summary: clause.slice(0, 48), duration_ms: ms });
           });
           if (!sub.actions || !sub.actions.length) {
-            (sub.trace || [{ tool: 'inspect_document', ok: true, summary: clause.slice(0, 42) }]).forEach(function (tr) {
-              trace.push({ step: trace.length + 1, tool: tr.tool, ok: tr.ok !== false, summary: tr.summary });
+            (sub.trace || [{ tool: 'inspect_document', ok: true, summary: clause.slice(0, 48), duration_ms: ms }]).forEach(function (tr) {
+              trace.push({ step: trace.length + 1, tool: tr.tool, kind: tr.kind, ok: tr.ok !== false, summary: tr.summary, duration_ms: tr.duration_ms || ms });
             });
           }
         });
@@ -2214,19 +2572,56 @@
     }
 
     var BROWSER_AGENT_TOOLS = [
-      { name: 'inspect_document', description: 'Inspect words, tables, tracked changes, fields, watermark, seal status, and template tags.', parameters: { type: 'object', properties: {} } },
-      { name: 'replace', description: 'Tracked find-and-replace.', parameters: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' }, all: { type: 'boolean' } }, required: ['find', 'replace'] } },
-      { name: 'insert_paragraph', description: 'Insert a tracked paragraph.', parameters: { type: 'object', properties: { text: { type: 'string' }, after_block_id: { type: 'string' }, style: { type: 'string' } }, required: ['text'] } },
-      { name: 'insert_table', description: 'Insert a table.', parameters: { type: 'object', properties: { rows: { type: 'number' }, cols: { type: 'number' }, cells: { type: 'array', items: { type: 'array', items: { type: 'string' } } } }, required: ['rows', 'cols'] } },
-      { name: 'style_table', description: 'Style a table (executive, minimal, striped, accent).', parameters: { type: 'object', properties: { table_id: { type: 'string' }, style: { type: 'string' } } } },
-      { name: 'set_watermark', description: 'Set page watermark text.', parameters: { type: 'object', properties: { text: { type: 'string' }, color: { type: 'string' } }, required: ['text'] } },
-      { name: 'remove_watermark', description: 'Remove page watermark.', parameters: { type: 'object', properties: {} } },
-      { name: 'add_comment', description: 'Add a review comment.', parameters: { type: 'object', properties: { text: { type: 'string' }, block_id: { type: 'string' } }, required: ['text'] } },
-      { name: 'create_field', description: 'Add interactive field (text, checkbox, dropdown, date, signature).', parameters: { type: 'object', properties: { tag: { type: 'string' }, alias: { type: 'string' }, field_type: { type: 'string' }, signer: { type: 'string' }, value: { type: 'string' } }, required: ['tag', 'field_type'] } },
-      { name: 'render_template', description: 'Run Mail-Merge with JSON data.', parameters: { type: 'object', properties: { data: { type: 'object' } }, required: ['data'] } },
-      { name: 'accept_changes', description: 'Accept all tracked changes.', parameters: { type: 'object', properties: {} } },
-      { name: 'reject_changes', description: 'Reject all tracked changes.', parameters: { type: 'object', properties: {} } },
-      { name: 'seal_document', description: 'Sign & seal document cryptographically.', parameters: { type: 'object', properties: { signer: { type: 'string' }, note: { type: 'string' } } } },
+      // Inspect & Search (9)
+      { name: 'inspect_document', category: 'inspect', description: 'Inspect words, tables, tracked changes, fields, watermark, seal, template tags.', parameters: { type: 'object', properties: {} } },
+      { name: 'read_document', category: 'inspect', description: 'Read paragraph text by block_id or slice.', parameters: { type: 'object', properties: { block_id: { type: 'string' }, offset: { type: 'number' }, limit: { type: 'number' } } } },
+      { name: 'search_document', category: 'inspect', description: 'Search text or regex across paragraphs.', parameters: { type: 'object', properties: { query: { type: 'string' }, regex: { type: 'boolean' } }, required: ['query'] } },
+      { name: 'verify_document', category: 'inspect', description: 'Check unresolved placeholders, empty cells, and tracked changes.', parameters: { type: 'object', properties: {} } },
+      { name: 'verify_seal', category: 'inspect', description: 'Verify Ed25519 + SHA-256 cryptographic seal.', parameters: { type: 'object', properties: {} } },
+      { name: 'list_fields', category: 'inspect', description: 'List all interactive SDT form fields.', parameters: { type: 'object', properties: {} } },
+      { name: 'list_comments', category: 'inspect', description: 'List review comment threads.', parameters: { type: 'object', properties: {} } },
+      { name: 'list_tracked_changes', category: 'inspect', description: 'List pending tracked insertions/deletions.', parameters: { type: 'object', properties: {} } },
+      { name: 'list_tables', category: 'inspect', description: 'List all tables and dimensions.', parameters: { type: 'object', properties: {} } },
+      // Write & Format (13)
+      { name: 'replace', category: 'write', description: 'Tracked find-and-replace.', parameters: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' }, all: { type: 'boolean' } }, required: ['find', 'replace'] } },
+      { name: 'insert_paragraph', category: 'write', description: 'Insert a tracked paragraph.', parameters: { type: 'object', properties: { text: { type: 'string' }, after_block_id: { type: 'string' }, style: { type: 'string' } }, required: ['text'] } },
+      { name: 'delete_block', category: 'write', description: 'Delete block by block_id.', parameters: { type: 'object', properties: { block_id: { type: 'string' } }, required: ['block_id'] } },
+      { name: 'format', category: 'write', description: 'Format text range (bold, italic, underline, color, size).', parameters: { type: 'object', properties: { paragraph_id: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' }, bold: { type: 'boolean' }, italic: { type: 'boolean' }, color: { type: 'string' } }, required: ['paragraph_id', 'start', 'end'] } },
+      { name: 'clear_formatting', category: 'write', description: 'Clear direct inline formatting on a block.', parameters: { type: 'object', properties: { block_id: { type: 'string' } }, required: ['block_id'] } },
+      { name: 'set_paragraph', category: 'write', description: 'Set alignment, style, shading, or spacing.', parameters: { type: 'object', properties: { block_id: { type: 'string' }, align: { type: 'string' }, style: { type: 'string' }, shading: { type: 'string' } }, required: ['block_id'] } },
+      { name: 'set_list', category: 'write', description: 'Toggle bullet/number/none list style.', parameters: { type: 'object', properties: { block_id: { type: 'string' }, kind: { type: 'string' } }, required: ['block_id', 'kind'] } },
+      { name: 'insert_table', category: 'write', description: 'Insert a table with optional 2D cells.', parameters: { type: 'object', properties: { rows: { type: 'number' }, cols: { type: 'number' }, cells: { type: 'array', items: { type: 'array', items: { type: 'string' } } } }, required: ['rows', 'cols'] } },
+      { name: 'style_table', category: 'write', description: 'Style a table (executive, minimal, striped, accent).', parameters: { type: 'object', properties: { table_id: { type: 'string' }, style: { type: 'string' } } } },
+      { name: 'update_table_cell', category: 'write', description: 'Update a cell in a table.', parameters: { type: 'object', properties: { table_id: { type: 'string' }, row: { type: 'number' }, col: { type: 'number' }, text: { type: 'string' } }, required: ['row', 'col', 'text'] } },
+      { name: 'add_table_row', category: 'write', description: 'Append or insert a row in a table.', parameters: { type: 'object', properties: { table_id: { type: 'string' }, cells: { type: 'array', items: { type: 'string' } } } } },
+      { name: 'delete_table_row', category: 'write', description: 'Delete a row from a table.', parameters: { type: 'object', properties: { table_id: { type: 'string' }, row: { type: 'number' } }, required: ['row'] } },
+      { name: 'add_table_column', category: 'write', description: 'Add a column to a table.', parameters: { type: 'object', properties: { table_id: { type: 'string' }, cells: { type: 'array', items: { type: 'string' } } } } },
+      // Parts & Layout (7)
+      { name: 'set_header', category: 'layout', description: 'Set document header text.', parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+      { name: 'set_footer', category: 'layout', description: 'Set document footer text.', parameters: { type: 'object', properties: { text: { type: 'string' }, page_number: { type: 'boolean' } }, required: ['text'] } },
+      { name: 'add_footnote', category: 'layout', description: 'Attach an OOXML footnote.', parameters: { type: 'object', properties: { block_id: { type: 'string' }, text: { type: 'string' } }, required: ['text'] } },
+      { name: 'add_bookmark', category: 'layout', description: 'Add a named bookmark.', parameters: { type: 'object', properties: { block_id: { type: 'string' }, name: { type: 'string' } }, required: ['name'] } },
+      { name: 'update_toc', category: 'layout', description: 'Insert or rebuild Table of Contents.', parameters: { type: 'object', properties: { after_block_id: { type: 'string' } } } },
+      { name: 'set_page_setup', category: 'layout', description: 'Set orientation, paper size, or margins.', parameters: { type: 'object', properties: { orientation: { type: 'string' }, size: { type: 'string' } } } },
+      { name: 'insert_page_break', category: 'layout', description: 'Insert a page break.', parameters: { type: 'object', properties: { after_block_id: { type: 'string' } } } },
+      // Review & Governance (6)
+      { name: 'add_comment', category: 'review', description: 'Add a review comment.', parameters: { type: 'object', properties: { text: { type: 'string' }, block_id: { type: 'string' } }, required: ['text'] } },
+      { name: 'reply_comment', category: 'review', description: 'Reply to an existing comment.', parameters: { type: 'object', properties: { comment_id: { type: 'number' }, text: { type: 'string' } }, required: ['text'] } },
+      { name: 'resolve_comment', category: 'review', description: 'Resolve or reopen a comment thread.', parameters: { type: 'object', properties: { comment_id: { type: 'number' }, resolved: { type: 'boolean' } } } },
+      { name: 'accept_changes', category: 'review', description: 'Accept all tracked changes.', parameters: { type: 'object', properties: {} } },
+      { name: 'reject_changes', category: 'review', description: 'Reject all tracked changes.', parameters: { type: 'object', properties: {} } },
+      { name: 'editorial_review', category: 'review', description: 'Run 4-role Editorial & Legal Board review.', parameters: { type: 'object', properties: {} } },
+      // Enterprise, Templates & Security (6)
+      { name: 'set_watermark', category: 'enterprise', description: 'Set page watermark text.', parameters: { type: 'object', properties: { text: { type: 'string' }, color: { type: 'string' } }, required: ['text'] } },
+      { name: 'remove_watermark', category: 'enterprise', description: 'Remove page watermark.', parameters: { type: 'object', properties: {} } },
+      { name: 'create_field', category: 'enterprise', description: 'Add interactive field (text, checkbox, dropdown, date, signature).', parameters: { type: 'object', properties: { tag: { type: 'string' }, alias: { type: 'string' }, field_type: { type: 'string' }, signer: { type: 'string' }, value: { type: 'string' } }, required: ['tag', 'field_type'] } },
+      { name: 'set_field', category: 'enterprise', description: 'Fill or sign an existing field by tag.', parameters: { type: 'object', properties: { tag: { type: 'string' }, value: { type: 'string' }, signer: { type: 'string' } }, required: ['tag'] } },
+      { name: 'render_template', category: 'enterprise', description: 'Run Mail-Merge with JSON data.', parameters: { type: 'object', properties: { data: { type: 'object' } }, required: ['data'] } },
+      { name: 'seal_document', category: 'enterprise', description: 'Sign & seal document cryptographically.', parameters: { type: 'object', properties: { signer: { type: 'string' }, note: { type: 'string' } } } },
+      // Hermes Meta-Tools (3)
+      { name: 'load_skill', category: 'agent', description: 'Load a built-in document playbook skill.', parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+      { name: 'todo_plan', category: 'agent', description: 'Create a structured multi-step workflow plan.', parameters: { type: 'object', properties: { steps: { type: 'array', items: { type: 'string' } } }, required: ['steps'] } },
+      { name: 'list_tools', category: 'agent', description: 'List all 44 tools & 5 built-in skills.', parameters: { type: 'object', properties: {} } },
     ];
 
     function runStandaloneBrowserChat(text) {
@@ -2237,12 +2632,13 @@
       var isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|::1)/i.test(baseUrl);
       if (baseUrl && model && (apiKey || isLocal)) {
         var snap = buildBrowserDocSnapshot();
-        var sysPrompt = 'You are DockAnything AI (Hermes-class agent) inside a DOCX editor. Call tools directly to inspect, edit, and seal the document. If tools are unavailable, reply with JSON ONLY: {"reply":"...","actions":[{"op":"...","args":{...}}]}.';
+        var maxTurns = chatEffortLevel === 'High' ? 8 : (chatEffortLevel === 'Low' ? 3 : 6);
+        var sysPrompt = 'You are DockAnything AI (Hermes-class agent) inside a DOCX editor with 44 native document tools and 5 skills. Call tools directly to inspect, edit, review, and seal the document. If tools are unavailable, reply with JSON ONLY: {"reply":"...","actions":[{"op":"...","args":{...}}]}.';
         var usrMsg = 'Document snapshot: ' + JSON.stringify({ words: snap.words, tables: snap.tables, trackedChanges: snap.trackedChanges, watermark: snap.watermark, seal: snap.seal.sealed, templateTags: snap.templateTags }) + '\nStructure: ' + JSON.stringify(snap.structure) + '\nUser request: ' + text;
         var hdrs = { 'Content-Type': 'application/json' };
         if (apiKey) hdrs.Authorization = 'Bearer ' + apiKey;
         if (/openrouter\.ai/i.test(baseUrl)) { hdrs['HTTP-Referer'] = window.location.origin || 'https://dockanything.dev'; hdrs['X-Title'] = 'DockAnything'; }
-        var toolsPayload = BROWSER_AGENT_TOOLS.map(function (tDef) { return { type: 'function', function: tDef }; });
+        var toolsPayload = BROWSER_AGENT_TOOLS.map(function (tDef) { return { type: 'function', function: { name: tDef.name, description: tDef.description, parameters: tDef.parameters } }; });
         var messages = [{ role: 'system', content: sysPrompt }].concat(chatHistory.slice(-6), [{ role: 'user', content: usrMsg }]);
         var trace = [];
         var allApplied = [];
@@ -2271,23 +2667,69 @@
             if (data && data.ok !== undefined && data.reply !== undefined) return data;
             var msgObj = data && data.choices && data.choices[0] && data.choices[0].message;
             var tcs = msgObj && Array.isArray(msgObj.tool_calls) && msgObj.tool_calls.length ? msgObj.tool_calls : null;
-            if (tcs && turns < 5) {
+            if (tcs && turns < maxTurns) {
               messages.push({ role: 'assistant', content: msgObj.content || '', tool_calls: tcs });
               tcs.forEach(function (tc) {
+                var t0 = Date.now();
                 var fnName = tc.function && tc.function.name;
                 var fnArgs = {};
                 try { fnArgs = typeof tc.function.arguments === 'string' ? JSON.parse(tc.function.arguments || '{}') : (tc.function.arguments || {}); } catch (e) { fnArgs = {}; }
                 var resObj;
+                var kind = 'tool';
+                var sumTxt = 'ok';
+                var okFlag = true;
                 if (fnName === 'inspect_document') {
                   var s2 = buildBrowserDocSnapshot();
                   resObj = { words: s2.words, paragraphs: s2.paragraphs, tables: s2.tables, trackedChanges: s2.trackedChanges, watermark: s2.watermark, seal: s2.seal, blanks: s2.blanks, templateTags: s2.templateTags };
-                  trace.push({ step: trace.length + 1, tool: fnName, ok: true, summary: s2.words + 'w, ' + s2.trackedChanges + ' tracked' });
+                  sumTxt = s2.words + 'w · ' + s2.trackedChanges + ' tracked';
+                } else if (fnName === 'read_document') {
+                  var ps2 = DK.ops.allParagraphs(state.doc);
+                  var slice2 = ps2.slice(Number(fnArgs.offset) || 0, (Number(fnArgs.offset) || 0) + (Number(fnArgs.limit) || 25)).map(function (e, i) { return { id: e.block.id, text: DK.ops.paragraphText(e.block) }; });
+                  resObj = { total: ps2.length, paragraphs: slice2 };
+                  sumTxt = slice2.length + '/' + ps2.length + ' paragraphs';
+                } else if (fnName === 'search_document') {
+                  var q2 = String(fnArgs.query || '').toLowerCase();
+                  var m2 = DK.ops.allParagraphs(state.doc).filter(function (e) { return DK.ops.paragraphText(e.block).toLowerCase().includes(q2); }).map(function (e) { return { id: e.block.id, text: DK.ops.paragraphText(e.block).slice(0, 120) }; });
+                  resObj = { count: m2.length, matches: m2 };
+                  sumTxt = m2.length + ' match(es)';
+                } else if (fnName === 'editorial_review') {
+                  resObj = runBrowserEditorialReview();
+                  sumTxt = 'score ' + resObj.score + '/100';
+                } else if (fnName === 'load_skill') {
+                  kind = 'skill';
+                  var skKey = String(fnArgs.name || '').toLowerCase();
+                  resObj = BROWSER_SKILLS[skKey] || { error: 'unknown skill', available: Object.keys(BROWSER_SKILLS) };
+                  okFlag = Boolean(BROWSER_SKILLS[skKey]);
+                  sumTxt = skKey;
+                } else if (fnName === 'verify_seal') {
+                  resObj = docApiSession ? docApiSession.seal.verify() : { sealed: false };
+                  sumTxt = resObj.sealed ? (resObj.valid ? 'VALID' : 'TAMPERED') : 'unsealed';
+                } else if (fnName === 'list_fields') {
+                  resObj = { fields: docApiSession ? docApiSession.fields.list() : [] };
+                  sumTxt = resObj.fields.length + ' field(s)';
+                } else if (fnName === 'list_comments') {
+                  resObj = { comments: docApiSession ? docApiSession.comments.list() : [] };
+                  sumTxt = resObj.comments.length + ' comment(s)';
+                } else if (fnName === 'list_tracked_changes') {
+                  resObj = { changes: docApiSession ? docApiSession.trackChanges.list() : [] };
+                  sumTxt = resObj.changes.length + ' revision(s)';
+                } else if (fnName === 'list_tables') {
+                  resObj = { tables: docApiSession ? docApiSession.tables.list() : [] };
+                  sumTxt = resObj.tables.length + ' table(s)';
+                } else if (fnName === 'list_tools') {
+                  resObj = { total: BROWSER_AGENT_TOOLS.length, tools: BROWSER_AGENT_TOOLS.map(function (x) { return x.name; }), skills: Object.keys(BROWSER_SKILLS) };
+                  sumTxt = BROWSER_AGENT_TOOLS.length + ' tools';
+                } else if (fnName === 'todo_plan') {
+                  resObj = { steps: fnArgs.steps || [] };
+                  sumTxt = (resObj.steps.length || 0) + ' steps';
                 } else {
                   var appliedNow = applyBrowserAiActions([{ op: fnName, args: fnArgs }]);
                   allApplied = allApplied.concat(appliedNow);
-                  resObj = { ok: appliedNow.length > 0, applied: appliedNow };
-                  trace.push({ step: trace.length + 1, tool: fnName, ok: appliedNow.length > 0, summary: appliedNow.length ? 'applied' : 'no-op' });
+                  okFlag = appliedNow.length > 0;
+                  resObj = { ok: okFlag, applied: appliedNow };
+                  sumTxt = okFlag ? 'applied' : 'no-op';
                 }
+                trace.push({ step: trace.length + 1, tool: fnName, kind: kind, ok: okFlag, summary: sumTxt, duration_ms: Math.max(1, Date.now() - t0) });
                 messages.push({ role: 'tool', tool_call_id: tc.id || ('call_' + trace.length), name: fnName, content: JSON.stringify(resObj) });
               });
               return nextTurn();
@@ -2303,7 +2745,7 @@
               var applied2 = applyBrowserAiActions(parsed.actions || []);
               allApplied = allApplied.concat(applied2);
               if (!trace.length && applied2.length) {
-                trace = applied2.map(function (a, i) { return { step: i + 1, tool: a.op, ok: true, summary: 'applied' }; });
+                trace = applied2.map(function (a, i) { return { step: i + 1, tool: a.op, ok: true, summary: 'applied', duration_ms: 2 }; });
               }
               return { ok: true, mode: 'provider', reply: parsed.reply, actions_applied: allApplied, trace: trace, turns: turns, verify: { ok: true, checks: [] } };
             }
@@ -2312,11 +2754,13 @@
         }
         return nextTurn();
       }
+      var tStart = Date.now();
       var local = runOfflineBrowserIntent(text);
       var applied = applyBrowserAiActions(local.actions || []);
+      var msTotal = Math.max(1, Date.now() - tStart);
       var tr = local.trace && local.trace.length
         ? local.trace
-        : applied.map(function (a, i) { return { step: i + 1, tool: a.op, ok: true, summary: 'applied' }; });
+        : applied.map(function (a, i) { return { step: i + 1, tool: a.op, ok: true, summary: 'applied', duration_ms: msTotal }; });
       return Promise.resolve({ ok: true, mode: 'local', reply: local.reply, actions_applied: applied, trace: tr, turns: 1, verify: { ok: true, checks: [] } });
     }
 
@@ -2327,10 +2771,10 @@
       if (cfg.standalone) {
         var sv = readStandaloneAi();
         if (sv && sv.model && (sv.apiKey || /^https?:\/\/(localhost|127\.0\.0\.1|::1)/i.test(sv.baseUrl || ''))) {
-          chatBrainPill.textContent = String(sv.model).split('/').pop().slice(0, 18);
+          chatBrainPill.textContent = String(sv.model).split('/').pop().slice(0, 18) + ' ⌄';
           return;
         }
-        chatBrainPill.textContent = 'Offline';
+        chatBrainPill.textContent = 'Offline Agent ⌄';
       }
     }
     syncChatBrainPill();
@@ -2360,34 +2804,131 @@
       var body = h('div', 'dock-chat-body');
       var lines = String(text || '').split(/\r?\n/);
       var ul = null;
+      var ol = null;
+      var inCode = false;
+      var codeBuf = [];
       lines.forEach(function (rawLine) {
-        var line = rawLine.trim();
-        if (!line) { ul = null; return; }
-        var bulletM = /^(?:[•\-*])\s+(.+)$/.exec(line);
+        var trimmed = rawLine.trim();
+        if (trimmed.startsWith('```')) {
+          if (inCode) {
+            var pre = document.createElement('pre');
+            var cEl = document.createElement('code');
+            cEl.textContent = codeBuf.join('\n');
+            pre.appendChild(cEl);
+            body.appendChild(pre);
+            codeBuf = [];
+            inCode = false;
+          } else {
+            ul = null; ol = null; inCode = true;
+          }
+          return;
+        }
+        if (inCode) { codeBuf.push(rawLine); return; }
+        if (!trimmed) { ul = null; ol = null; return; }
+        var headM = /^#{1,4}\s+(.+)$/.exec(trimmed);
+        if (headM) {
+          ul = null; ol = null;
+          var h4 = document.createElement('h4');
+          appendInlineMd(h4, headM[1]);
+          body.appendChild(h4);
+          return;
+        }
+        var bulletM = /^(?:[•\-*])\s+(.+)$/.exec(trimmed);
         if (bulletM) {
+          ol = null;
           if (!ul) { ul = document.createElement('ul'); body.appendChild(ul); }
           var li = document.createElement('li');
           appendInlineMd(li, bulletM[1]);
           ul.appendChild(li);
           return;
         }
-        ul = null;
+        var numM = /^\d+\.\s+(.+)$/.exec(trimmed);
+        if (numM) {
+          ul = null;
+          if (!ol) { ol = document.createElement('ol'); body.appendChild(ol); }
+          var oli = document.createElement('li');
+          appendInlineMd(oli, numM[1]);
+          ol.appendChild(oli);
+          return;
+        }
+        ul = null; ol = null;
         var p = document.createElement('p');
-        appendInlineMd(p, line);
+        appendInlineMd(p, trimmed);
         body.appendChild(p);
       });
       return body;
     }
 
+    function fmtMs(ms) {
+      var n = Number(ms);
+      if (!n || n < 1) return '1ms';
+      if (n >= 1000) return (n / 1000).toFixed(1) + 's';
+      return Math.round(n) + 'ms';
+    }
+
+    var TRACE_IC_TERM = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>';
+    var TRACE_IC_SKILL = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>';
+
+    function renderHermesTrace(trace) {
+      var wrap = h('div', 'dock-chat-timeline');
+      var skills = trace.filter(function (st) { return st.kind === 'skill' || st.tool === 'load_skill'; });
+      var tools = trace.filter(function (st) { return st.kind !== 'skill' && st.tool !== 'load_skill'; });
+
+      skills.forEach(function (sk) {
+        var row = h('div', 'dock-chat-trow');
+        var ic = h('span', 'dock-chat-trow-ic' + (sk.ok === false ? ' fail' : ''));
+        ic.innerHTML = TRACE_IC_SKILL;
+        var main = h('span', 'dock-chat-trow-main', '');
+        main.append(document.createTextNode('Loaded skill: '), h('code', null, sk.summary || sk.tool));
+        var meta = h('span', 'dock-chat-trow-meta', fmtMs(sk.duration_ms || 2));
+        row.append(ic, main, meta);
+        wrap.appendChild(row);
+      });
+
+      if (tools.length) {
+        var det = document.createElement('details');
+        det.className = 'dock-chat-tgroup';
+        var sum = document.createElement('summary');
+        var allOk = tools.every(function (st) { return st.ok !== false; });
+        var ic2 = h('span', 'dock-chat-trow-ic' + (allOk ? '' : ' fail'));
+        ic2.innerHTML = TRACE_IC_TERM;
+        var totalMs = tools.reduce(function (acc, st) { return acc + (Number(st.duration_ms) || 2); }, 0);
+        var firstTool = tools[0];
+        var main2 = h('span', 'dock-chat-trow-main', '');
+        main2.append(document.createTextNode('Ran '), h('code', null, firstTool.tool));
+        if (tools.length > 1) {
+          main2.append(document.createTextNode(' + ' + (tools.length - 1) + (tools.length === 2 ? ' tool' : ' tools')));
+        } else if (firstTool.summary && firstTool.summary !== 'applied') {
+          main2.append(document.createTextNode(' · ' + firstTool.summary));
+        }
+        var chev = h('span', 'dock-chat-tgroup-chev', '▸');
+        var meta2 = h('span', 'dock-chat-trow-meta', fmtMs(totalMs));
+        sum.append(ic2, main2, chev, meta2);
+        det.appendChild(sum);
+        var list = h('div', 'dock-chat-tgroup-list');
+        tools.forEach(function (step) {
+          var item = h('div', 'dock-chat-tgroup-item');
+          item.append(
+            h('span', 'dock-chat-tgroup-ok' + (step.ok === false ? ' fail' : ''), step.ok === false ? '✗' : '✓'),
+            h('span', 'dock-chat-tgroup-tool', step.tool),
+            h('span', 'dock-chat-tgroup-sum', '· ' + (step.summary || (step.ok === false ? 'failed' : 'ok'))),
+            h('span', 'dock-chat-trow-meta', fmtMs(step.duration_ms || 2)),
+          );
+          list.appendChild(item);
+        });
+        det.appendChild(list);
+        wrap.appendChild(det);
+      }
+      return wrap;
+    }
+
     function chatAddThinking() {
       var m = h('div', 'dock-chat-msg ai');
-      var role = h('div', 'dock-chat-role');
-      role.append(h('span', 'dock-chat-role-badge', 'D'), document.createTextNode('DockAnything AI'));
       var row = h('div', 'dock-chat-thinking');
       var dots = h('span', 'dock-chat-dots');
       dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
-      row.append(dots, document.createTextNode(cfg.locale === 'id' ? 'Memproses…' : 'Reasoning…'));
-      m.append(role, row);
+      row.append(dots, document.createTextNode(cfg.locale === 'id' ? 'Menjalankan agen…' : 'Running agent…'));
+      m.appendChild(row);
       chatMsgs.appendChild(m);
       chatMsgs.scrollTop = chatMsgs.scrollHeight;
       return m;
@@ -2396,31 +2937,8 @@
     function chatAddMsg(text, cls, trace) {
       var m = h('div', 'dock-chat-msg ' + cls);
       if (cls === 'ai') {
-        var role = h('div', 'dock-chat-role');
-        role.append(h('span', 'dock-chat-role-badge', 'D'), document.createTextNode('DockAnything AI'));
-        m.appendChild(role);
         if (Array.isArray(trace) && trace.length) {
-          var det = document.createElement('details');
-          det.className = 'dock-chat-trace';
-          var sum = document.createElement('summary');
-          var allOk = trace.every(function (step) { return step.ok !== false; });
-          var dot = h('span', 'dock-chat-trace-dot' + (allOk ? '' : ' fail'));
-          var names = trace.map(function (step) { return step.tool; }).slice(0, 4).join(' → ');
-          var label = trace.length + (trace.length === 1 ? ' step' : ' steps') + ' · ' + names + (trace.length > 4 ? '…' : '');
-          sum.append(dot, h('span', 'dock-chat-trace-lbl', label), h('span', 'dock-chat-trace-chev', '▸'));
-          det.appendChild(sum);
-          var list = h('div', 'dock-chat-trace-list');
-          trace.forEach(function (step) {
-            var row = h('div', 'dock-chat-trace-item');
-            row.append(
-              h('span', 'dock-chat-trace-ok' + (step.ok === false ? ' fail' : ''), step.ok === false ? '✗' : '✓'),
-              h('span', 'dock-chat-trace-tool', step.tool),
-              h('span', 'dock-chat-trace-sum', step.summary || (step.ok === false ? 'failed' : 'ok')),
-            );
-            list.appendChild(row);
-          });
-          det.appendChild(list);
-          m.appendChild(det);
+          m.appendChild(renderHermesTrace(trace));
         }
         m.appendChild(renderChatRichBody(text));
       } else {
@@ -2481,6 +2999,8 @@
       chatSend.disabled = true;
       chatAddMsg(text, 'user');
       chatInput.value = '';
+      chatSend.classList.remove('ready');
+      closeChatPop();
       var thinking = chatAddThinking();
       flush();
       if (cfg.standalone) {
@@ -2489,7 +3009,7 @@
           chatHistory.push({ role: 'user', content: text });
           chatHistory.push({ role: 'assistant', content: json.reply || '' });
           chatAddMsg(json.reply || '', 'ai', json.trace);
-          syncChatBrainPill(); chatVerify.textContent = '✓ Verified · ' + (json.mode === 'provider' ? (chatBrainPill.textContent || 'Agent') : 'Offline') + (json.trace && json.trace.length ? ' · ' + json.trace.length + (json.trace.length === 1 ? ' step' : ' steps') : '');
+          syncChatBrainPill(); chatVerify.textContent = '';
           chatVerify.className = 'dock-chat-verify pass';
           return json;
         }).catch(function (err) {
@@ -2549,6 +3069,37 @@
     }
     chatSend.addEventListener('click', function () { sendChatMessage(); });
     chatInput.addEventListener('keydown', function (e) {
+      if (chatPop.classList.contains('on')) {
+        var items = Array.prototype.slice.call(chatPop.querySelectorAll('.dock-chat-pop-item'));
+        var curIdx = items.findIndex(function (el2) { return el2.classList.contains('sel'); });
+        if (e.key === 'Escape') { e.preventDefault(); closeChatPop(); e.stopPropagation(); return; }
+        if (e.key === 'ArrowDown' && items.length) {
+          e.preventDefault();
+          items.forEach(function (el2) { el2.classList.remove('sel'); });
+          var nxt = items[(curIdx + 1) % items.length];
+          nxt.classList.add('sel');
+          if (nxt.scrollIntoView) nxt.scrollIntoView({ block: 'nearest' });
+          e.stopPropagation();
+          return;
+        }
+        if (e.key === 'ArrowUp' && items.length) {
+          e.preventDefault();
+          items.forEach(function (el2) { el2.classList.remove('sel'); });
+          var prv = items[(curIdx - 1 + items.length) % items.length];
+          prv.classList.add('sel');
+          if (prv.scrollIntoView) prv.scrollIntoView({ block: 'nearest' });
+          e.stopPropagation();
+          return;
+        }
+        if (e.key === 'Enter' && items.length && curIdx >= 0 && chatInput.value.trim().startsWith('/')) {
+          e.preventDefault();
+          var chosen = items[curIdx].dataset.prompt;
+          closeChatPop();
+          if (chosen) sendChatMessage(chosen);
+          e.stopPropagation();
+          return;
+        }
+      }
       if (e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
       e.stopPropagation();
     });

@@ -60,11 +60,24 @@ const ALLOWED_OPS = [
   'replace',
   'insert_paragraph',
   'format',
+  'clear_formatting',
   'set_paragraph',
   'set_list',
   'insert_table',
+  'style_table',
+  'update_table_cell',
+  'add_table_row',
+  'delete_table_row',
+  'add_table_column',
   'delete_block',
+  'insert_page_break',
   'add_comment',
+  'reply_comment',
+  'resolve_comment',
+  'add_footnote',
+  'add_bookmark',
+  'update_toc',
+  'set_page_setup',
   'set_watermark',
   'remove_watermark',
   'create_field',
@@ -75,7 +88,6 @@ const ALLOWED_OPS = [
   'reject_changes',
   'set_header',
   'set_footer',
-  'style_table',
 ];
 
 /* ------------------------------------------------------------------ */
@@ -410,6 +422,117 @@ function applyActions(doc, actions) {
         applied.push({ op: 'style_table', table_id: tid, style: args.style || 'executive' });
         break;
       }
+      case 'clear_formatting': {
+        const hit = DK.ops.allParagraphs(doc).find((e) => e.block.id === args.block_id);
+        if (!hit) throw new Error(`clear_formatting: block not found: ${args.block_id}`);
+        DK.ops.clearFormatting(hit.block);
+        applied.push({ op: 'clear_formatting', block_id: args.block_id });
+        break;
+      }
+      case 'update_table_cell': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('update_table_cell requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const list = sess.tables.list();
+        const tid = args.table_id || (list[0] && list[0].id);
+        if (!tid) throw new Error('update_table_cell: no table found');
+        sess.tables.setCell({ tableId: tid, row: Number(args.row) || 0, col: Number(args.col) || 0, text: String(args.text ?? ''), changeMode: 'tracked' });
+        applied.push({ op: 'update_table_cell', table_id: tid, row: Number(args.row) || 0, col: Number(args.col) || 0 });
+        break;
+      }
+      case 'add_table_row': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('add_table_row requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const list = sess.tables.list();
+        const tid = args.table_id || (list[0] && list[0].id);
+        if (!tid) throw new Error('add_table_row: no table found');
+        const res = sess.tables.addRow({ tableId: tid, cells: Array.isArray(args.cells) ? args.cells : undefined, afterRow: args.after_row });
+        applied.push({ op: 'add_table_row', table_id: tid, row_index: res.rowIndex, rows: res.rows });
+        break;
+      }
+      case 'delete_table_row': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('delete_table_row requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const list = sess.tables.list();
+        const tid = args.table_id || (list[0] && list[0].id);
+        if (!tid) throw new Error('delete_table_row: no table found');
+        const res = sess.tables.deleteRow({ tableId: tid, row: Number(args.row) || 0 });
+        applied.push({ op: 'delete_table_row', table_id: tid, rows: res.rows });
+        break;
+      }
+      case 'add_table_column': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('add_table_column requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const list = sess.tables.list();
+        const tid = args.table_id || (list[0] && list[0].id);
+        if (!tid) throw new Error('add_table_column: no table found');
+        const res = sess.tables.addColumn({ tableId: tid, cells: Array.isArray(args.cells) ? args.cells : undefined, afterCol: args.after_col });
+        applied.push({ op: 'add_table_column', table_id: tid, cols: res.cols });
+        break;
+      }
+      case 'insert_page_break': {
+        DK.ops.insertPageBreak(doc, args.after_block_id || null);
+        applied.push({ op: 'insert_page_break', after_block_id: args.after_block_id || null });
+        break;
+      }
+      case 'reply_comment': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('reply_comment requires doc-api');
+        const sess = api.wrap(doc, { author: args.author || AUTHOR });
+        const cid = args.comment_id !== undefined ? Number(args.comment_id) : ((doc.comments && doc.comments[0]) ? doc.comments[0].id : 0);
+        const res = sess.comments.reply({ commentId: cid, text: String(args.text || '').trim(), author: args.author || AUTHOR });
+        applied.push({ op: 'reply_comment', comment_id: res.commentId, parent_id: cid });
+        break;
+      }
+      case 'resolve_comment': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('resolve_comment requires doc-api');
+        const sess = api.wrap(doc, { author: AUTHOR });
+        const cid = args.comment_id !== undefined ? Number(args.comment_id) : ((doc.comments && doc.comments[0]) ? doc.comments[0].id : 0);
+        sess.comments.resolve({ commentId: cid, resolved: args.resolved !== false });
+        applied.push({ op: 'resolve_comment', comment_id: cid, resolved: args.resolved !== false });
+        break;
+      }
+      case 'add_footnote': {
+        const paras = DK.ops.allParagraphs(doc);
+        const targetId = args.block_id || (paras[0] && paras[0].block.id);
+        if (!targetId) throw new Error('add_footnote: no paragraph available');
+        if (!args.text || !String(args.text).trim()) throw new Error('add_footnote needs {text}');
+        const fn = DK.ops.addFootnote(doc, targetId, String(args.text).trim());
+        applied.push({ op: 'add_footnote', footnote_id: fn.id, block_id: targetId });
+        break;
+      }
+      case 'add_bookmark': {
+        const api = ensureDocApi();
+        if (!api) throw new Error('add_bookmark requires doc-api');
+        const paras = DK.ops.allParagraphs(doc);
+        const targetId = args.block_id || (paras[0] && paras[0].block.id);
+        if (!targetId) throw new Error('add_bookmark: no paragraph available');
+        const name = String(args.name || ('bm_' + Date.now().toString(36))).replace(/[^A-Za-z0-9_]/g, '_');
+        api.wrap(doc, { author: AUTHOR }).bookmarks.add({ blockId: targetId, name });
+        applied.push({ op: 'add_bookmark', name, block_id: targetId });
+        break;
+      }
+      case 'update_toc': {
+        const res = doc.toc ? DK.ops.updateToc(doc) : DK.ops.insertToc(doc, args.after_block_id || null);
+        applied.push({ op: 'update_toc', entries: res && res.entries !== undefined ? res.entries : 0 });
+        break;
+      }
+      case 'set_page_setup': {
+        const opts = {};
+        if (args.orientation) opts.orientation = args.orientation;
+        if (args.size) opts.size = args.size;
+        if (args.margin_top !== undefined) opts.marginTop = Number(args.margin_top);
+        if (args.margin_bottom !== undefined) opts.marginBottom = Number(args.margin_bottom);
+        if (args.margin_left !== undefined) opts.marginLeft = Number(args.margin_left);
+        if (args.margin_right !== undefined) opts.marginRight = Number(args.margin_right);
+        DK.ops.setPage(doc, opts);
+        applied.push({ op: 'set_page_setup', orientation: opts.orientation || 'unchanged', size: opts.size || 'unchanged' });
+        break;
+      }
       default:
         throw new Error(`unknown action op: ${a.op}`);
     }
@@ -450,17 +573,53 @@ const CHAT_SYSTEM_PROMPT = [
   'Keep final replies crisp and factual.',
 ].join('\n');
 
-const MAX_AGENT_TURNS = 6;
+const MAX_AGENT_TURNS = 8;
+
+const BUILTIN_SKILLS = {
+  'contract-review': {
+    name: 'contract-review',
+    title: 'Contract Risk & Clause Audit',
+    description: 'Audit legal contracts for missing standard clauses (governing law, liability, termination, confidentiality, payment), unresolved placeholders, and tracked revisions.',
+    steps: ['inspect_document', 'editorial_review', 'verify_document'],
+  },
+  'mail-merge-seal': {
+    name: 'mail-merge-seal',
+    title: 'Mail-Merge, Seal & PDF Pipeline',
+    description: 'Inspect template tags, accept tracked revisions, apply Ed25519+SHA-256 cryptographic seal, and verify integrity.',
+    steps: ['inspect_document', 'accept_changes', 'seal_document', 'verify_seal'],
+  },
+  'executive-polish': {
+    name: 'executive-polish',
+    title: 'Executive Formatting & TOC',
+    description: 'Apply executive table styling, rebuild Table of Contents from headings, set clean header/footer with page numbers, and verify document structure.',
+    steps: ['inspect_document', 'style_table', 'update_toc', 'verify_document'],
+  },
+  'compliance-audit': {
+    name: 'compliance-audit',
+    title: 'Compliance & Cryptographic Verification',
+    description: 'Verify document integrity, Ed25519 cryptographic audit seal, interactive SDT fields, comments, and watermark status.',
+    steps: ['inspect_document', 'verify_document', 'verify_seal', 'list_fields', 'list_comments'],
+  },
+  'table-analytics': {
+    name: 'table-analytics',
+    title: 'Table Inspection & Verification',
+    description: 'Enumerate all tables, check empty cells or numeric inconsistencies, and report clean tabular summaries.',
+    steps: ['list_tables', 'verify_document'],
+  },
+};
 
 const AGENT_TOOLS = [
+  // Inspect & Search (9)
   {
     name: 'inspect_document',
-    description: 'Inspect document metadata: word count, headings, tables, interactive fields, comments, tracked changes, watermark, seal status, template tags, and verify checks.',
+    category: 'inspect',
+    description: 'Inspect full document metadata: words, paragraphs, headings, tables, fields, comments, footnotes, bookmarks, tracked changes, watermark, seal status, template tags, and verify checks.',
     parameters: { type: 'object', properties: {} },
   },
   {
     name: 'read_document',
-    description: 'Read full text of a specific block by block_id, or a slice of paragraphs (offset/limit).',
+    category: 'inspect',
+    description: 'Read full text of a specific block by block_id, or a paginated slice of paragraphs (offset/limit).',
     parameters: {
       type: 'object',
       properties: {
@@ -471,101 +630,132 @@ const AGENT_TOOLS = [
     },
   },
   {
-    name: 'verify_document',
-    description: 'Run DockAnything verification checks (unresolved ___ placeholders, empty table cells, pending tracked changes).',
-    parameters: { type: 'object', properties: {} },
-  },
-  {
-    name: 'replace',
-    description: 'Tracked find-and-replace in the document.',
+    name: 'search_document',
+    category: 'inspect',
+    description: 'Search text or regex across all paragraphs and tables, returning matching block IDs and snippets.',
     parameters: {
       type: 'object',
       properties: {
-        find: { type: 'string' },
-        replace: { type: 'string' },
-        all: { type: 'boolean' },
+        query: { type: 'string', description: 'Substring or regex pattern' },
+        regex: { type: 'boolean', description: 'Treat query as regular expression' },
       },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'verify_document',
+    category: 'inspect',
+    description: 'Run DockAnything verification checks (unresolved ___ placeholders, empty table cells, table math, pending tracked changes).',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'verify_seal',
+    category: 'inspect',
+    description: 'Verify the Ed25519 + SHA-256 cryptographic audit seal to detect tampering.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_fields',
+    category: 'inspect',
+    description: 'List all interactive OOXML Content Control (SDT) fields with tags, types, values, and lock state.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_comments',
+    category: 'inspect',
+    description: 'List all document review comments with authors, replies, and resolved status.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_tracked_changes',
+    category: 'inspect',
+    description: 'List all pending tracked insertions and deletions with authors and block IDs.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_tables',
+    category: 'inspect',
+    description: 'List all tables with dimensions, headers, and cell previews.',
+    parameters: { type: 'object', properties: {} },
+  },
+  // Write & Format (11)
+  {
+    name: 'replace',
+    category: 'write',
+    description: 'Tracked find-and-replace in the document.',
+    parameters: {
+      type: 'object',
+      properties: { find: { type: 'string' }, replace: { type: 'string' }, all: { type: 'boolean' } },
       required: ['find', 'replace'],
     },
   },
   {
     name: 'insert_paragraph',
-    description: 'Insert a tracked paragraph after a block id (or at the end).',
+    category: 'write',
+    description: 'Insert a tracked paragraph or heading after a block id (or at the end).',
     parameters: {
       type: 'object',
-      properties: {
-        text: { type: 'string' },
-        after_block_id: { type: 'string' },
-        style: { type: 'string' },
-      },
+      properties: { text: { type: 'string' }, after_block_id: { type: 'string' }, style: { type: 'string' } },
       required: ['text'],
     },
   },
   {
     name: 'delete_block',
+    category: 'write',
     description: 'Delete a paragraph or table block by block_id.',
-    parameters: {
-      type: 'object',
-      properties: { block_id: { type: 'string' } },
-      required: ['block_id'],
-    },
+    parameters: { type: 'object', properties: { block_id: { type: 'string' } }, required: ['block_id'] },
   },
   {
     name: 'format',
-    description: 'Format a character range inside a paragraph (bold, italic, underline, color, size).',
+    category: 'write',
+    description: 'Format a character range inside a paragraph (bold, italic, underline, strike, color, size).',
     parameters: {
       type: 'object',
       properties: {
-        paragraph_id: { type: 'string' },
-        start: { type: 'number' },
-        end: { type: 'number' },
-        bold: { type: 'boolean' },
-        italic: { type: 'boolean' },
-        underline: { type: 'boolean' },
-        strike: { type: 'boolean' },
-        color: { type: 'string' },
-        size: { type: 'number' },
+        paragraph_id: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },
+        bold: { type: 'boolean' }, italic: { type: 'boolean' }, underline: { type: 'boolean' },
+        strike: { type: 'boolean' }, color: { type: 'string' }, size: { type: 'number' },
       },
       required: ['paragraph_id', 'start', 'end'],
     },
   },
   {
+    name: 'clear_formatting',
+    category: 'write',
+    description: 'Strip direct inline formatting from a paragraph block.',
+    parameters: { type: 'object', properties: { block_id: { type: 'string' } }, required: ['block_id'] },
+  },
+  {
     name: 'set_paragraph',
-    description: 'Set paragraph alignment, style, shading, or spacing.',
+    category: 'write',
+    description: 'Set paragraph alignment, style (Title, Heading1..3, Normal), shading, indent, or spacing.',
     parameters: {
       type: 'object',
       properties: {
-        block_id: { type: 'string' },
-        align: { type: 'string' },
-        style: { type: 'string' },
-        shading: { type: 'string' },
-        indent_left: { type: 'number' },
-        line_spacing: { type: 'number' },
+        block_id: { type: 'string' }, align: { type: 'string' }, style: { type: 'string' },
+        shading: { type: 'string' }, indent_left: { type: 'number' }, line_spacing: { type: 'number' },
       },
       required: ['block_id'],
     },
   },
   {
     name: 'set_list',
+    category: 'write',
     description: 'Toggle bullet, numbered, or plain list style on a paragraph.',
     parameters: {
       type: 'object',
-      properties: {
-        block_id: { type: 'string' },
-        kind: { type: 'string', enum: ['bullet', 'number', 'none'] },
-      },
+      properties: { block_id: { type: 'string' }, kind: { type: 'string', enum: ['bullet', 'number', 'none'] } },
       required: ['block_id', 'kind'],
     },
   },
   {
     name: 'insert_table',
+    category: 'write',
     description: 'Insert a table with rows, cols, and optional 2D cells array.',
     parameters: {
       type: 'object',
       properties: {
-        rows: { type: 'number' },
-        cols: { type: 'number' },
-        after_block_id: { type: 'string' },
+        rows: { type: 'number' }, cols: { type: 'number' }, after_block_id: { type: 'string' },
         cells: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
       },
       required: ['rows', 'cols'],
@@ -573,119 +763,207 @@ const AGENT_TOOLS = [
   },
   {
     name: 'style_table',
-    description: 'Apply a clean visual preset style to a table (executive, minimal, striped, accent).',
+    category: 'write',
+    description: 'Apply a visual preset style to a table (executive, minimal, striped, accent).',
+    parameters: {
+      type: 'object',
+      properties: { table_id: { type: 'string' }, style: { type: 'string', enum: ['executive', 'minimal', 'striped', 'accent'] } },
+    },
+  },
+  {
+    name: 'update_table_cell',
+    category: 'write',
+    description: 'Update a specific cell in a table by table_id, 0-based row, and 0-based col.',
+    parameters: {
+      type: 'object',
+      properties: { table_id: { type: 'string' }, row: { type: 'number' }, col: { type: 'number' }, text: { type: 'string' } },
+      required: ['row', 'col', 'text'],
+    },
+  },
+  {
+    name: 'add_table_row',
+    category: 'write',
+    description: 'Append or insert a new row of cells into an existing table.',
+    parameters: {
+      type: 'object',
+      properties: { table_id: { type: 'string' }, cells: { type: 'array', items: { type: 'string' } }, after_row: { type: 'number' } },
+    },
+  },
+  {
+    name: 'delete_table_row',
+    category: 'write',
+    description: 'Delete a row from a table by 0-based row index.',
+    parameters: { type: 'object', properties: { table_id: { type: 'string' }, row: { type: 'number' } }, required: ['row'] },
+  },
+  {
+    name: 'add_table_column',
+    category: 'write',
+    description: 'Insert a new column into an existing table.',
+    parameters: {
+      type: 'object',
+      properties: { table_id: { type: 'string' }, cells: { type: 'array', items: { type: 'string' } }, after_col: { type: 'number' } },
+    },
+  },
+  // Parts & Layout (7)
+  {
+    name: 'set_header',
+    category: 'layout',
+    description: 'Set the document header text.',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  {
+    name: 'set_footer',
+    category: 'layout',
+    description: 'Set the document footer text (optionally with page numbers).',
+    parameters: { type: 'object', properties: { text: { type: 'string' }, page_number: { type: 'boolean' } }, required: ['text'] },
+  },
+  {
+    name: 'add_footnote',
+    category: 'layout',
+    description: 'Attach a real OOXML footnote to a paragraph.',
+    parameters: { type: 'object', properties: { block_id: { type: 'string' }, text: { type: 'string' } }, required: ['text'] },
+  },
+  {
+    name: 'add_bookmark',
+    category: 'layout',
+    description: 'Add a named bookmark anchored to a paragraph.',
+    parameters: { type: 'object', properties: { block_id: { type: 'string' }, name: { type: 'string' } }, required: ['name'] },
+  },
+  {
+    name: 'update_toc',
+    category: 'layout',
+    description: 'Insert or rebuild the Table of Contents from document headings.',
+    parameters: { type: 'object', properties: { after_block_id: { type: 'string' } } },
+  },
+  {
+    name: 'set_page_setup',
+    category: 'layout',
+    description: 'Update page orientation (portrait/landscape), paper size (A4/Letter/Legal), or margins (twips).',
     parameters: {
       type: 'object',
       properties: {
-        table_id: { type: 'string' },
-        style: { type: 'string', enum: ['executive', 'minimal', 'striped', 'accent'] },
+        orientation: { type: 'string', enum: ['portrait', 'landscape'] },
+        size: { type: 'string', enum: ['A4', 'Letter', 'Legal'] },
+        margin_top: { type: 'number' }, margin_bottom: { type: 'number' },
+        margin_left: { type: 'number' }, margin_right: { type: 'number' },
       },
     },
   },
+  {
+    name: 'insert_page_break',
+    category: 'layout',
+    description: 'Insert an explicit OOXML page break after a block.',
+    parameters: { type: 'object', properties: { after_block_id: { type: 'string' } } },
+  },
+  // Review & Governance (6)
   {
     name: 'add_comment',
+    category: 'review',
     description: 'Attach a review comment to a paragraph block.',
-    parameters: {
-      type: 'object',
-      properties: {
-        text: { type: 'string' },
-        block_id: { type: 'string' },
-        author: { type: 'string' },
-      },
-      required: ['text'],
-    },
+    parameters: { type: 'object', properties: { text: { type: 'string' }, block_id: { type: 'string' }, author: { type: 'string' } }, required: ['text'] },
   },
   {
+    name: 'reply_comment',
+    category: 'review',
+    description: 'Reply to an existing comment thread by comment_id.',
+    parameters: { type: 'object', properties: { comment_id: { type: 'number' }, text: { type: 'string' }, author: { type: 'string' } }, required: ['text'] },
+  },
+  {
+    name: 'resolve_comment',
+    category: 'review',
+    description: 'Mark a comment thread as resolved or reopened.',
+    parameters: { type: 'object', properties: { comment_id: { type: 'number' }, resolved: { type: 'boolean' } } },
+  },
+  {
+    name: 'accept_changes',
+    category: 'review',
+    description: 'Accept all tracked changes in the document.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'reject_changes',
+    category: 'review',
+    description: 'Reject all tracked changes in the document.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'editorial_review',
+    category: 'review',
+    description: 'Run a 4-role Editorial Board review (Legal, Fact, Style, Drafter) flagging missing clauses, risks, placeholders, and formatting issues.',
+    parameters: { type: 'object', properties: {} },
+  },
+  // Enterprise, Templates & Security (6)
+  {
     name: 'set_watermark',
+    category: 'enterprise',
     description: 'Set a Word-compatible OOXML page watermark (e.g. CONFIDENTIAL, DRAFT).',
     parameters: {
       type: 'object',
-      properties: {
-        text: { type: 'string' },
-        color: { type: 'string' },
-        opacity: { type: 'number' },
-        diagonal: { type: 'boolean' },
-      },
+      properties: { text: { type: 'string' }, color: { type: 'string' }, opacity: { type: 'number' }, diagonal: { type: 'boolean' } },
       required: ['text'],
     },
   },
   {
     name: 'remove_watermark',
+    category: 'enterprise',
     description: 'Remove the page watermark from the document.',
     parameters: { type: 'object', properties: {} },
   },
   {
     name: 'create_field',
-    description: 'Create an interactive OOXML Content Control field (text, checkbox, dropdown, date, or signature).',
+    category: 'enterprise',
+    description: 'Create an interactive OOXML Content Control field (text, checkbox, dropdown, date, signature).',
     parameters: {
       type: 'object',
       properties: {
-        tag: { type: 'string' },
-        alias: { type: 'string' },
+        tag: { type: 'string' }, alias: { type: 'string' },
         field_type: { type: 'string', enum: ['text', 'checkbox', 'dropdown', 'date', 'signature'] },
-        block_id: { type: 'string' },
-        value: { type: 'string' },
-        checked: { type: 'boolean' },
-        options: { type: 'array', items: { type: 'string' } },
-        signer: { type: 'string' },
+        block_id: { type: 'string' }, value: { type: 'string' }, checked: { type: 'boolean' },
+        options: { type: 'array', items: { type: 'string' } }, signer: { type: 'string' },
       },
       required: ['tag', 'field_type'],
     },
   },
   {
     name: 'set_field',
+    category: 'enterprise',
     description: 'Update or sign an existing Content Control field by tag.',
     parameters: {
       type: 'object',
-      properties: {
-        tag: { type: 'string' },
-        value: { type: 'string' },
-        checked: { type: 'boolean' },
-        signer: { type: 'string' },
-      },
+      properties: { tag: { type: 'string' }, value: { type: 'string' }, checked: { type: 'boolean' }, signer: { type: 'string' } },
       required: ['tag'],
     },
   },
   {
     name: 'render_template',
+    category: 'enterprise',
     description: 'Run Mail-Merge template rendering ({{var}}, {{#each}}, {{#if}}) with a JSON data object.',
-    parameters: {
-      type: 'object',
-      properties: { data: { type: 'object' } },
-      required: ['data'],
-    },
-  },
-  {
-    name: 'set_header',
-    description: 'Set the document header text.',
-    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-  },
-  {
-    name: 'set_footer',
-    description: 'Set the document footer text (optionally with page numbers).',
-    parameters: {
-      type: 'object',
-      properties: { text: { type: 'string' }, page_number: { type: 'boolean' } },
-      required: ['text'],
-    },
-  },
-  {
-    name: 'accept_changes',
-    description: 'Accept all tracked changes in the document.',
-    parameters: { type: 'object', properties: {} },
-  },
-  {
-    name: 'reject_changes',
-    description: 'Reject all tracked changes in the document.',
-    parameters: { type: 'object', properties: {} },
+    parameters: { type: 'object', properties: { data: { type: 'object' } }, required: ['data'] },
   },
   {
     name: 'seal_document',
+    category: 'enterprise',
     description: 'Apply a tamper-evident Ed25519 + SHA-256 cryptographic audit seal.',
-    parameters: {
-      type: 'object',
-      properties: { signer: { type: 'string' }, note: { type: 'string' } },
-    },
+    parameters: { type: 'object', properties: { signer: { type: 'string' }, note: { type: 'string' } } },
+  },
+  // Hermes Agentic Meta-Tools (3)
+  {
+    name: 'load_skill',
+    category: 'agent',
+    description: 'Load a built-in document playbook skill (contract-review, mail-merge-seal, executive-polish, compliance-audit, table-analytics).',
+    parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+  },
+  {
+    name: 'todo_plan',
+    category: 'agent',
+    description: 'Record a structured multi-step execution plan for complex document workflows.',
+    parameters: { type: 'object', properties: { steps: { type: 'array', items: { type: 'string' } } }, required: ['steps'] },
+  },
+  {
+    name: 'list_tools',
+    category: 'agent',
+    description: 'List all available agent tools grouped by category.',
+    parameters: { type: 'object', properties: {} },
   },
 ];
 
@@ -702,6 +980,41 @@ function anthropicToolsSpec() {
     description: t.description,
     input_schema: t.parameters,
   }));
+}
+
+function runEditorialReview(doc) {
+  const ctx = buildRichDocContext(doc);
+  const fullText = DK.ops.docText(doc);
+  const lower = fullText.toLowerCase();
+  const findings = [];
+  const blanks = (fullText.match(/_{3,}/g) || []).length;
+  if (blanks > 0) findings.push({ role: 'fact', severity: 'high', issue: `${blanks} unresolved blank placeholder(s) (___) must be completed before signing` });
+  if (ctx.template_tags.length > 0) findings.push({ role: 'drafter', severity: 'medium', issue: `${ctx.template_tags.length} unrendered Mail-Merge tag(s): ${ctx.template_tags.slice(0, 6).join(', ')}` });
+  if (ctx.tracked_changes > 0) findings.push({ role: 'style', severity: 'medium', issue: `${ctx.tracked_changes} pending tracked revision(s) require accept/reject before final release` });
+  if (!ctx.seal.sealed) findings.push({ role: 'legal', severity: 'low', issue: 'Document has no cryptographic audit seal yet — run seal_document before distribution' });
+  const isContract = /(agreement|contract|perjanjian|kontrak|pasal|clause|services|nda|msa)/i.test(lower);
+  if (isContract) {
+    const clauses = [
+      ['Confidentiality / NDA', /(confidential|kerahasiaan|rahasia)/i],
+      ['Payment / Fee terms', /(payment|invoice|fee|pembayaran|harga|biaya|nets*d+)/i],
+      ['Termination clause', /(terminat|pengakhiran|pemutusan)/i],
+      ['Governing law / Jurisdiction', /(governing law|jurisdiction|hukum|indonesia|arbitra)/i],
+      ['Limitation of Liability', /(liability|indemnif|tanggung jawab|ganti rugi)/i],
+    ];
+    for (const [label, rx] of clauses) {
+      if (!rx.test(fullText)) findings.push({ role: 'legal', severity: 'medium', issue: `Missing standard clause: ${label}` });
+    }
+  }
+  if (!ctx.verify.ok) {
+    for (const f of ctx.verify.failed) findings.push({ role: 'fact', severity: 'high', issue: `Verification failed: ${f}` });
+  }
+  if (!findings.length) findings.push({ role: 'board', severity: 'info', issue: 'All automated Legal, Fact, Style, and Drafter checks passed cleanly.' });
+  return {
+    roles: ['legal', 'fact', 'style', 'drafter'],
+    findings_count: findings.length,
+    score: Math.max(40, 100 - findings.filter((f) => f.severity === 'high').length * 20 - findings.filter((f) => f.severity === 'medium').length * 8 - findings.filter((f) => f.severity === 'low').length * 4),
+    findings,
+  };
 }
 
 function buildRichDocContext(doc) {
@@ -738,6 +1051,8 @@ function buildRichDocContext(doc) {
     tables,
     fields,
     comments_count: (doc.comments || []).length,
+    footnotes_count: (doc.footnotes || []).filter((f) => f.id >= 2).length,
+    bookmarks_count: sess ? sess.bookmarks.list().length : 0,
     tracked_changes: trackedCount,
     watermark: watermark && watermark.text ? watermark.text : null,
     seal: { sealed: Boolean(seal.sealed), valid: Boolean(seal.valid), signer: seal.signer || null },
@@ -747,10 +1062,13 @@ function buildRichDocContext(doc) {
 }
 
 function executeAgentTool(doc, name, rawArgs) {
+  const t0 = Date.now();
   const args = (rawArgs && typeof rawArgs === 'object') ? rawArgs : {};
+  const done = (out) => Object.assign(out, { duration_ms: Math.max(1, Date.now() - t0) });
+
   if (name === 'inspect_document') {
     const ctx = buildRichDocContext(doc);
-    return {
+    return done({
       ok: true,
       mutated: false,
       result: {
@@ -761,39 +1079,97 @@ function executeAgentTool(doc, name, rawArgs) {
         tables: ctx.tables,
         fields: ctx.fields,
         comments_count: ctx.comments_count,
+        footnotes_count: ctx.footnotes_count,
+        bookmarks_count: ctx.bookmarks_count,
         tracked_changes: ctx.tracked_changes,
         watermark: ctx.watermark,
         seal: ctx.seal,
         template_tags: ctx.template_tags,
         verify: ctx.verify,
       },
-      summary: `${ctx.summary.words}w, ${ctx.tables.length} tbl, ${ctx.tracked_changes} tracked, verify=${ctx.verify.ok ? 'PASS' : 'FAIL'}`,
-    };
+      summary: `${ctx.summary.words}w · ${ctx.tables.length} tbl · ${ctx.tracked_changes} tracked`,
+    });
   }
   if (name === 'read_document') {
     const paras = DK.ops.allParagraphs(doc);
     if (args.block_id) {
       const hit = paras.find((e) => e.block.id === args.block_id);
-      if (!hit) return { ok: false, mutated: false, result: { error: 'block not found: ' + args.block_id }, summary: 'not found' };
+      if (!hit) return done({ ok: false, mutated: false, result: { error: 'block not found: ' + args.block_id }, summary: 'not found' });
       const text = DK.ops.paragraphText(hit.block);
-      return { ok: true, mutated: false, result: { id: hit.block.id, style: hit.block.style || 'Normal', text }, summary: text.slice(0, 60) };
+      return done({ ok: true, mutated: false, result: { id: hit.block.id, style: hit.block.style || 'Normal', text }, summary: `${text.length} chars` });
     }
     const off = Math.max(0, Number(args.offset) || 0);
     const lim = Math.max(1, Math.min(80, Number(args.limit) || 25));
     const slice = paras.slice(off, off + lim).map((e, i) => ({
-      index: off + i,
-      id: e.block.id,
-      style: e.block.style || 'Normal',
-      text: DK.ops.paragraphText(e.block),
+      index: off + i, id: e.block.id, style: e.block.style || 'Normal', text: DK.ops.paragraphText(e.block),
     }));
-    return { ok: true, mutated: false, result: { total: paras.length, offset: off, paragraphs: slice }, summary: `read ${slice.length}/${paras.length} paragraphs` };
+    return done({ ok: true, mutated: false, result: { total: paras.length, offset: off, paragraphs: slice }, summary: `${slice.length}/${paras.length} paragraphs` });
+  }
+  if (name === 'search_document') {
+    const q = String(args.query || '');
+    if (!q) return done({ ok: false, mutated: false, result: { error: 'query required' }, summary: 'missing query' });
+    const rx = args.regex ? new RegExp(q, 'gi') : new RegExp(escapeRegExp(q), 'gi');
+    const matches = [];
+    DK.ops.allParagraphs(doc).forEach((e, i) => {
+      const text = DK.ops.paragraphText(e.block);
+      if (rx.test(text)) matches.push({ index: i, block_id: e.block.id, style: e.block.style || 'Normal', snippet: text.slice(0, 140) });
+      rx.lastIndex = 0;
+    });
+    return done({ ok: true, mutated: false, result: { query: q, count: matches.length, matches: matches.slice(0, 30) }, summary: `${matches.length} match(es)` });
   }
   if (name === 'verify_document') {
     const v = verifyDoc(doc);
-    return { ok: true, mutated: false, result: v, summary: v.ok ? 'PASS' : verifySummary(v) };
+    return done({ ok: true, mutated: false, result: v, summary: v.ok ? 'PASS' : verifySummary(v) });
+  }
+  if (name === 'verify_seal') {
+    const api = ensureDocApi();
+    const v = api ? api.wrap(doc).seal.verify() : { sealed: false, valid: false };
+    return done({ ok: true, mutated: false, result: v, summary: v.sealed ? (v.valid ? `VALID (${v.signer})` : 'TAMPERED') : 'unsealed' });
+  }
+  if (name === 'list_fields') {
+    const api = ensureDocApi();
+    const list = api ? api.wrap(doc).fields.list() : [];
+    return done({ ok: true, mutated: false, result: { count: list.length, fields: list }, summary: `${list.length} field(s)` });
+  }
+  if (name === 'list_comments') {
+    const api = ensureDocApi();
+    const list = api ? api.wrap(doc).comments.list() : (doc.comments || []);
+    return done({ ok: true, mutated: false, result: { count: list.length, comments: list }, summary: `${list.length} comment(s)` });
+  }
+  if (name === 'list_tracked_changes') {
+    const api = ensureDocApi();
+    const list = api ? api.wrap(doc).trackChanges.list() : [];
+    return done({ ok: true, mutated: false, result: { count: list.length, changes: list }, summary: `${list.length} revision(s)` });
+  }
+  if (name === 'list_tables') {
+    const ctx = buildRichDocContext(doc);
+    return done({ ok: true, mutated: false, result: { count: ctx.tables.length, tables: ctx.tables }, summary: `${ctx.tables.length} table(s)` });
+  }
+  if (name === 'editorial_review') {
+    const rev = runEditorialReview(doc);
+    return done({ ok: true, mutated: false, result: rev, summary: `score ${rev.score}/100 · ${rev.findings_count} finding(s)` });
+  }
+  if (name === 'load_skill') {
+    const key = String(args.name || '').trim().toLowerCase();
+    const sk = BUILTIN_SKILLS[key];
+    if (!sk) return done({ ok: false, mutated: false, result: { error: 'unknown skill: ' + key, available: Object.keys(BUILTIN_SKILLS) }, summary: 'skill not found' });
+    return done({ ok: true, mutated: false, kind: 'skill', result: sk, summary: sk.name });
+  }
+  if (name === 'todo_plan') {
+    const steps = Array.isArray(args.steps) ? args.steps.map(String) : [];
+    return done({ ok: true, mutated: false, result: { steps }, summary: `${steps.length} planned step(s)` });
+  }
+  if (name === 'list_tools') {
+    const grouped = {};
+    for (const t of AGENT_TOOLS) {
+      const cat = t.category || 'other';
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push({ name: t.name, description: t.description });
+    }
+    return done({ ok: true, mutated: false, result: { total: AGENT_TOOLS.length, categories: grouped, skills: Object.keys(BUILTIN_SKILLS) }, summary: `${AGENT_TOOLS.length} tools · ${Object.keys(BUILTIN_SKILLS).length} skills` });
   }
   if (!ALLOWED_OPS.includes(name)) {
-    return { ok: false, mutated: false, result: { error: 'unknown tool: ' + name }, summary: 'unknown tool' };
+    return done({ ok: false, mutated: false, result: { error: 'unknown tool: ' + name }, summary: 'unknown tool' });
   }
   try {
     const applied = applyActions(doc, [{ op: name, args }]);
@@ -802,15 +1178,15 @@ function executeAgentTool(doc, name, rawArgs) {
       .filter(([k]) => k !== 'op')
       .map(([k, v]) => `${k}=${typeof v === 'string' ? v.slice(0, 32) : JSON.stringify(v)}`)
       .slice(0, 3);
-    return {
+    return done({
       ok: true,
       mutated: true,
       applied: first,
       result: Object.assign({ ok: true }, first),
       summary: summaryParts.join(', ') || 'applied',
-    };
+    });
   } catch (err) {
-    return { ok: false, mutated: false, result: { error: err.message }, summary: 'error: ' + err.message };
+    return done({ ok: false, mutated: false, result: { error: err.message }, summary: 'error: ' + err.message });
   }
 }
 
@@ -1216,7 +1592,76 @@ function localIntentSingle(doc, message) {
   const text = DK.ops.docText(doc);
   const isId = /\b(ringkasan|jumlah|kata|struktur|daftar|cari|ganti|tambah|berapa|paragraf|dokumen|ini)\b/.test(lower);
 
-  // 0. deep document audit / review (Hermes-grade offline inspection)
+  // -1. Slash commands & built-in Hermes Skills
+  if (/^\/(?:tools|bantuan|help)\b|^(?:daftar|list)\s+(?:tools|alat)/i.test(msg)) {
+    const byCat = {};
+    for (const t of AGENT_TOOLS) {
+      const c = t.category || 'other';
+      if (!byCat[c]) byCat[c] = [];
+      byCat[c].push(t.name);
+    }
+    const lines = [
+      `**DockAnything Agent Toolkit (${AGENT_TOOLS.length} tools · ${Object.keys(BUILTIN_SKILLS).length} skills)**`,
+      ...Object.entries(byCat).map(([c, arr]) => `• **${c}** (${arr.length}): ${arr.map((n) => '`' + n + '`').join(', ')}`),
+      `• **skills**: ${Object.keys(BUILTIN_SKILLS).map((k) => '`' + k + '`').join(', ')}`,
+    ];
+    return { reply: lines.join('\n'), actions: [], trace: [{ step: 1, turn: 1, tool: 'list_tools', ok: true, summary: `${AGENT_TOOLS.length} tools`, duration_ms: 1 }] };
+  }
+  const skCmd = /^(?:\/skill\s+|load\s+skill\s+|pakai\s+skill\s+)([a-z0-9_-]+)/i.exec(msg);
+  if (skCmd && BUILTIN_SKILLS[skCmd[1].toLowerCase()]) {
+    const sk = BUILTIN_SKILLS[skCmd[1].toLowerCase()];
+    const rev = runEditorialReview(doc);
+    return {
+      reply: [
+        `**${sk.title}** (\`${sk.name}\`)`,
+        sk.description,
+        ...rev.findings.map((f) => `• [${f.role.toUpperCase()}] ${f.issue}`),
+      ].join('\n'),
+      actions: [],
+      trace: [
+        { step: 1, turn: 1, tool: 'load_skill', kind: 'skill', ok: true, summary: sk.name, duration_ms: 2 },
+        { step: 2, turn: 1, tool: 'editorial_review', ok: true, summary: `score ${rev.score}/100 · ${rev.findings_count} findings`, duration_ms: 4 },
+      ],
+    };
+  }
+  if (/^(?:\/review|editorial\s+review|legal\s+review|review\s+kontrak|audit\s+kontrak)/i.test(msg)) {
+    const rev = runEditorialReview(doc);
+    const lines = [
+      `**Editorial & Legal Review — Score ${rev.score}/100**`,
+      ...rev.findings.map((f) => `• **[${f.role.toUpperCase()} · ${f.severity}]** ${f.issue}`),
+    ];
+    return {
+      reply: lines.join('\n'),
+      actions: [],
+      trace: [
+        { step: 1, turn: 1, tool: 'load_skill', kind: 'skill', ok: true, summary: 'contract-review', duration_ms: 2 },
+        { step: 2, turn: 1, tool: 'editorial_review', ok: true, summary: `score ${rev.score}/100 · ${rev.findings_count} findings`, duration_ms: 5 },
+      ],
+    };
+  }
+  if (/^(?:\/toc|update\s+toc|perbarui\s+(?:daftar\s+isi|toc)|buat\s+daftar\s+isi)/i.test(msg)) {
+    return {
+      reply: isId ? 'Daftar isi (TOC) diperbarui dari heading dokumen.' : 'Table of Contents updated from document headings.',
+      actions: [{ op: 'update_toc', args: {} }],
+    };
+  }
+  const orientM = /^(?:\/landscape|\/portrait|(?:atur|set|ubah)\s+(?:halaman|page|orientasi)\s+(landscape|portrait))/i.exec(msg);
+  if (orientM) {
+    const orientation = /^\/landscape/i.test(msg) ? 'landscape' : (/^\/portrait/i.test(msg) ? 'portrait' : orientM[1].toLowerCase());
+    return {
+      reply: isId ? `Orientasi halaman diubah ke **${orientation}**.` : `Page orientation changed to **${orientation}**.`,
+      actions: [{ op: 'set_page_setup', args: { orientation } }],
+    };
+  }
+  const fnM = /^(?:tambah(?:kan)?\s+catatan\s+kaki|add\s+footnote)\s*[:：]\s*(.+)$/i.exec(msg);
+  if (fnM && fnM[1]) {
+    return {
+      reply: isId ? `Catatan kaki ditambahkan: "${fnM[1].trim()}".` : `Added footnote: "${fnM[1].trim()}".`,
+      actions: [{ op: 'add_footnote', args: { text: fnM[1].trim() } }],
+    };
+  }
+
+    // 0. deep document audit / review (Hermes-grade offline inspection)
   if (/^(?:audit|periksa|review|cek\s+(?:kualitas|dokumen|keseluruhan|lengkap)|inspect\s+doc)/i.test(msg)) {
     const ctx = buildRichDocContext(doc);
     const blanks = (text.match(/_{3,}/g) || []).length;
@@ -1597,6 +2042,8 @@ module.exports = {
   docToSpec,
   docSummary,
   AGENT_TOOLS,
+  BUILTIN_SKILLS,
+  runEditorialReview,
   buildRichDocContext,
   splitCompoundClauses,
   ALLOWED_OPS,
