@@ -1,6 +1,12 @@
 # DockAnything
 
-**A document editor in the browser, the Dock way — one package: CLI + MCP + REST + agent kit + AI chat + embeddable SDK + prompt pack. Zero dependencies.**
+**A full SuperDoc-class OOXML document platform & Hermes-grade AI editor — one zero-dependency, zero-container package: Browser Editor + 44-Tool Agentic AI Chat + 35-Tool MCP Server + Pure-JS PDF 1.4 + Mail-Merge + Ed25519 Seal + CLI + REST + 6 Language SDKs. MIT License.**
+
+> **Live Demo:** <https://maftuuh1922.github.io/dock-anything/> &nbsp;·&nbsp; **Zero-Server Playground:** <https://maftuuh1922.github.io/dock-anything/playground.html> &nbsp;·&nbsp; **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+
+![DockAnything Playground with Hermes Desktop-class AI Chat](site/assets/readme-hermes-chat-dark.png)
+
+*DockAnything v2.0 Playground (Dark theme): Master Services Agreement with Mail-Merge `{{tags}}`, diagonal `CONFIDENTIAL` watermark, Track Changes, and the Hermes Desktop-class AI Chat drawer with 44 native tools, 5 built-in skills, and step-by-step millisecond telemetry.*
 
 ![DockAnything editor](site/assets/readme-editor.png)
 
@@ -27,7 +33,7 @@ scripts/build-binary.cjs  Node SEA native single-executable compiler (`dist/dock
 server/rpc.js             Container-free JSON-RPC 2.0 engine bridge (`dock rpc`)
 index.js / index.mjs      Headless Node/TS SDK + AI Agent Toolkit
 sdk/                      Zero-dependency SDKs: Python, Ruby, Java, PHP, Go, Rust
-dist/dock-anything.standalone.js  Single-file zero-server browser editor (122.7 KB gzip)
+dist/dock-anything.standalone.js  Single-file zero-server browser editor (170.8 KB gzip)
 server/mcp.js             MCP server (JSON-RPC over stdio, 35 tools + resources + prompts)
 server/http.js            reference HTTP server + demo
 lib/goal.js               goal loop: generate → verify → fix → verify
@@ -40,7 +46,7 @@ lib/index.js              organisational memory: index of every document
 lib/precedent.js          precedent warnings + cross-document audit
 lib/tenant.js             per-tenant API keys + workspace isolation
 lib/pdf.js                optional PDF export via an external renderer
-server/chat.js            AI chat while editing (provider or local mode)
+server/chat.js            Hermes-grade AI chat (44 agent tools, 5 built-in skills, multi-provider + offline)
 examples/clients/         minimal API clients: JS, Python, PHP, Go, cURL
 demo/index.html           self-contained demo page
 ```
@@ -94,7 +100,7 @@ DockAnything delivers a full SuperDoc-class OOXML Document API and modern browse
 |---|---|---|
 | **Runtime dependencies** | **0** (Node >= 18 stdlib only) | Hundreds of npm / native / LibreOffice deps |
 | **Container / Docker required** | **No** — runs locally, serverless, or in-browser | Often requires Docker / remote sidecar |
-| **Standalone Browser Bundle** | **122.7 KB gzip** single JS file, zero server | Multi-MB bundles or mandatory backend |
+| **Standalone Browser Bundle** | **170.8 KB gzip** single JS file, zero server | Multi-MB bundles or mandatory backend |
 | **Document API** | Canonical `Query -> Target -> Mutate -> Receipt` with revision conflict protection | Proprietary / JS-only |
 | **Editing Modes** | `editing` · `suggesting` (auto-tracked) · `viewing` (read-only) | Paid / gated tiers |
 | **Tracked Changes** | Native `w:ins`/`w:del`, per-change Accept/Reject + bulk | Supported |
@@ -172,7 +178,7 @@ The fastest way — the package is live on npm:
 
 ```bash
 npm install -g dock-anything
-dock --version            # dock-anything 1.8.0
+dock --version            # dock-anything 2.0.0
 ```
 
 Package page: <https://www.npmjs.com/package/dock-anything>
@@ -202,6 +208,22 @@ Node 18+ is the only requirement for the core; the optional vendor helpers only
 add PDF page rendering and a `.doc` fallback. LibreOffice **tidak** diunduh
 otomatis — `.doc` dibaca oleh parser native `lib/cfb-doc.js` (OLE2 + FIB + piece
 table).
+
+## What's new in v2.0.0
+
+| Feature | What it is |
+|---|---|
+| **Hermes Desktop-Class AI Chat UI** | Obsidian Dark (`#0b0d14`) & crisp Light (`#ffffff`) chat drawer, borderless timeline steps with emerald checkmarks (`✓`) & ms telemetry, unified 2-row floating composer (`Offline Agent ⌄`, `Low`/`Med`/`High` effort), and `/` slash command & skills popover |
+| **44 Native AI Agent Tools + 5 Skills** | `server/chat.js` + standalone browser parity: 44 tools, 31 mutating ops (tables, threaded comments, footnotes, bookmarks, TOC, page setup, watermark, SDT fields, mail-merge, crypto seal, PDF), 5 skills (`contract-review`, `mail-merge-seal`, `executive-polish`, `compliance-audit`, `table-analytics`), slash commands (`/tools`, `/review`, `/skill`, `/toc`, `/landscape`, `/portrait`) |
+| **35-Tool MCP + Resources & Prompts** | `server/mcp.js` exposes 35 native tools + `dock://workspace` & `dock://file/<name>` resources + `contract_review`/`mail_merge_and_seal`/`redline_compare` prompts + `dock mcp --hermes` config generator |
+| **Canonical Document API** | `engine/doc-api.js` (`Query -> Target -> Mutate -> Receipt`) with `STALE_TARGET` revision guard, `editing`/`suggesting`/`viewing` modes, threaded comments, redline `compareWith`, and `createAgentToolkit()` |
+| **Pure-JS Native PDF 1.4** | `engine/pdf-writer.js` — offline PDF 1.4 export (`doc.export.toPdf()`, `editor.exportPdf()`, `dock pdf --native`, `dock_export_pdf`) with zero LibreOffice, zero Chromium, zero Docker |
+| **Enterprise Mail-Merge & Crypto Seal** | `{{client.name}}`, `{{#each items}}...{{/each}}`, `{{#if}}`/`{{#unless}}` template engine + pure-JS Ed25519 + SHA-256 tamper-evident audit seal (`dock/audit-seal.json`) |
+| **5 Interactive OOXML SDT Widgets** | Text, Checkbox, Dropdown, Date Picker, and Signature Block (draw/cursive modal) with lock enforcement |
+| **6 Zero-Dep Language SDKs + Wrappers** | Python, Ruby, Java, PHP, Go, Rust via `dock rpc` stdio/HTTP + React/Vue 3/Svelte wrappers + Node SEA single executable (`npm run build:binary`) |
+| **SaaS Security & Zero-Server Playground** | ZIP-bomb guards, XML XXE/`DOCTYPE`/`ENTITY` rejection, 256 nesting-depth cap, `dist/dock-anything.standalone.js` (170.8 KB gzip), `docs/playground.html`, and `dock doctor` |
+
+See full release history in [CHANGELOG.md](CHANGELOG.md).
 
 ## What's new in v1.8.0
 
@@ -299,16 +321,35 @@ footers and footnotes are not searched yet.
   tab and serialized back (orientation swaps width/height).
 - **Tracked changes**: `w:ins`/`w:del` with author + date, accept/reject flow.
 
-## AI chat while editing
+## AI chat while editing (Hermes Desktop-Class)
 
-**Hermes-grade Agentic AI Chat:** multi-turn native tool calling (OpenAI/Hermes/Ollama/Gemini/OpenRouter/Groq/DeepSeek `tool_calls` + Anthropic Claude `tool_use`), autonomous `verifyDoc` self-repair loop, collapsible step-trace accordions, compound multi-step offline intents, and 6 one-click Quick-Connect templates.
+**Hermes-grade Agentic AI Chat:** multi-turn native tool calling (OpenAI / Hermes / Ollama / Gemini / OpenRouter / Groq / DeepSeek `tool_calls` + Anthropic Claude `tool_use`), **44 native document tools** (31 mutating ops), **5 built-in skills**, slash command palette (`/`), autonomous `verifyDoc` self-repair loop, borderless step-timeline traces with millisecond telemetry, and 6 one-click Quick-Connect provider templates — with full browser standalone/offline parity.
 
-The editor has an **AI Chat** sidebar, and the same chat is available from the
-CLI and the API:
+![Hermes-class Slash Command & Skills Popover](site/assets/readme-hermes-chat-popover.png)
+
+*Floating `/` Slash Command & Skills Palette with keyboard navigation (`↑`/`↓`/`Enter`/`Esc`), model switcher (`Offline Agent ⌄`), and reasoning effort control (`Low`/`Med`/`High`).*
+
+![Hermes-class AI Chat in Light Mode](site/assets/readme-hermes-chat-light.png)
+
+*Light theme parity: clean borderless timeline rows (`✓ Loaded skill: contract-review`, `>_ Ran set_watermark + 2 tools ▾`), structured document audit output, and crisp white A4 canvas.*
+
+### Built-in Skills & Slash Commands
+
+| Command / Skill | What it runs |
+|---|---|
+| `/skill contract-review` | Clause risk audit, placeholder scan, tracked redlines, threaded legal comments, `DRAFT` watermark |
+| `/skill mail-merge-seal` | Render `{{tags}}` / `{{#each}}` / `{{#if}}`, apply Ed25519 + SHA-256 audit seal, export Pure-JS PDF 1.4 |
+| `/skill executive-polish` | Heading hierarchy cleanup, TOC rebuild, header/footer + page numbering, typography & spacing polish |
+| `/skill compliance-audit` | Editorial board multi-role review (drafter, fact, legal, style) + structural verification report |
+| `/skill table-analytics` | Inspect, append/update rows & cells, format headers, and summarize tabular figures |
+| `/tools` · `/review` · `/toc` · `/landscape` · `/portrait` | Instant catalog inspection, editorial audit, Table of Contents rebuild, and page orientation switches |
+
+The same agentic chat runs in the browser editor, CLI, and REST API:
 
 ```bash
 dock chat out.docx -m "ringkas dokumen ini"   # one shot
-dock chat out.docx                              # interactive
+dock chat out.docx -m "/skill contract-review" # run a built-in skill
+dock chat out.docx                             # interactive REPL
 ```
 
 ```bash
@@ -317,13 +358,7 @@ curl -X POST http://localhost:8000/api/v1/chat \
   -d '{"file":"out.docx","message":"ganti \"apel\" dengan \"mangga\""}'
 ```
 
-Chat uses an OpenAI-compatible provider (`DOCK_AI_API_KEY`,
-`DOCK_AI_BASE_URL`, `DOCK_AI_MODEL`) — the key is never logged or committed.
-Without a provider it runs in **local mode**: deterministic document
-operations (summary, word count, structure, find, tracked replace/insert)
-via the engine. Suggestions from the AI are applied as tracked changes
-(`w:ins`/`w:del`) and verified before anything is saved; a document that
-fails verification is never written.
+Chat uses any configured provider (OpenAI, Hermes, Claude, OpenCode, Ollama/Custom via Settings or `DOCK_AI_*` env vars) — keys are never logged or committed. Without a provider it runs in **Offline Agent mode** with full parity across all 44 tools and 5 built-in skills. Edits are applied as tracked changes (`w:ins`/`w:del`) when tracking is on and verified before anything is saved; a document that fails verification is never written.
 
 ## AI settings — connecting providers
 
@@ -609,10 +644,11 @@ Any MCP client (Claude Code, opencode, Cursor):
     "env": { "DOCK_WORKSPACE": "/path/to/docs" } } } }
 ```
 
-### Tools (27, including `dock_import` from universal import)
+### Tools (35 tools + 2 Resources + 3 Prompts)
 
 | Tool | Purpose |
 |---|---|
+| `dock_doc_api` | Invoke the canonical SuperDoc-class Document API (`query`, `mutate`, `fields`, `comments`, `tracked`, `compare`) |
 | `dock_generate` | create a document from a block spec — or from a `goal` (goal loop) |
 | `dock_list` | list `.docx` files in the workspace |
 | `dock_open` | open a file, return structure summary + document id |
@@ -644,6 +680,9 @@ Any MCP client (Claude Code, opencode, Cursor):
 | `dock_bind` / `dock_refresh` | bind a block to a data source / refresh + re-verify |
 | `dock_import` | import any supported file → one clean, verified `.docx` |
 | `dock_save` | write the document back to disk |
+
+**MCP Resources:** `dock://workspace` (live workspace file listing) and `dock://file/<name>` (document structure & text).  
+**MCP Prompts:** `contract_review`, `mail_merge_and_seal`, and `redline_compare`.
 
 Paths are confined to `DOCK_WORKSPACE` (`../../etc/passwd` is rejected); edits stay in
 memory until `dock_save`.
@@ -751,16 +790,23 @@ dock kit .                       # AGENTS.md + .agent/skills/dock-anything/SKILL
 `dock kit` is the "make this repo agent-native" switch: one command writes the agent
 notes, a SKILL.md for Hermes/Claude/OpenCode, and the MCP server entry.
 
-### PDF export (optional — needs LibreOffice)
+### PDF export — Pure-JS Native (default offline) & optional external renderers
+
+**Zero-dependency Pure-JS PDF 1.4** (`engine/pdf-writer.js`) works completely offline with **no LibreOffice, no Chromium, and no Docker** — in the browser, Node, SEA binary, MCP (`dock_export_pdf`), and all 6 language SDKs:
 
 ```bash
-dock export pdf out.docx              # → out.pdf (same name, .pdf extension)
+dock pdf out.docx --native            # Pure-JS offline PDF 1.4 (zero external deps)
+```
+
+For pixel-exact external rendering via LibreOffice headless or local Chromium (optional):
+
+```bash
+dock export pdf out.docx              # → out.pdf (uses LibreOffice / Chromium fallback)
 dock export pdf out.docx faktur.pdf   # explicit output
 dock export pdf out.docx --json       # { file, out, bytes, pages, renderer }
 ```
 
-PDF is a render of the same document model, produced by an external
-renderer — LibreOffice headless — so the core stays zero-dependency and
+External PDF rendering delegates to LibreOffice headless (or local Chromium) so the core stays zero-dependency and
 `package.json` gains no dependency. Without LibreOffice the command
 fails with a clear error naming what to install, and writes no file:
 
@@ -885,63 +931,48 @@ dock proof surat.docx --json # { ok, issues:[{blockId, rule, message, sample}] }
 
 ## Tests
 
-Run the suite with `npm test` (exit 0), or one suite with
+Run the full suite with `npm test` (exit 0), or one suite with
 `node tests/<suite>.test.mjs`. Counts below are from the full `npm test`
-run on the merged tree (2 December 2026) — **1127 passing, 0 failing**,
-e2e SKIP (no Playwright/Chromium in this environment). Real numbers,
-not copied from an older README.
+run on the v2.0.0 tree (14 December 2026) — **1,183 passing, 0 failing across 32 suites**,
+`e2e` SKIP (no Playwright/Chromium in this environment).
 
 | Suite | Checks | What it covers |
 |---|---|---|
-| engine | 79/79 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace, marker preservation, Find/Replace-All agreement) |
-| import | 27/27 | universal import: pdf/docx/odt/rtf/doc/txt/md/csv/html, format sniffing, verify gate, no file on FAIL |
-| MCP | 100/100 | real JSON-RPC, 35 tools + resources + prompts, Mail-Merge, Ed25519 Seal, Offline PDF, Redline Compare |
-| API (REST) | 35/35 | render/convert/batch/chat/goal/bind/refresh/import/settings + tenant auth |
-| CLI | 19/19 | generate/verify/goal/board/keys/embed/import/ai/update and friends |
-| goal | 14/14 | goal loop: generate → verify → fix → verify |
-| negotiation | 16/16 | two agents redline inside human bounds |
-| board | 14/14 | editorial board (drafter, fact, legal, style) |
-| proof | 39/39 | provenance + round-trip-stable block identity |
-| bindings | 12/12 | bind/refresh against JSON/CSV/URL/command, incl. `refresh --all` |
-| evidence-report | 17/17 | every verify check cites block + source |
-| index | 8/8 | organisational memory index |
-| embed | 7/7 | bundle + web component + iframe + `dock embed` |
-| tenant | 9/9 | per-tenant keys, cross-tenant rejection, revoked keys |
-| openapi | 6/6 | OpenAPI validity + all five client examples render |
-| pdf | 9/9 | optional PDF export via LibreOffice (2 skip without a renderer) |
-| precedent | 22/22 | precedent warnings + cross-document audit |
-| editor | 266/266 | editor widget in a DOM shim (ribbon, TOC, footnotes, New file, Search, comments, footnote/link/TOC, tracked replace, highlight offsets, backdrop dismiss, template cache, all-buttons-wired audit) |
-| images | 62/62 | OOXML images as first-class model content |
-| ooxml-parts | 138/138 | headers/footers, footnotes, TOC, comments |
-| fidelity | 121/121 | .docx round-trip: no part lost, untouched parts byte-identical |
-| chat | 25/25 | AI chat: local intents, provider envelope, verify-before-save |
-| ai-settings | 50/50 | AI provider settings: one-click brain switching, presets, per-provider keys |
-| site-assets | 16/16 | landing-page art + assets |
-| update | 30/30 | `dock update`: git + npm-global paths, version verify, rollback |
-| npm-package | 4/4 | tarball contains every runtime file, excludes junk |
-| e2e | SKIP | no Playwright/Chromium in this environment |
+| `engine` | 79/79 | round-trip, fonts, spacing, lists, tables, page setup, find + replace-range (incl. tracked replace, marker preservation) |
+| `import` | 27/27 | universal import: pdf/docx/odt/rtf/doc/txt/md/csv/html, format sniffing, verify gate, no file on FAIL |
+| `mcp` | 100/100 | real JSON-RPC stdio, 35 tools + 2 resources + 3 prompts, Mail-Merge, Ed25519 Seal, Offline PDF, Redline Compare |
+| `api` | 39/39 | REST render/convert/batch/chat/goal/bind/refresh/import/settings/doc-api + tenant auth |
+| `cli` | 19/19 | generate/verify/goal/board/keys/embed/import/ai/update and friends |
+| `goal` | 14/14 | goal loop: generate → verify → fix → verify |
+| `negotiation` | 16/16 | two agents redline inside human bounds |
+| `board` | 14/14 | editorial board (drafter, fact, legal, style) |
+| `proof` | 39/39 | provenance + round-trip-stable block identity |
+| `bindings` | 12/12 | bind/refresh against JSON/CSV/URL/command, incl. `refresh --all` |
+| `evidence-report` | 17/17 | every verify check cites block + source |
+| `index` | 8/8 | organisational memory index |
+| `embed` | 7/7 | bundle + web component + iframe + `dock embed` |
+| `tenant` | 9/9 | per-tenant keys, cross-tenant rejection, revoked keys |
+| `openapi` | 6/6 | OpenAPI validity + all five client examples render |
+| `pdf` | 9/9 | optional PDF export via LibreOffice / Chromium fallback |
+| `precedent` | 22/22 | precedent warnings + cross-document audit |
+| `editor` | 266/266 | editor widget in DOM shim (ribbon, TOC, footnotes, New file, Search, comments, tracked replace, AI Chat composer, all-buttons-wired audit) |
+| `images` | 62/62 | OOXML images as first-class model content |
+| `ooxml-parts` | 138/138 | headers/footers, footnotes, TOC, comments |
+| `fidelity` | 121/121 | `.docx` round-trip: no part lost, untouched parts byte-identical |
+| `chat` | 25/25 | AI chat: local intents, provider envelope, verify-before-save |
+| `ai-settings` | 50/50 | AI provider settings: one-click brain switching, presets, per-provider keys |
+| `site-assets` | 16/16 | landing-page art + assets + built `docs/` parity |
+| `update` | 30/30 | `dock update`: git + npm-global paths, version verify, rollback |
+| `doc-api` | 7/7 | Canonical Document API (`Query -> Target -> Mutate -> Receipt`, `STALE_TARGET`, modes, SDT, comments, watermarks, redline) |
+| `multilang-rpc` | 5/5 | `dock rpc` stdio bridge + multi-language SDK execution |
+| `enterprise-upgrade` | 5/5 | 5 interactive SDT widgets, live collab presence, framework wrappers, SEA binary |
+| `npm-package` | 4/4 | tarball contains every runtime file, excludes dev/junk |
+| `untouchable` | 5/5 | Pure-JS PDF 1.4 writer, Mail-Merge loops/conditionals, Ed25519+SHA-256 seal, ZIP-bomb & XML XXE guards |
+| `ai-connectors-and-dx` | 12/12 | 44 agent tools, 5 built-in skills, `/tools`, `/review`, extended mutating ops, `dock doctor`, `dock mcp --hermes` |
+| `e2e` | SKIP | no Playwright/Chromium in this environment |
 
-**Total: 1127 checks passing, 0 failing** (all via `npm test`), e2e SKIP. Every
-save path is cross-checked: ZIP integrity, XML well-formedness, and the
-presence of `w:rFonts`, `w:jc`, `w:numPr`, `w:tbl`, `numbering.xml`.
-
-### Per-branch full runs (post-v1.6.0 features)
-
-Each feature branch ran its own full `npm test` (2 December 2026, exit 0,
-e2e SKIP everywhere). These are per-branch totals — do not add them up:
-every branch total includes the shared base suites, so a sum would
-double-count. The merged total comes from the merged tree's own run.
-
-| Branch | Full `npm test` |
-|---|---|
-| master v1.6.0 (`de6b902`) | 708 passing, 0 failing |
-| `feat/ai-provider-settings` | 804 passing, 0 failing |
-| `feat/universal-import` | 787 passing, 0 failing |
-| `feat/responsive-website` | 727 passing, 0 failing |
-| `feat/new-file-canvas` | 870 passing, 0 failing |
-| `feat/responsive-editor` | 735 passing, 0 failing |
-| `feat/dock-update` | 740 passing, 0 failing |
-| `feat/npm-publish` | 712 passing, 0 failing |
+**Total: 1,183 checks passing, 0 failing** (all via `npm test`), `e2e` SKIP. Every
+save path is cross-checked: ZIP integrity, XML well-formedness, and OOXML part preservation.
 
 ## Design notes
 
@@ -957,7 +988,7 @@ double-count. The merged total comes from the merged tree's own run.
 
 Publishing is done by the owner only — never by an agent, and never
 without the owner's go-ahead. The package is live:
-`dock-anything@1.6.0` on the npm registry —
+`dock-anything` on the npm registry —
 <https://www.npmjs.com/package/dock-anything> — installable with
 `npm install -g dock-anything`.
 

@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>dev.dockanything</groupId>
   <artifactId>dock-anything-sdk</artifactId>
-  <version>1.8.0</version>
+  <version>2.0.0</version>
   <name>DockAnything Java SDK</name>
   <description>Zero-dependency, container-free DOCX Document API SDK for Java 11+</description>
   <properties>

@@ -2,7 +2,7 @@
 
 Gem::Specification.new do |spec|
   spec.name          = 'dock_anything'
-  spec.version       = '1.8.0'
+  spec.version       = '2.0.0'
   spec.authors       = ['Maftuuh1922']
   spec.summary       = 'Zero-dependency, container-free DOCX Document API SDK for Ruby'
   spec.homepage      = 'https://github.com/Maftuuh1922/dock-anything'

@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.0.0 — 2026-12-14
+
+### Added
+- **Hermes Desktop-Class AI Chat UI** (`editor/dock-anything.js`): obsidian dark (`#0b0d14`) & crisp light (`#ffffff`) themes, borderless assistant responses, single-line tool execution timeline rows with emerald checkmarks (`✓`), collapsible step traces & millisecond telemetry, unified 2-row floating composer with model switcher (`Offline Agent ⌄`), effort selector (`Low`/`Med`/`High`), stateful circular send button, and floating `/` Slash Command & Skills Popover with keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`).
+- **44 Native AI Agent Tools + 5 Built-in Skills** (`server/chat.js` & browser standalone parity): expanded agent toolkit to 44 tools (`AGENT_TOOLS`) and 31 mutating ops (tables, threaded comments reply/resolve, footnotes, bookmarks, TOC, page setup, watermarks, SDT fields, mail-merge, crypto seal, PDF export), 5 built-in workflow skills (`contract-review`, `mail-merge-seal`, `executive-polish`, `compliance-audit`, `table-analytics`), slash commands (`/tools`, `/review`, `/skill <name>`, `/toc`, `/landscape`, `/portrait`), multi-turn native tool calling (OpenAI/Hermes/Ollama/Gemini/OpenRouter/Groq/DeepSeek `tool_calls` + Anthropic Claude `tool_use`), and an autonomous `verifyDoc` self-repair loop.
+- **35-Tool MCP Server + Resources & Prompts** (`server/mcp.js`): expanded MCP surface to 35 tools (adding `dock_doc_api`, `dock_mail_merge`, `dock_seal_sign`, `dock_seal_verify`, `dock_export_pdf`, `dock_watermark`, `dock_field`, `dock_compare`), MCP Resources (`dock://workspace`, `dock://file/<name>`), MCP Prompts (`contract_review`, `mail_merge_and_seal`, `redline_compare`), and `dock mcp --hermes` ready-to-paste Hermes YAML generator.
+- **Canonical SuperDoc-Class Document API** (`engine/doc-api.js`, `index.js`, `index.mjs`, `types/index.d.ts`): deterministic `Query -> Target -> Mutate -> Receipt` API with stale-target revision conflict protection (`STALE_TARGET`), 3 editing modes (`editing`, `suggesting`, `viewing`), per-change tracked changes (`w:ins`/`w:del`), threaded comments, bookmarks, watermarks, redline `compareWith`, and `createAgentToolkit()` exporters for OpenAI/Anthropic/Vercel AI SDK.
+- **Pure-JS Native PDF 1.4 Writer** (`engine/pdf-writer.js`): zero-dependency offline PDF 1.4 generator (`doc.export.toPdf()`, `editor.exportPdf()`, `dock pdf <file> --native`, MCP `dock_export_pdf`) supporting pagination, styled tables, diagonal watermarks, signatures, and cryptographic seal footers across Browser, Node, SEA binary, and all 6 language SDKs.
+- **Enterprise Mail-Merge & Tamper-Evident Cryptographic Seal** (`engine/doc-api.js`): `doc.renderTemplate(data)` supporting nested `{{client.name}}`, table row loops `{{#each items}}...{{/each}}`, block loops, and `{{#if}}`/`{{#unless}}` conditionals; pure-JS Ed25519 + SHA-256 tamper-evident audit seal persisted in `dock/audit-seal.json` (`doc.seal.sign()`, `doc.seal.verify()`, `dock seal`, `dock verify-seal`).
+- **5 Interactive OOXML Content Control (SDT) Widgets** (`editor/dock-anything.js`, `engine/doc-api.js`): Text, Checkbox, Dropdown, Date Picker, and Signature Block (draw/cursive modal) with lock enforcement and round-trip OOXML fidelity.
+- **Zero-Container Multi-Language SDKs, Framework Wrappers & Native SEA Binary** (`server/rpc.js`, `sdk/`, `wrappers/`, `scripts/build-binary.cjs`): stdlib-only SDKs for **Python, Ruby, Java, PHP, Go, and Rust** via `dock rpc` stdio or HTTP; zero-dep **React, Vue 3, and Svelte** wrappers (`dock-anything/react`, `dock-anything/vue`, `dock-anything/svelte`); Node SEA single-executable compiler (`npm run build:binary` → `dist/dock-rpc`); multi-language CI & release-binary GitHub Actions workflows.
+- **Zero-Server Standalone Playground & CLI DX** (`dist/dock-anything.standalone.js`, `demo/standalone.html`, `docs/playground.html`, `bin/dock.js`): single-file zero-server browser bundle (170.8 KB gzip), `dock doctor` environment & AI readiness diagnostics, and deduplicated playground chrome with Modern / Dark / Classic themes.
+- **SaaS Security Hardening** (`engine/zip.js`, `engine/xml.js`): ZIP-bomb protection (entry count, uncompressed size, and compression ratio caps) plus XML XXE/`DOCTYPE`/`ENTITY` rejection and 256 nesting-depth limit.
+
+### Fixed
+- Dark mode `Tracking: ON` badge contrast (`#450a0a`), white paper `color-scheme: light` rendering inside dark UI, singularized audit counts, and deduplicated Playground `AI Chat` / `Dark/Light` controls.
+- Full verification across 32 test suites (**1,183 passing, 0 failing**, `e2e` SKIP without Playwright).
+
+
+## 1.8.0 — 2026-12-03
+
+### Added
+- **Native `.doc` parser** (`lib/cfb-doc.js`): reads OLE2 → FIB → CLX piece table directly without LibreOffice or antiword.
+- **PDF layout render**: renders PDF pages via optional PyMuPDF and imports them with page breaks to preserve layout/tables/images.
+- **CRDT collaboration** (`lib/crdt.js`, `server/collab.js`): character-level RGA replica collaboration instead of last-write-wins.
+- **Spellcheck dictionary**: 370k English + 195k KBBI Indonesian entries with Indonesian affix stemming and per-word UI suggestions.
+- **Header & footer UI**, **version history & expiring share links** with audit log (`data/docs/audit.jsonl`), **server autosave** (3s idle), **side-by-side A/B translation**, **11 live feature switches**, **local drafts**, and ops scripts (`scripts/install-vendor.sh`, `scripts/backup.sh`).
+
 ## 1.7.0 — 2026-12-02
 
 ### Added
