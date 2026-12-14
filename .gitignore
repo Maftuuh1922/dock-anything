@@ -11,3 +11,6 @@ vendor/lo/
 vendor/antiword/
 vendor/*/*.so*
 vendor/
+
+__pycache__/
+*.pyc

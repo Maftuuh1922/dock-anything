@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DockAnything Standalone — Zero-Server Modern DOCX Editor</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #0f172a; font-family: "Inter", system-ui, -apple-system, sans-serif; color: #e2e8f0; }
+    .shell { display: flex; flex-direction: column; height: 100%; }
+    .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #020617; border-bottom: 1px solid #1e293b; font-size: 12.5px; }
+    .topbar strong { font-size: 13.5px; letter-spacing: -.01em; }
+    .pill { background: #1e293b; color: #93c5fd; border: 1px solid #334155; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .topbar .spacer { flex: 1; }
+    .topbar button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; font: 600 12px/1 inherit; cursor: pointer; }
+    .topbar button:hover { background: #334155; }
+    .stage { flex: 1; min-height: 0; padding: 10px; box-sizing: border-box; background: #f1f5f9; }
+    #editor { height: 100%; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <strong>DockAnything</strong>
+      <span class="pill">Zero-Server · Zero-Container · MIT · 122 KB gzip</span>
+      <span class="spacer"></span>
+      <button id="btn-sample" type="button">Load Rich Sample (Fields + Redlines + Watermark)</button>
+      <button id="btn-theme" type="button">Toggle Dark / Modern</button>
+      <button id="btn-md" type="button">Export Markdown</button>
+    </div>
+    <div class="stage">
+      <div id="editor"></div>
+    </div>
+  </div>
+
+  <!-- ONE single zero-dependency file — works from file://, CDN, Laravel, Django, Rails, Go, React, Vue -->
+  <script src="/dock-anything.standalone.js"></script>
+  <script>
+    var editor = DockAnythingEditor.mount('#editor', {
+      theme: 'modern',
+      documentMode: 'editing',
+      locale: 'en',
+      userName: 'Legal Reviewer',
+      fileName: 'Master-Services-Agreement.docx',
+    });
+
+    function seedRichSample() {
+      var blank = DockAnything.docx.createBlankDoc({
+        title: 'Master Services Agreement',
+        paragraphs: [
+          'PT Nusantara Teknologi',
+          'Payment terms are Net 60 days from invoice receipt.',
+          'Governing law is the Republic of Indonesia. Confidentiality survives termination for 3 years.',
+        ],
+        page: 'A4',
+      });
+      editor.loadDoc(blank, { fileName: 'Master-Services-Agreement.docx' });
+      var doc = editor.doc;
+      doc.fields.create({ blockId: doc.model.blocks[1].id, tag: 'client_name', alias: 'Client Name' });
+      doc.insert({
+        markdown: '## Pricing Schedule\n\n| Deliverable | Qty | Fee |\n| --- | --- | --- |\n| Core Engine License | 1 | $0 (MIT) |\n| Multi-Language SDK | 6 | Included |',
+      });
+      var tbl = doc.tables.list()[0];
+      if (tbl) doc.tables.applyStyle({ tableId: tbl.id, style: 'executive' });
+      var hit = doc.query.match({ select: { type: 'text', pattern: 'Net 60 days' }, require: 'first' });
+      if (hit.items[0]) doc.replace({ target: hit.items[0].target, text: 'Net 30 days', changeMode: 'tracked', author: 'Legal AI' });
+      doc.watermark.set({ text: 'DRAFT', color: '#94a3b8', opacity: 0.28, diagonal: true });
+      editor.setMode('suggesting');
+      editor.openInspector('changes');
+    }
+
+    document.getElementById('btn-sample').addEventListener('click', seedRichSample);
+    document.getElementById('btn-theme').addEventListener('click', function () {
+      var cur = document.getElementById('editor').getAttribute('data-dock-theme');
+      editor.setTheme(cur === 'dark' ? 'modern' : 'dark');
+    });
+    document.getElementById('btn-md').addEventListener('click', function () {
+      alert(editor.export({ format: 'markdown' }));
+    });
+
+    // Seed sample automatically so standalone preview is immediately rich
+    setTimeout(seedRichSample, 50);
+  </script>
+</body>
+</html>

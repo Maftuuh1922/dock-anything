@@ -1587,6 +1587,20 @@
           }
         } catch (e) { /* no proof — verify proceeds without provenance */ }
       }
+      var cmetaEntry = entries.get('dock/comments-meta.json');
+      if (cmetaEntry) {
+        try {
+          var cm = JSON.parse(new TextDecoder().decode(cmetaEntry.data));
+          if (cm && typeof cm === 'object') doc.commentThreads = cm;
+        } catch (e) { /* ignore malformed comment metadata */ }
+      }
+      var wmEntry = entries.get('dock/watermark.json');
+      if (wmEntry) {
+        try {
+          var wm = JSON.parse(new TextDecoder().decode(wmEntry.data));
+          if (wm && wm.text) doc.watermark = wm;
+        } catch (e) { /* ignore malformed watermark metadata */ }
+      }
 
       doc.blocks = parseBlockChildren(body.children, null, function (c) {
         doc.sectPr = X.serializeXml(c);
@@ -1926,13 +1940,29 @@
     // but only when the document actually carries proof — documents without
     // it serialize byte-identically to before. The part needs a content
     // type, so register the .json default when it is missing.
+    var needJsonCt = false;
     if (doc.proof && doc.proof.version === 1 && doc.proof.refs
         && typeof doc.proof.refs === 'object' && Object.keys(doc.proof.refs).length) {
       entries.set('dock/proof.json', new TextEncoder().encode(JSON.stringify(doc.proof)));
+      needJsonCt = true;
+    }
+    if (doc.commentThreads && typeof doc.commentThreads === 'object' && Object.keys(doc.commentThreads).length) {
+      entries.set('dock/comments-meta.json', new TextEncoder().encode(JSON.stringify(doc.commentThreads)));
+      needJsonCt = true;
+    } else {
+      entries.delete('dock/comments-meta.json');
+    }
+    if (doc.watermark && doc.watermark.text) {
+      entries.set('dock/watermark.json', new TextEncoder().encode(JSON.stringify(doc.watermark)));
+      needJsonCt = true;
+    } else {
+      entries.delete('dock/watermark.json');
+    }
+    if (needJsonCt) {
       var ctEntry = entries.get('[Content_Types].xml');
       if (ctEntry) {
         try {
-          var ct = new TextDecoder().decode(ctEntry.data);
+          var ct = new TextDecoder().decode(ctEntry.data || ctEntry);
           if (ct.indexOf('Extension="json"') === -1 && ct.indexOf('</Types>') !== -1) {
             ct = ct.replace('</Types>',
               '<Default Extension="json" ContentType="application/json"/></Types>');
@@ -2166,5 +2196,60 @@
     addImageMedia: addImageMedia,
     imageDataUrl: imageDataUrl,
     setHeaderFooter: setHeaderFooter,
+    createBlankDoc: function (opts) {
+      opts = opts || {};
+      var enc = new TextEncoder();
+      var ctXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '</Types>';
+      var rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        '</Relationships>';
+      var docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+      var blocks = [];
+      if (opts.title) {
+        blocks.push({ type: 'paragraph', id: nextId(), style: 'Title', runs: [{ text: String(opts.title) }], inlines: [] });
+      }
+      if (Array.isArray(opts.paragraphs) && opts.paragraphs.length) {
+        opts.paragraphs.forEach(function (text) {
+          blocks.push({ type: 'paragraph', id: nextId(), style: null, runs: [{ text: String(text) }], inlines: [] });
+        });
+      } else {
+        blocks.push({ type: 'paragraph', id: nextId(), style: null, runs: [{ text: '' }], inlines: [] });
+      }
+      var entries = new Map([
+        ['[Content_Types].xml', { data: enc.encode(ctXml) }],
+        ['_rels/.rels', { data: enc.encode(rootRels) }],
+        ['word/_rels/document.xml.rels', { data: enc.encode(docRels) }],
+        ['word/document.xml', { data: enc.encode('') }],
+      ]);
+      var doc = {
+        blocks: blocks,
+        sectPr: null,
+        page: parseSectPr(null),
+        numbering: { abstract: [], nums: {} },
+        rootAttrs: [
+          ['xmlns:w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'],
+          ['xmlns:r', RELS_NS],
+        ],
+        entries: entries,
+        rels: null,
+        headers: [],
+        footers: [],
+        footnotes: [],
+        comments: [],
+        toc: null,
+      };
+      if (opts.page === 'A4' || opts.page === 'a4') {
+        doc.page.width = 11906; doc.page.height = 16838; doc.page.edited = true;
+      }
+      ensureStyles(doc);
+      return doc;
+    },
   };
 })(globalThis.DockAnything = globalThis.DockAnything || {});

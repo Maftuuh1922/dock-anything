@@ -31,7 +31,12 @@
     "Dockerfile",
     "README.md",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "index.js",
+    "index.mjs",
+    "types/",
+    "sdk/",
+    "dist/dock-anything.standalone.js"
   ],
   "scripts": {
     "prepublishOnly": "node tests/npm-package.test.mjs",
@@ -40,7 +45,9 @@
     "resume": "node scripts/make-resume.mjs",
     "serve": "node server/http.js 8000",
     "mcp": "node server/mcp.js",
-    "test": "node tests/engine.test.mjs && node tests/import.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/board.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/embed.test.mjs && node tests/tenant.test.mjs && node tests/openapi.test.mjs && node tests/pdf.test.mjs && node tests/precedent.test.mjs && node tests/editor.test.mjs && node tests/images.test.mjs && node tests/ooxml-parts.test.mjs && node tests/fidelity.test.mjs && node tests/chat.test.mjs && node tests/ai-settings.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs && node tests/update.test.mjs && node tests/npm-package.test.mjs"
+    "test": "node tests/engine.test.mjs && node tests/import.test.mjs && node tests/mcp.test.mjs && node tests/api.test.mjs && node tests/cli.test.mjs && node tests/goal.test.mjs && node tests/negotiation.test.mjs && node tests/board.test.mjs && node tests/proof.test.mjs && node tests/bindings.test.mjs && node tests/evidence-report.test.mjs && node tests/index.test.mjs && node tests/embed.test.mjs && node tests/tenant.test.mjs && node tests/openapi.test.mjs && node tests/pdf.test.mjs && node tests/precedent.test.mjs && node tests/editor.test.mjs && node tests/images.test.mjs && node tests/ooxml-parts.test.mjs && node tests/fidelity.test.mjs && node tests/chat.test.mjs && node tests/ai-settings.test.mjs && node tests/e2e.test.mjs && node tests/site-assets.test.mjs && node tests/update.test.mjs && node tests/doc-api.test.mjs && node tests/multilang-rpc.test.mjs && node tests/npm-package.test.mjs",
+    "build:standalone": "node scripts/build-standalone.cjs",
+    "rpc": "node server/rpc.js"
   },
   "keywords": [
     "docx",
@@ -63,5 +70,17 @@
   ],
   "engines": {
     "node": ">=18"
+  },
+  "main": "index.js",
+  "types": "types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.mjs",
+      "require": "./index.js"
+    },
+    "./rpc": "./server/rpc.js",
+    "./standalone": "./dist/dock-anything.standalone.js",
+    "./embed": "./dist/dock-anything.embed.js"
   }
 }

@@ -18,7 +18,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 // --- load engine (browser-style globals) ------------------------------------
-for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js']) {
+for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'doc-api.js']) {
   // eslint-disable-next-line no-new-func
   new Function(require('node:fs').readFileSync(path.join(__dirname, '..', 'engine', f), 'utf8'))();
 }
@@ -508,6 +508,21 @@ const TOOLS = [
       required: ['file'],
     },
   },
+  {
+    name: 'dock_doc_api',
+    description: 'Invoke the canonical SuperDoc-class Document API on an open DOCX (Query -> Target -> Mutate -> Receipt, modes editing/suggesting/viewing, per-change trackChanges.decide, threaded comments, OOXML Content Control fields + locking, tables & styles, bookmarks, watermarks, atomic mutation plans, grouped undo/redo).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Open document id returned by dock_open or dock_generate' },
+        op: { type: 'string', description: 'Document API operation, e.g. query.match, replace, insert, delete, setMode, trackChanges.list, trackChanges.decide, comments.list, comments.add, comments.reply, comments.resolve, fields.list, fields.create, fields.set, fields.lock, tables.list, tables.setCell, tables.addRow, tables.applyStyle, bookmarks.list, bookmarks.add, watermark.get, watermark.set, watermark.remove, plan, applyPlan, stats, export.markdown' },
+        args: { type: 'object', description: 'Operation-specific arguments object' },
+        mode: { type: 'string', enum: ['editing', 'suggesting', 'viewing'], description: 'Optional initial/override document mode' },
+        author: { type: 'string', description: 'Optional author attribution for tracked changes and comments' },
+      },
+      required: ['id', 'op'],
+    },
+  },
 ];
 
 // --- tool execution ----------------------------------------------------------
@@ -904,6 +919,72 @@ async function callTool(name, args) {
         file: path.relative(WORKSPACE, abs),
         tool: 'dock_refresh',
       };
+    }
+    case 'dock_doc_api': {
+      const entry = open.get(args.id);
+      if (!entry) throw new Error('unknown document id: ' + args.id);
+      if (!args.op || typeof args.op !== 'string') throw new Error('dock_doc_api requires { id, op }');
+      if (!entry.apiSession) {
+        entry.apiSession = DK.api.wrap(entry.doc, {
+          mode: args.mode || 'editing',
+          author: args.author || 'DockAnything',
+        });
+      }
+      const s = entry.apiSession;
+      if (args.mode && args.op !== 'setMode') s.setMode(args.mode);
+      if (args.author) s.setAuthor(args.author);
+      const a = args.args || {};
+      const op = args.op;
+      const beforeRev = s.revision;
+      let res;
+      if (op === 'stats') res = s.stats();
+      else if (op === 'setMode') res = s.setMode(a.mode || args.mode);
+      else if (op === 'query.match') res = s.query.match(a);
+      else if (op === 'replace') res = s.replace(a);
+      else if (op === 'insert') res = s.insert(a);
+      else if (op === 'delete') res = s.delete(a);
+      else if (op === 'format') res = s.format(a);
+      else if (op === 'plan') res = s.plan(a.operations || a.ops || []);
+      else if (op === 'applyPlan') res = s.applyPlan(a.operations || a.ops || []);
+      else if (op === 'trackChanges.list') res = { changes: s.trackChanges.list() };
+      else if (op === 'trackChanges.get') res = s.trackChanges.get(a.changeId || a.id);
+      else if (op === 'trackChanges.decide') res = s.trackChanges.decide(a);
+      else if (op === 'trackChanges.acceptAll') res = s.trackChanges.acceptAll();
+      else if (op === 'trackChanges.rejectAll') res = s.trackChanges.rejectAll();
+      else if (op === 'comments.list') res = { comments: s.comments.list(a) };
+      else if (op === 'comments.add') res = s.comments.add(a);
+      else if (op === 'comments.reply') res = s.comments.reply(a);
+      else if (op === 'comments.resolve') res = s.comments.resolve(a);
+      else if (op === 'comments.delete') res = s.comments.delete(a);
+      else if (op === 'fields.list') res = { fields: s.fields.list() };
+      else if (op === 'fields.get') res = s.fields.get(a.tag);
+      else if (op === 'fields.set') res = s.fields.set(a.tag, a.value, a);
+      else if (op === 'fields.create') res = s.fields.create(a);
+      else if (op === 'fields.lock') res = s.fields.lock(a.tag, a.lock);
+      else if (op === 'tables.list') res = { tables: s.tables.list() };
+      else if (op === 'tables.getCell') res = s.tables.getCell(a);
+      else if (op === 'tables.setCell') res = s.tables.setCell(a);
+      else if (op === 'tables.addRow') res = s.tables.addRow(a);
+      else if (op === 'tables.deleteRow') res = s.tables.deleteRow(a);
+      else if (op === 'tables.addColumn') res = s.tables.addColumn(a);
+      else if (op === 'tables.deleteColumn') res = s.tables.deleteColumn(a);
+      else if (op === 'tables.applyStyle') res = s.tables.applyStyle(a);
+      else if (op === 'bookmarks.list') res = { bookmarks: s.bookmarks.list() };
+      else if (op === 'bookmarks.add') res = s.bookmarks.add(a);
+      else if (op === 'bookmarks.remove') res = s.bookmarks.remove(a);
+      else if (op === 'watermark.get') res = { watermark: s.watermark.get() };
+      else if (op === 'watermark.set') res = s.watermark.set(a);
+      else if (op === 'watermark.remove') res = s.watermark.remove();
+      else if (op === 'history.undo') res = s.history.undo();
+      else if (op === 'history.redo') res = s.history.redo();
+      else if (op === 'history.status') res = s.history.status();
+      else if (op === 'export.markdown') res = { markdown: s.export.toMarkdown() };
+      else if (op === 'export.html') res = { html: s.export.toHtml() };
+      else if (op === 'export.text') res = { text: s.export.toText() };
+      else if (op === 'export.json') res = s.export.toJson();
+      else throw new Error('unknown dock_doc_api op: ' + op);
+      if (s.revision !== beforeRev) entry.dirty = true;
+      return res;
     }
     case 'dock_list': {
       const dir = path.resolve(WORKSPACE, args.dir || '.');

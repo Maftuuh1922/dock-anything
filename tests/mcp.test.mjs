@@ -153,8 +153,8 @@ try {
     'dock_insert_table', 'dock_set_page', 'dock_image_insert',
     'dock_header_set', 'dock_footer_set', 'dock_footnote_add', 'dock_comment_add',
     'dock_toc_update',
-    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh', 'dock_import'];
-  check('tools/list has all 27 tools',
+    'dock_negotiate', 'dock_chat', 'dock_board', 'dock_bind', 'dock_refresh', 'dock_import', 'dock_doc_api'];
+  check('tools/list has all 28 tools',
     toolNames.length === expected.length && expected.every((t) => toolNames.includes(t)),
     `${toolNames.length} tools`);
   const openSchema = list.result.tools.find((t) => t.name === 'dock_open').inputSchema;
@@ -837,6 +837,19 @@ print('image inserted via MCP: drawing + rel + alt + identical media bytes')
     } finally {
       child2.kill('SIGTERM');
     }
+  }
+
+  // 12g. dock_doc_api (SuperDoc-class Document API over MCP)
+  {
+    const openedApi = await tool('dock_open', { file: 'sample.docx' });
+    const modeRes = await tool('dock_doc_api', { id: openedApi.id, op: 'setMode', args: { mode: 'suggesting' } });
+    check('dock_doc_api setMode suggesting', modeRes.mode === 'suggesting', JSON.stringify(modeRes));
+    const statsRes = await tool('dock_doc_api', { id: openedApi.id, op: 'stats' });
+    check('dock_doc_api stats reports blocks & mode', statsRes.mode === 'suggesting' && statsRes.blocks > 0, JSON.stringify(statsRes));
+    const wmRes = await tool('dock_doc_api', { id: openedApi.id, op: 'watermark.set', args: { text: 'MCP DRAFT' } });
+    check('dock_doc_api watermark.set succeeds', wmRes.ok === true && wmRes.watermark.text === 'MCP DRAFT', JSON.stringify(wmRes));
+    const wmGet = await tool('dock_doc_api', { id: openedApi.id, op: 'watermark.get' });
+    check('dock_doc_api watermark.get returns set watermark', wmGet.watermark && wmGet.watermark.text === 'MCP DRAFT', JSON.stringify(wmGet));
   }
 
   // 13. server still alive after all of the above

@@ -430,6 +430,13 @@ async function main() {
     return;
   }
 
+  if (cmd === 'rpc') {
+    const ws = process.argv[3] && !process.argv[3].startsWith('-') ? path.resolve(process.argv[3]) : (process.env.DOCK_WORKSPACE || null);
+    const { runStdio } = require(path.join(ROOT, 'server', 'rpc.js'));
+    runStdio({ workspace: ws });
+    return;
+  }
+
   if (cmd === 'build') {
     if (dryRun('build the landing page into docs/ (or --out)')) return;
     const out = path.resolve(arg('--out', process.argv[3] || path.join(ROOT, 'docs')));

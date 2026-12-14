@@ -1057,6 +1057,33 @@ async function handle(req, res, url) {
     return true;
   }
 
+  if (req.method === 'GET' && route === '/api/v1/doc-api/methods') {
+    const RPC = require('./rpc');
+    json(res, 200, { ok: true, methods: RPC.METHODS });
+    return true;
+  }
+
+  if (req.method === 'POST' && route === '/api/v1/doc-api') {
+    let body;
+    try { body = parseJsonBody(await readBody(req)); } catch (e) { return fail(res, 400, e.message), true; }
+    const RPC = require('./rpc');
+    if (!globalThis.__dockHttpRpc) globalThis.__dockHttpRpc = new Map();
+    const wsKey = req.dockWorkspace || process.env.DOCK_WORKSPACE || process.cwd();
+    let rpc = globalThis.__dockHttpRpc.get(wsKey);
+    if (!rpc) {
+      rpc = RPC.createDispatcher({ workspace: wsKey });
+      globalThis.__dockHttpRpc.set(wsKey, rpc);
+    }
+    const resp = await rpc.handleRequest({
+      jsonrpc: '2.0',
+      id: body.id !== undefined ? body.id : 1,
+      method: body.method,
+      params: body.params || {},
+    });
+    json(res, resp.error ? (resp.error.code === -32601 ? 404 : 422) : 200, resp);
+    return true;
+  }
+
   fail(res, 404, 'unknown API route: ' + req.method + ' ' + p);
   return true;
 }

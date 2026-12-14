@@ -1,0 +1,6 @@
+[package]
+name = "dock-anything-sdk"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+description = "Zero-dependency, container-free Rust SDK for DockAnything DOCX engine"

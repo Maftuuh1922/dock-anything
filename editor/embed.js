@@ -116,7 +116,7 @@
     if (!CE || !HE || typeof CE.define !== 'function') return false;
     if (CE.get && CE.get(TAG)) return true;
     var El = class extends HE {
-      static get observedAttributes() { return ['api', 'file', 'key', 'width', 'height']; }
+      static get observedAttributes() { return ['api', 'file', 'key', 'width', 'height', 'standalone', 'theme', 'mode', 'locale', 'src']; }
 
       _readOpts() {
         var self = this;
@@ -124,11 +124,30 @@
           var v = self.getAttribute(n);
           return v === null || v === undefined ? undefined : v;
         };
-        return { api: g('api'), file: g('file'), key: g('key'), width: g('width'), height: g('height') };
+        return { api: g('api'), file: g('file'), key: g('key'), width: g('width'), height: g('height'), standalone: self.hasAttribute('standalone'), theme: g('theme'), mode: g('mode'), locale: g('locale'), src: g('src') };
       }
 
       _render() {
         var opts = this._readOpts();
+        if (opts.standalone && global.DockAnythingEditor && typeof global.DockAnythingEditor.mount === 'function') {
+          this.style.display = 'block';
+          this.style.width = cssSize(opts.width, '100%');
+          this.style.height = cssSize(opts.height, '640px');
+          if (!this._mountedStandalone) {
+            this._mountedStandalone = true;
+            this._editor = global.DockAnythingEditor.mount(this, {
+              src: opts.src || null,
+              theme: opts.theme || 'modern',
+              documentMode: opts.mode || 'editing',
+              locale: opts.locale || 'en',
+            });
+            this.setAttribute('data-dock-embed', 'standalone');
+          } else if (this._editor) {
+            if (opts.theme && this._editor.setTheme) this._editor.setTheme(opts.theme);
+            if (opts.mode && this._editor.setMode) this._editor.setMode(opts.mode);
+          }
+          return;
+        }
         var src = editorUrl(opts.api, opts);
         var root = this.shadowRoot || this.attachShadow({ mode: 'open' });
         var frame = root.querySelector ? root.querySelector('iframe') : null;

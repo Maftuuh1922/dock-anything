@@ -106,21 +106,59 @@ function viaChrome(html) {
   });
 }
 
+function viaChromePng(html) {
+  return new Promise((resolve, reject) => {
+    const chrome = findChrome();
+    if (!chrome) {
+      const err = new Error('no Chrome/Chromium found for PNG export (set DOCK_CHROME or install playwright-core)');
+      err.code = 'NO_CHROME';
+      reject(err);
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-png-'));
+    const htmlPath = path.join(dir, 'document.html');
+    const pngPath = path.join(dir, 'document.png');
+    const profile = path.join(dir, 'profile');
+    fs.writeFileSync(htmlPath, html);
+    const args = [
+      '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+      '--no-first-run', '--user-data-dir=' + profile,
+      '--window-size=900,1200', '--hide-scrollbars',
+      '--screenshot=' + pngPath,
+      'file://' + htmlPath,
+    ];
+    execFile(chrome, args, { timeout: 25000, killSignal: 'SIGKILL' }, (err) => {
+      const cleanup = () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ } };
+      if (!fs.existsSync(pngPath)) { cleanup(); reject(new Error('chrome screenshot failed: ' + (err ? err.message : 'no output'))); return; }
+      try {
+        const bytes = fs.readFileSync(pngPath);
+        cleanup();
+        if (bytes.subarray(1, 4).toString() !== 'PNG') { reject(new Error('chrome produced no PNG')); return; }
+        resolve(bytes);
+      } catch (e) { cleanup(); reject(e); }
+    });
+  });
+}
+
 /** Rasterise the HTML render to a PNG (whole page), through the same browser. */
 async function htmlToPng(html) {
   const chromium = loadPlaywright();
-  if (!chromium) throw Object.assign(new Error('no browser for PNG export (set DOCK_CHROME or install playwright-core)'), { code: 'NO_CHROME' });
-  const launchOpts = { args: ['--no-sandbox', '--disable-dev-shm-usage'] };
-  const exe = findChrome();
-  if (exe) launchOpts.executablePath = exe;
-  const browser = await chromium.launch(launchOpts);
-  try {
-    const page = await browser.newPage({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 2 });
-    await page.setContent(html, { waitUntil: 'load' });
-    return await page.screenshot({ type: 'png', fullPage: true });
-  } finally {
-    await browser.close();
+  if (chromium) {
+    try {
+      const launchOpts = { args: ['--no-sandbox', '--disable-dev-shm-usage'] };
+      const exe = findChrome();
+      if (exe) launchOpts.executablePath = exe;
+      const browser = await chromium.launch(launchOpts);
+      try {
+        const page = await browser.newPage({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 2 });
+        await page.setContent(html, { waitUntil: 'load' });
+        return await page.screenshot({ type: 'png', fullPage: true });
+      } finally {
+        await browser.close();
+      }
+    } catch (e) { /* fall through to raw chrome */ }
   }
+  return viaChromePng(html);
 }
 
 async function htmlToPdf(html, opts) {

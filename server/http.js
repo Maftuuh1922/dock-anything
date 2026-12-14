@@ -31,12 +31,16 @@ const SAMPLE = SAMPLE_CANDIDATES.find((p) => fs.existsSync(p));
 
 const STATIC = {
   '/': { file: path.join(ROOT, 'demo', 'index.html'), type: 'text/html; charset=utf-8' },
+  '/standalone': { file: path.join(ROOT, 'demo', 'standalone.html'), type: 'text/html; charset=utf-8' },
+  '/standalone.html': { file: path.join(ROOT, 'demo', 'standalone.html'), type: 'text/html; charset=utf-8' },
   '/dock-anything.js': { file: path.join(ROOT, 'editor', 'dock-anything.js'), type: 'application/javascript; charset=utf-8' },
   '/dock-anything.embed.js': { file: path.join(ROOT, 'dist', 'dock-anything.embed.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/zip.js': { file: path.join(ROOT, 'engine', 'zip.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/xml.js': { file: path.join(ROOT, 'engine', 'xml.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/docx.js': { file: path.join(ROOT, 'engine', 'docx.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/ops.js': { file: path.join(ROOT, 'engine', 'ops.js'), type: 'application/javascript; charset=utf-8' },
+  '/engine/doc-api.js': { file: path.join(ROOT, 'engine', 'doc-api.js'), type: 'application/javascript; charset=utf-8' },
+  '/dock-anything.standalone.js': { file: path.join(ROOT, 'dist', 'dock-anything.standalone.js'), type: 'application/javascript; charset=utf-8' },
 };
 
 function send(res, code, body, ctype) {
@@ -55,12 +59,24 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const route = `${req.method} ${url.pathname}`;
 
-  if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/v1/docs') && !url.pathname.startsWith('/api/v1/share/')) {
+  const isDocsStoreRoute =
+    route === 'POST /api/v1/docs' ||
+    /^\/api\/v1\/docs\/[a-z0-9]{8,40}$/i.test(url.pathname) ||
+    /^\/api\/v1\/docs\/[a-z0-9]{8,40}\/(meta|share)$/i.test(url.pathname) ||
+    (req.method === 'GET' && /^\/api\/v1\/docs\/[a-z0-9]{8,40}\/versions(?:\/\d+)?$/i.test(url.pathname) && !!DOCS.meta(url.pathname.split('/')[4])) ||
+    url.pathname.startsWith('/api/v1/share/');
+  if (url.pathname.startsWith('/api/') && !isDocsStoreRoute) {
     api.handle(req, res, url).catch((err) => {
       if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: false, error: err.message }));
     });
     return;
+  }
+
+  if (route === 'GET /standalone' || route === 'GET /standalone.html') {
+    const f = STATIC['/standalone'];
+    if (!fs.existsSync(f.file)) return sendJson(res, 404, { ok: false, error: 'demo/standalone.html missing' });
+    return send(res, 200, fs.readFileSync(f.file), f.type);
   }
 
   if (route === 'GET /' || route === 'GET /index.html') {
@@ -69,7 +85,7 @@ const server = http.createServer((req, res) => {
     return send(res, 200, fs.readFileSync(f.file), f.type);
   }
 
-  if (route.startsWith('GET /engine/') || route === 'GET /dock-anything.js' || route === 'GET /dock-anything.embed.js') {
+  if (route.startsWith('GET /engine/') || route === 'GET /dock-anything.js' || route === 'GET /dock-anything.embed.js' || route === 'GET /dock-anything.standalone.js') {
     const f = STATIC[url.pathname];
     if (!f || !fs.existsSync(f.file)) return sendJson(res, 404, { ok: false, error: 'not found: ' + url.pathname });
     return send(res, 200, fs.readFileSync(f.file), f.type);

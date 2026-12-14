@@ -20,7 +20,12 @@ engine/docx.js            document.xml ⇄ model, numbering part, page setup
 engine/ops.js             text + Word-level operations
 editor/dock-anything.js   Word-style editor widget (ribbon, pages, status bar)
 editor/embed.js           one-line embed: <dock-anything-editor> web component
-server/mcp.js             MCP server (JSON-RPC over stdio, 26 tools)
+engine/doc-api.js         Canonical Document API (Query -> Target -> Mutate -> Receipt)
+server/rpc.js             Container-free JSON-RPC 2.0 engine bridge (`dock rpc`)
+index.js / index.mjs      Headless Node/TS SDK + AI Agent Toolkit
+sdk/                      Zero-dependency SDKs: Python, Ruby, Java, PHP, Go, Rust
+dist/dock-anything.standalone.js  Single-file zero-server browser editor (122.7 KB gzip)
+server/mcp.js             MCP server (JSON-RPC over stdio, 28 tools)
 server/http.js            reference HTTP server + demo
 lib/goal.js               goal loop: generate → verify → fix → verify
 lib/proof.js              proof chain: provenance for numbers and clauses
@@ -36,6 +41,86 @@ server/chat.js            AI chat while editing (provider or local mode)
 examples/clients/         minimal API clients: JS, Python, PHP, Go, cURL
 demo/index.html           self-contained demo page
 ```
+
+## Modern SuperDoc Alternative — Zero Containers, Any Language
+
+DockAnything delivers a full SuperDoc-class OOXML Document API and modern browser DOCX editor with **zero runtime dependencies, zero Docker containers, MIT license**, and **first-class zero-dependency SDKs for every major language**:
+
+| Capability | DockAnything | Typical Heavy / Containerized Editors |
+|---|---|---|
+| **Runtime dependencies** | **0** (Node >= 18 stdlib only) | Hundreds of npm / native / LibreOffice deps |
+| **Container / Docker required** | **No** — runs locally, serverless, or in-browser | Often requires Docker / remote sidecar |
+| **Standalone Browser Bundle** | **122.7 KB gzip** single JS file, zero server | Multi-MB bundles or mandatory backend |
+| **Document API** | Canonical `Query -> Target -> Mutate -> Receipt` with revision conflict protection | Proprietary / JS-only |
+| **Editing Modes** | `editing` · `suggesting` (auto-tracked) · `viewing` (read-only) | Paid / gated tiers |
+| **Tracked Changes** | Native `w:ins`/`w:del`, per-change Accept/Reject + bulk | Supported |
+| **Threaded Comments & Content Controls** | Threaded reply/resolve + OOXML `<w:sdt>` fields with lock enforcement | Supported |
+| **Multi-Language SDKs** | **Node/TS, Python, Ruby, Java, PHP, Go, Rust** (stdlib-only via `dock rpc` stdio or HTTP) | JS/TS only or REST-only |
+| **License** | **MIT** | AGPL / Commercial |
+
+### 1. Zero-Server Browser Editor (1 Script Tag)
+
+Drop one file into any HTML, React, Vue, Svelte, Laravel, Django, Rails, Go, or Java page — opens, edits, tracks changes, fills fields, watermarks, and exports real `.docx` entirely in the browser:
+
+```html
+<script src="/dock-anything.standalone.js"></script>
+<dock-anything-editor
+  standalone
+  theme="modern"
+  mode="suggesting"
+  author="Legal Counsel"
+  src="/contract.docx">
+</dock-anything-editor>
+```
+
+Modern UI includes **Modern / Dark / Classic themes**, **3 modes** (`editing` / `suggesting` / `viewing`), **horizontal page ruler**, **floating selection toolbar**, **per-change Review Drawer**, **live Content Controls (SDT Fields) panel**, and **Watermark modal + diagonal page overlay**. Try `demo/standalone.html` (or `GET /standalone`).
+
+### 2. Headless Node.js / TypeScript SDK & AI Agent Toolkit
+
+```js
+import { DockClient, createAgentToolkit } from 'dock-anything';
+
+const client = new DockClient({ author: 'Legal AI' });
+const doc = await client.open('contract.docx', { mode: 'suggesting' });
+
+// Canonical Query -> Target -> Mutate -> Receipt
+const hit = doc.query.match({ type: 'text', pattern: '60 days' }, { require: 'first' });
+const receipt = doc.replace({ target: hit.items[0].target, text: '30 days' });
+// Stale targets throw STALE_TARGET automatically; receipt records revision & changeMode
+
+// Per-change tracked changes, threaded comments, SDT fields, tables, watermarks, redline compare
+doc.fields.create({ blockId: doc.model.blocks[0].id, tag: 'client_name', alias: 'Client' });
+doc.fields.set('client_name', 'PT Nusantara Digital');
+doc.fields.lock('client_name', 'sdtContentLocked');
+doc.watermark.set({ text: 'CONFIDENTIAL' });
+await doc.save({ out: 'contract-redlined.docx' });
+
+// Ready-to-use tool definitions for OpenAI, Anthropic, Vercel AI SDK, or generic agents
+const kit = createAgentToolkit(doc, { enforceChangeMode: 'tracked' });
+const openAiTools = kit.toOpenAI();
+```
+
+### 3. Any Programming Language — Zero Containers (`dock rpc` stdio or HTTP)
+
+Every language SDK in `sdk/` uses **only that language's standard library** (zero pip/gem/composer/jar/cargo deps) and communicates with `dock rpc` over stdin/stdout (no Docker, no open port) or optionally over HTTP `POST /api/v1/doc-api`:
+
+- **Python 3** (`sdk/python/dock_anything.py`):
+  ```python
+  from dock_anything import DockClient
+  with DockClient(author="Python Legal") as client:
+      doc = client.open("contract.docx", mode="suggesting")
+      hit = doc.query_match({"type": "text", "pattern": "60 days"}, require="first")
+      doc.replace(hit["items"][0]["target"], "30 days")
+      doc.set_watermark("CONFIDENTIAL")
+      doc.save("contract-redlined.docx")
+  ```
+- **Ruby 3+** (`sdk/ruby/dock_anything.rb`): `DockAnything::Client.open { |c| ... }`
+- **Java 11+** (`sdk/java/DockAnything.java`): `try (DockAnything.Client c = DockAnything.connect()) { ... }`
+- **PHP 8+** (`sdk/php/DockAnything.php`): `$client = new DockClient();`
+- **Go** (`sdk/go/dockanything.go`): `client, _ := dockanything.Connect("")`
+- **Rust** (`sdk/rust/src/lib.rs`): `DockClient::connect()`
+
+---
 
 ## Install
 
