@@ -67,6 +67,11 @@
         continue;
       }
       if (str.startsWith('<!', lt)) {
+        if (/^<!(?:DOCTYPE|ENTITY)\b/i.test(str.slice(lt, lt + 24))) {
+          var xxeErr = new Error('xml security: DOCTYPE / ENTITY declarations are forbidden (XXE protection)');
+          xxeErr.code = 'XML_SECURITY';
+          throw xxeErr;
+        }
         // DOCTYPE with possible internal subset [...]
         var j = lt + 2, depth = 0;
         while (j < len) {
@@ -133,7 +138,14 @@
 
       var node = { type: 'el', name: name, attrs: attrs, children: [] };
       stack[stack.length - 1].children.push(node);
-      if (!selfClose) stack.push(node);
+      if (!selfClose) {
+        if (stack.length >= 256) {
+          var depErr = new Error('xml security: element nesting depth exceeds 256');
+          depErr.code = 'XML_SECURITY';
+          throw depErr;
+        }
+        stack.push(node);
+      }
       i = q;
     }
 

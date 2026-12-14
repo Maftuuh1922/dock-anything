@@ -52,6 +52,10 @@ module DockAnything
     def set_watermark(text:, color: '#cbd5e1', opacity: 0.35) = call('doc.watermark.set', text: text, color: color, opacity: opacity)
     def export_text = call('doc.export', format: 'text')['content']
     def export_markdown = call('doc.export', format: 'markdown')['content']
+    def render_template(data:, keep_unresolved: false) = call('doc.renderTemplate', data: data, keepUnresolved: keep_unresolved)
+    def seal_sign(signer: nil, note: nil) = call('doc.seal.sign', { signer: signer, note: note }.compact)
+    def seal_verify(public_key_pem: nil) = call('doc.seal.verify', { publicKeyPem: public_key_pem }.compact)
+    def export_pdf = call('doc.export', format: 'pdf')['bytesBase64'].unpack1('m')
     def export_docx = call('doc.export', format: 'docx')['bytesBase64'].unpack1('m')
     def save(out:) = call('doc.save', out: File.expand_path(out))
     def close = call('doc.close')
@@ -115,6 +119,13 @@ module DockAnything
     private
 
     def default_command
+      env_bin = ENV['DOCK_BIN']
+      return [env_bin] if env_bin && !env_bin.empty? && File.exist?(env_bin)
+
+      native_name = Gem.win_platform? ? 'dock-rpc.exe' : 'dock-rpc'
+      sea_bin = File.expand_path("../../dist/#{native_name}", __dir__)
+      return [sea_bin] if File.exist?(sea_bin) && File.executable?(sea_bin)
+
       repo_bin = File.expand_path('../../bin/dock.js', __dir__)
       return ['node', repo_bin, 'rpc'] if File.exist?(repo_bin)
 

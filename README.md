@@ -20,7 +20,10 @@ engine/docx.js            document.xml ⇄ model, numbering part, page setup
 engine/ops.js             text + Word-level operations
 editor/dock-anything.js   Word-style editor widget (ribbon, pages, status bar)
 editor/embed.js           one-line embed: <dock-anything-editor> web component
-engine/doc-api.js         Canonical Document API (Query -> Target -> Mutate -> Receipt)
+engine/doc-api.js         Canonical Document API (Query -> Target -> Mutate -> Receipt, Mail-Merge, Crypto Seal)
+engine/pdf-writer.js      Pure-JS zero-dependency native PDF 1.4 generator (Browser, Node, SEA binary, all SDKs)
+wrappers/                 Zero-dependency React, Vue 3, and Svelte editor wrappers
+scripts/build-binary.cjs  Node SEA native single-executable compiler (`dist/dock-rpc`)
 server/rpc.js             Container-free JSON-RPC 2.0 engine bridge (`dock rpc`)
 index.js / index.mjs      Headless Node/TS SDK + AI Agent Toolkit
 sdk/                      Zero-dependency SDKs: Python, Ruby, Java, PHP, Go, Rust
@@ -40,6 +43,47 @@ lib/pdf.js                optional PDF export via an external renderer
 server/chat.js            AI chat while editing (provider or local mode)
 examples/clients/         minimal API clients: JS, Python, PHP, Go, cURL
 demo/index.html           self-contained demo page
+```
+
+
+## Enterprise Capabilities (Zero-Container, Zero-Dependency, MIT)
+
+| Capability | DockAnything | External Runtime Needed |
+| --- | --- | --- |
+| **Pure-JS Native PDF Export** | `doc.export.toPdf()` / `editor.exportPdf()` — direct OOXML -> PDF 1.4 with pagination, styled tables, watermarks, signatures & seal footer | **None** (runs offline in browser, Node, SEA binary, Python/Ruby/Java/PHP/Go/Rust) |
+| **Enterprise Mail-Merge Template Engine** | `doc.renderTemplate(data)` — `{{client.name}}`, table row loops `{{#each items}}...{{/each}}`, block loops, `{{#if}}` / `{{#unless}}` | **None** |
+| **Tamper-Evident Cryptographic Seal** | `doc.seal.sign()` & `doc.seal.verify()` — pure-JS SHA-256 + Ed25519 digital signature persisted in `dock/audit-seal.json` | **None** |
+| **SaaS Security Hardening** | Built-in ZIP-bomb guards (entry count/size/ratio caps) + XML XXE/`DOCTYPE`/`ENTITY` rejection + 256 nesting-depth cap | **None** |
+| **5 Interactive OOXML SDT Widgets** | Text, Checkbox, Dropdown, Date Picker, and Signature Block (draw/cursive modal) with round-trip OOXML fidelity | **None** |
+| **Native Single-Executable Binary** | `npm run build:binary` -> `dist/dock-rpc` auto-detected via `DOCK_BIN` across all 6 SDKs | **Zero Node.js required** |
+| **Framework Wrappers** | `dock-anything/react`, `dock-anything/vue`, `dock-anything/svelte`, plus `<dock-anything-editor standalone>` | **Zero npm dependencies** |
+
+### Quick Example: Mail-Merge -> Cryptographic Seal -> Pure-JS PDF
+
+```js
+const { DockClient } = require('dock-anything');
+
+const client = await new DockClient({ author: 'Legal Ops' }).connect();
+const doc = await client.open('contract-template.docx');
+
+// 1. Enterprise Mail-Merge (nested paths, table row loops, conditionals)
+doc.renderTemplate({
+  client: { name: 'PT Nusantara Teknologi', city: 'Jakarta' },
+  includeWarranty: true,
+  items: [
+    { name: 'Core Engine License', qty: 1, fee: '$0 (MIT)' },
+    { name: 'Multi-Language SDK', qty: 6, fee: 'Included' },
+  ],
+});
+
+// 2. Cryptographic Tamper-Evident Audit Seal (Ed25519 + SHA-256)
+doc.seal.sign({ signer: 'General Counsel', note: 'Final Executed Copy' });
+console.log(doc.seal.verify()); // { valid: true, intact: true, signatureValid: true, ... }
+
+// 3. Export Pure-JS Native PDF (zero Chromium, zero LibreOffice, zero Docker)
+const pdfBytes = doc.export.toPdf({ title: 'Executed Agreement' });
+require('node:fs').writeFileSync('executed.pdf', pdfBytes);
+await doc.save('executed.docx');
 ```
 
 ## Modern SuperDoc Alternative — Zero Containers, Any Language

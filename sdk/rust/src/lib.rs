@@ -29,6 +29,15 @@ impl DockClient {
     }
 
     pub fn new() -> io::Result<Self> {
+        if let Ok(env_bin) = std::env::var("DOCK_BIN") {
+            if !env_bin.is_empty() && std::path::Path::new(&env_bin).exists() {
+                return Self::spawn(&env_bin, &[]);
+            }
+        }
+        let sea_bin = if cfg!(windows) { "dist/dock-rpc.exe" } else { "dist/dock-rpc" };
+        if std::path::Path::new(sea_bin).exists() {
+            return Self::spawn(sea_bin, &[]);
+        }
         Self::spawn("dock", &["rpc"])
     }
 

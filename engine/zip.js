@@ -73,7 +73,16 @@
     }
     if (eocd < 0) throw new Error('zip: end-of-central-directory not found');
 
+    var MAX_ENTRIES = 10000;
+    var MAX_ENTRY_BYTES = 50 * 1024 * 1024;
+    var MAX_TOTAL_BYTES = 150 * 1024 * 1024;
+    var totalDecompressed = 0;
     var total = u16(view, eocd + 10);
+    if (total > MAX_ENTRIES) {
+      var eCnt = new Error('zip security: entry count ' + total + ' exceeds limit ' + MAX_ENTRIES);
+      eCnt.code = 'ZIP_BOMB';
+      throw eCnt;
+    }
     var cdOffset = u32(view, eocd + 16);
     var entries = new Map();
     var dec = new TextDecoder('utf-8');
@@ -86,6 +95,17 @@
       var flags = u16(view, pos + 8);
       var method = u16(view, pos + 10);
       var compSize = u32(view, pos + 20);
+      var uncompSize = u32(view, pos + 24);
+      if (uncompSize > MAX_ENTRY_BYTES) {
+        var eBig = new Error('zip security: entry exceeds max decompressed size (' + uncompSize + ' bytes)');
+        eBig.code = 'ZIP_BOMB';
+        throw eBig;
+      }
+      if (uncompSize > 1024 * 1024 && compSize > 0 && (uncompSize / compSize) > 150) {
+        var eRat = new Error('zip security: suspicious compression ratio (' + Math.round(uncompSize / compSize) + ':1)');
+        eRat.code = 'ZIP_BOMB';
+        throw eRat;
+      }
       var nameLen = u16(view, pos + 28);
       var extraLen = u16(view, pos + 30);
       var commentLen = u16(view, pos + 32);
@@ -109,6 +129,17 @@
       else if (method === 8) data = await inflateRaw(comp);
       else throw new Error('zip: unsupported compression method ' + method + ' for ' + name);
       void flags;
+      if (data.length > MAX_ENTRY_BYTES || (totalDecompressed + data.length) > MAX_TOTAL_BYTES) {
+        var eTot = new Error('zip security: total decompressed size exceeds limit');
+        eTot.code = 'ZIP_BOMB';
+        throw eTot;
+      }
+      if (data.length > 1024 * 1024 && compSize > 0 && (data.length / compSize) > 150) {
+        var eRat2 = new Error('zip security: decompressed ratio exceeds 150:1');
+        eRat2.code = 'ZIP_BOMB';
+        throw eRat2;
+      }
+      totalDecompressed += data.length;
       entries.set(name, { method: method, data: data });
     }
     return entries;

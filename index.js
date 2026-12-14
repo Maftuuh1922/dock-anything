@@ -20,7 +20,7 @@ const ROOT = __dirname;
 
 function loadEngine() {
   if (!globalThis.DockAnything || !globalThis.DockAnything.api) {
-    for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'doc-api.js']) {
+    for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'pdf-writer.js', 'doc-api.js']) {
       // eslint-disable-next-line no-new-func
       new Function(fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8'))();
     }
@@ -48,6 +48,7 @@ class DockDocument {
   get bookmarks() { return this._session.bookmarks; }
   get watermark() { return this._session.watermark; }
   get history() { return this._session.history; }
+  get seal() { return this._session.seal; }
   get export() { return this._session.export; }
 
   setMode(mode) { return this._session.setMode(mode); }
@@ -59,6 +60,7 @@ class DockDocument {
   format(opts) { return this._session.format(opts); }
   plan(ops) { return this._session.plan(ops); }
   applyPlan(ops) { return this._session.applyPlan(ops); }
+  renderTemplate(data, opts) { return this._session.renderTemplate(data, opts); }
   stats() { return this._session.stats(); }
   capabilities() { return this._session.capabilities(); }
 

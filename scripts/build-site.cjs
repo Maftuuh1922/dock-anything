@@ -87,6 +87,20 @@ async function buildSite(outDir) {
     path.join(editorOut, 'dock-anything.js'));
   assets.push('editor/dock-anything.js');
 
+  // Ship the zero-server standalone playground (works on GitHub Pages or file://)
+  const standaloneBundle = path.join(ROOT, 'dist', 'dock-anything.standalone.js');
+  if (fs.existsSync(standaloneBundle)) {
+    fs.copyFileSync(standaloneBundle, path.join(out, 'dock-anything.standalone.js'));
+    assets.push('dock-anything.standalone.js');
+  }
+  const standaloneHtml = path.join(ROOT, 'demo', 'standalone.html');
+  if (fs.existsSync(standaloneHtml)) {
+    const pgHtml = fs.readFileSync(standaloneHtml, 'utf8')
+      .replace(/src="\/dock-anything\.standalone\.js"/g, 'src="./dock-anything.standalone.js"');
+    fs.writeFileSync(path.join(out, 'playground.html'), pgHtml, 'utf8');
+    assets.push('playground.html');
+  }
+
   // hero image: prefer the clean visual capture, else the existing docs copy
   const shotSources = [
     path.join(out, 'screenshot.png'),

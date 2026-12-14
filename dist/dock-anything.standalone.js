@@ -78,7 +78,16 @@
     }
     if (eocd < 0) throw new Error('zip: end-of-central-directory not found');
 
+    var MAX_ENTRIES = 10000;
+    var MAX_ENTRY_BYTES = 50 * 1024 * 1024;
+    var MAX_TOTAL_BYTES = 150 * 1024 * 1024;
+    var totalDecompressed = 0;
     var total = u16(view, eocd + 10);
+    if (total > MAX_ENTRIES) {
+      var eCnt = new Error('zip security: entry count ' + total + ' exceeds limit ' + MAX_ENTRIES);
+      eCnt.code = 'ZIP_BOMB';
+      throw eCnt;
+    }
     var cdOffset = u32(view, eocd + 16);
     var entries = new Map();
     var dec = new TextDecoder('utf-8');
@@ -91,6 +100,17 @@
       var flags = u16(view, pos + 8);
       var method = u16(view, pos + 10);
       var compSize = u32(view, pos + 20);
+      var uncompSize = u32(view, pos + 24);
+      if (uncompSize > MAX_ENTRY_BYTES) {
+        var eBig = new Error('zip security: entry exceeds max decompressed size (' + uncompSize + ' bytes)');
+        eBig.code = 'ZIP_BOMB';
+        throw eBig;
+      }
+      if (uncompSize > 1024 * 1024 && compSize > 0 && (uncompSize / compSize) > 150) {
+        var eRat = new Error('zip security: suspicious compression ratio (' + Math.round(uncompSize / compSize) + ':1)');
+        eRat.code = 'ZIP_BOMB';
+        throw eRat;
+      }
       var nameLen = u16(view, pos + 28);
       var extraLen = u16(view, pos + 30);
       var commentLen = u16(view, pos + 32);
@@ -114,6 +134,17 @@
       else if (method === 8) data = await inflateRaw(comp);
       else throw new Error('zip: unsupported compression method ' + method + ' for ' + name);
       void flags;
+      if (data.length > MAX_ENTRY_BYTES || (totalDecompressed + data.length) > MAX_TOTAL_BYTES) {
+        var eTot = new Error('zip security: total decompressed size exceeds limit');
+        eTot.code = 'ZIP_BOMB';
+        throw eTot;
+      }
+      if (data.length > 1024 * 1024 && compSize > 0 && (data.length / compSize) > 150) {
+        var eRat2 = new Error('zip security: decompressed ratio exceeds 150:1');
+        eRat2.code = 'ZIP_BOMB';
+        throw eRat2;
+      }
+      totalDecompressed += data.length;
       entries.set(name, { method: method, data: data });
     }
     return entries;
@@ -269,6 +300,11 @@
         continue;
       }
       if (str.startsWith('<!', lt)) {
+        if (/^<!(?:DOCTYPE|ENTITY)\b/i.test(str.slice(lt, lt + 24))) {
+          var xxeErr = new Error('xml security: DOCTYPE / ENTITY declarations are forbidden (XXE protection)');
+          xxeErr.code = 'XML_SECURITY';
+          throw xxeErr;
+        }
         // DOCTYPE with possible internal subset [...]
         var j = lt + 2, depth = 0;
         while (j < len) {
@@ -335,7 +371,14 @@
 
       var node = { type: 'el', name: name, attrs: attrs, children: [] };
       stack[stack.length - 1].children.push(node);
-      if (!selfClose) stack.push(node);
+      if (!selfClose) {
+        if (stack.length >= 256) {
+          var depErr = new Error('xml security: element nesting depth exceeds 256');
+          depErr.code = 'XML_SECURITY';
+          throw depErr;
+        }
+        stack.push(node);
+      }
       i = q;
     }
 
@@ -2012,6 +2055,13 @@
           if (cm && typeof cm === 'object') doc.commentThreads = cm;
         } catch (e) { /* ignore malformed comment metadata */ }
       }
+      var sealEntry = entries.get('dock/audit-seal.json');
+      if (sealEntry) {
+        try {
+          var sealObj = JSON.parse(new TextDecoder().decode(sealEntry.data));
+          if (sealObj && sealObj.digest) doc.auditSeal = sealObj;
+        } catch (e) { /* ignore malformed seal */ }
+      }
       var sigEntry = entries.get('dock/signatures.json');
       if (sigEntry) {
         try {
@@ -2382,6 +2432,12 @@
       needJsonCt = true;
     } else {
       entries.delete('dock/watermark.json');
+    }
+    if (doc.auditSeal && doc.auditSeal.digest) {
+      entries.set('dock/audit-seal.json', new TextEncoder().encode(JSON.stringify(doc.auditSeal)));
+      needJsonCt = true;
+    } else {
+      entries.delete('dock/audit-seal.json');
     }
     if (doc.signatures && Object.keys(doc.signatures).length) {
       entries.set('dock/signatures.json', new TextEncoder().encode(JSON.stringify(doc.signatures)));
@@ -3857,6 +3913,555 @@
 })(globalThis.DockAnything = globalThis.DockAnything || {});
 
 
+/* --- engine/pdf-writer.js --- */
+/*
+ * DockAnything — Pure-JS Zero-Dependency Native PDF 1.4 Writer.
+ *
+ * Converts a DockAnything OOXML document model directly into a valid,
+ * multi-page PDF 1.4 Uint8Array — ZERO Chromium, ZERO LibreOffice, ZERO
+ * containers, ZERO external dependencies. Works identically in browsers
+ * (offline download), Node.js, `dock rpc`, native SEA binary, and every SDK.
+ *
+ * Supports:
+ *   - Page size, orientation, and margins (twips -> PDF points)
+ *   - Headings (Title, Heading1..3), paragraphs, alignment, list bullets/numbers
+ *   - Bold, italic, underline, strikethrough, run hex colors
+ *   - Tracked changes (green underline for w:ins, red strikethrough for w:del)
+ *   - Tables with borders, cell shading (w:shd), colSpan (w:gridSpan), and
+ *     automatic header-row repetition across page breaks
+ *   - Diagonal watermark on every page, headers/footers, Page X of Y
+ *   - Signature block cards and Cryptographic Audit Seal stamp
+ */
+(function (ns) {
+  'use strict';
+
+  var TWIPS_PER_PT = 20;
+
+  // Approximate Helvetica character width table (in thousandths of an em)
+  var NARROW = 'ijlI1.,;:\'"!|()[]{} ';
+  var WIDE = 'MWm@%#&QGOD';
+  function charWidth(ch, bold) {
+    var w = 556;
+    if (NARROW.indexOf(ch) !== -1) w = 278;
+    else if (ch === 'f' || ch === 'r' || ch === 't') w = 333;
+    else if (WIDE.indexOf(ch) !== -1) w = 778;
+    else if (ch >= 'A' && ch <= 'Z') w = 667;
+    else if (ch >= '0' && ch <= '9') w = 556;
+    return bold ? w * 1.06 : w;
+  }
+
+  function measureText(str, fontSize, bold) {
+    var total = 0;
+    for (var i = 0; i < str.length; i++) total += charWidth(str[i], bold);
+    return (total / 1000) * fontSize;
+  }
+
+  // Sanitize Unicode to PDF WinAnsiEncoding-safe ASCII/Latin-1 (keeping readable glyphs)
+  function pdfClean(str) {
+    return String(str == null ? '' : str)
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/\u2022/g, '*')
+      .replace(/\u2611/g, '[x]')
+      .replace(/\u2610/g, '[ ]')
+      .replace(/\u270D/g, '[Signed]')
+      .replace(/\u2026/g, '...')
+      .replace(/\u00A0/g, ' ')
+      .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+  }
+
+  function pdfEsc(str) {
+    return pdfClean(str)
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)');
+  }
+
+  function parseHexColor(hex, fallback) {
+    if (!hex || typeof hex !== 'string') return fallback;
+    var clean = hex.replace(/^#/, '').trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+    return [
+      parseInt(clean.slice(0, 2), 16) / 255,
+      parseInt(clean.slice(2, 4), 16) / 255,
+      parseInt(clean.slice(4, 6), 16) / 255,
+    ];
+  }
+
+  function fmt(n) {
+    return (Math.round(n * 100) / 100).toString();
+  }
+
+  function rgbFill(rgb) {
+    return fmt(rgb[0]) + ' ' + fmt(rgb[1]) + ' ' + fmt(rgb[2]) + ' rg';
+  }
+
+  function rgbStroke(rgb) {
+    return fmt(rgb[0]) + ' ' + fmt(rgb[1]) + ' ' + fmt(rgb[2]) + ' RG';
+  }
+
+  function fontKey(bold, italic) {
+    if (bold && italic) return '/F4';
+    if (bold) return '/F2';
+    if (italic) return '/F3';
+    return '/F1';
+  }
+
+  function styleDefaults(style) {
+    var s = String(style || '').toLowerCase();
+    if (s === 'title') return { size: 22, bold: true, color: [0.06, 0.09, 0.16], spaceBefore: 4, spaceAfter: 12 };
+    if (s === 'subtitle') return { size: 13, bold: false, color: [0.39, 0.45, 0.55], spaceBefore: 0, spaceAfter: 10 };
+    if (s === 'heading1' || s === 'heading 1') return { size: 16, bold: true, color: [0.12, 0.23, 0.37], spaceBefore: 14, spaceAfter: 6 };
+    if (s === 'heading2' || s === 'heading 2') return { size: 13, bold: true, color: [0.15, 0.39, 0.92], spaceBefore: 12, spaceAfter: 5 };
+    if (s === 'heading3' || s === 'heading 3') return { size: 11.5, bold: true, color: [0.12, 0.16, 0.23], spaceBefore: 8, spaceAfter: 4 };
+    return { size: 10.5, bold: false, color: [0.09, 0.11, 0.15], spaceBefore: 0, spaceAfter: 6 };
+  }
+
+  function wrapSegments(segments, maxWidth) {
+    var lines = [];
+    var cur = [];
+    var curW = 0;
+
+    function pushLine() {
+      lines.push({ segs: cur, width: curW });
+      cur = [];
+      curW = 0;
+    }
+
+    segments.forEach(function (seg) {
+      var text = pdfClean(seg.text || '');
+      if (!text) return;
+      var parts = text.split(/(\s+)/);
+      parts.forEach(function (tok) {
+        if (!tok) return;
+        var w = measureText(tok, seg.size, seg.bold);
+        if (cur.length && curW + w > maxWidth && tok.trim()) {
+          pushLine();
+          tok = tok.replace(/^\s+/, '');
+          w = measureText(tok, seg.size, seg.bold);
+        }
+        // Hard-break ultra-long single word
+        if (!cur.length && w > maxWidth && tok.length > 4) {
+          var chunk = '';
+          for (var i = 0; i < tok.length; i++) {
+            var cand = chunk + tok[i];
+            if (measureText(cand, seg.size, seg.bold) > maxWidth && chunk) {
+              cur.push(Object.assign({}, seg, { text: chunk, width: measureText(chunk, seg.size, seg.bold) }));
+              curW += measureText(chunk, seg.size, seg.bold);
+              pushLine();
+              chunk = tok[i];
+            } else {
+              chunk = cand;
+            }
+          }
+          if (chunk) {
+            var cw = measureText(chunk, seg.size, seg.bold);
+            cur.push(Object.assign({}, seg, { text: chunk, width: cw }));
+            curW += cw;
+          }
+          return;
+        }
+        if (tok) {
+          cur.push(Object.assign({}, seg, { text: tok, width: w }));
+          curW += w;
+        }
+      });
+    });
+    if (cur.length || !lines.length) pushLine();
+    // Coalesce adjacent segments with identical style so native PDF font kerning renders crisply
+    return lines.map(function (ln) {
+      var merged = [];
+      ln.segs.forEach(function (seg) {
+        var prev = merged.length ? merged[merged.length - 1] : null;
+        if (
+          prev &&
+          prev.size === seg.size &&
+          prev.bold === seg.bold &&
+          prev.italic === seg.italic &&
+          prev.underline === seg.underline &&
+          prev.strike === seg.strike &&
+          String(prev.color) === String(seg.color) &&
+          String(prev.bg) === String(seg.bg)
+        ) {
+          prev.text += seg.text;
+          prev.width += seg.width;
+        } else {
+          merged.push(Object.assign({}, seg));
+        }
+      });
+      return { segs: merged, width: ln.width };
+    });
+  }
+
+  function extractText(blocks) {
+    return (blocks || []).map(function (b) {
+      if (b.type !== 'paragraph') return '';
+      return (b.runs || []).filter(function (r) { return !r.delAuthor; }).map(function (r) { return r.text || ''; }).join('');
+    }).filter(Boolean).join('  ');
+  }
+
+  /**
+   * Generate a valid multi-page PDF 1.4 Uint8Array from a DockAnything document model.
+   * @param {object} doc DockAnything OOXML document model
+   * @param {object} [opts] { showTrackedChanges?: boolean, showPageNumbers?: boolean }
+   * @returns {Uint8Array}
+   */
+  function generatePdf(doc, opts) {
+    opts = opts || {};
+    var showTracked = opts.showTrackedChanges !== false;
+    var pg = (doc && doc.page) || {};
+    var pageW = (pg.width || 11906) / TWIPS_PER_PT;
+    var pageH = (pg.height || 16838) / TWIPS_PER_PT;
+    if (pg.orientation === 'landscape' && pageW < pageH) {
+      var tmp = pageW; pageW = pageH; pageH = tmp;
+    }
+    var mTop = (pg.marginTop || 1440) / TWIPS_PER_PT;
+    var mBottom = (pg.marginBottom || 1440) / TWIPS_PER_PT;
+    var mLeft = (pg.marginLeft || 1440) / TWIPS_PER_PT;
+    var mRight = (pg.marginRight || 1440) / TWIPS_PER_PT;
+    var contentW = Math.max(120, pageW - mLeft - mRight);
+
+    var headerText = (doc && doc.headers && doc.headers.default) ? extractText(doc.headers.default.blocks) : '';
+    var footerText = (doc && doc.footers && doc.footers.default) ? extractText(doc.footers.default.blocks) : '';
+
+    var pageStreams = [];
+    var curStream = [];
+    var cursorY = pageH - mTop;
+
+    function startPage() {
+      curStream = [];
+      pageStreams.push(curStream);
+      cursorY = pageH - mTop;
+
+      // Diagonal Watermark behind content
+      if (doc && doc.watermark && doc.watermark.text) {
+        var wm = doc.watermark;
+        var wmColor = parseHexColor(wm.color, [0.80, 0.84, 0.89]);
+        // Lighten toward white based on opacity (PDF 1.4 without ExtGState)
+        var alpha = typeof wm.opacity === 'number' ? Math.max(0.08, Math.min(0.6, wm.opacity)) : 0.25;
+        var blended = [
+          1 - (1 - wmColor[0]) * alpha,
+          1 - (1 - wmColor[1]) * alpha,
+          1 - (1 - wmColor[2]) * alpha,
+        ];
+        var wmSize = Math.min(84, Math.max(28, Number(wm.fontSize) || 64));
+        var wmTxt = pdfEsc(String(wm.text).toUpperCase());
+        var cx = pageW / 2;
+        var cy = pageH / 2;
+        var ang = (wm.diagonal !== false) ? (35 * Math.PI / 180) : 0;
+        var cos = Math.cos(ang), sin = Math.sin(ang);
+        var wmW = measureText(String(wm.text).toUpperCase(), wmSize, true);
+        var tx = cx - (wmW / 2) * cos + (wmSize * 0.3) * sin;
+        var ty = cy - (wmW / 2) * sin - (wmSize * 0.3) * cos;
+        curStream.push('q');
+        curStream.push(rgbFill(blended));
+        curStream.push('BT /F2 ' + fmt(wmSize) + ' Tf ' + fmt(cos) + ' ' + fmt(sin) + ' ' + fmt(-sin) + ' ' + fmt(cos) + ' ' + fmt(tx) + ' ' + fmt(ty) + ' Tm (' + wmTxt + ') Tj ET');
+        curStream.push('Q');
+      }
+
+      // Page Header
+      if (headerText) {
+        curStream.push('q');
+        curStream.push(rgbFill([0.42, 0.48, 0.55]));
+        curStream.push('BT /F1 8.5 Tf ' + fmt(mLeft) + ' ' + fmt(pageH - mTop / 2) + ' Td (' + pdfEsc(headerText) + ') Tj ET');
+        curStream.push(rgbStroke([0.85, 0.88, 0.91]) + ' 0.5 w ' + fmt(mLeft) + ' ' + fmt(pageH - mTop / 2 - 4) + ' m ' + fmt(pageW - mRight) + ' ' + fmt(pageH - mTop / 2 - 4) + ' l S');
+        curStream.push('Q');
+      }
+    }
+
+    function ensureSpace(needed) {
+      if (cursorY - needed < mBottom + 12) {
+        startPage();
+      }
+    }
+
+    function buildParagraphSegments(p) {
+      var def = styleDefaults(p.style);
+      var segs = [];
+      if (p.list && p.list.numId) {
+        segs.push({ text: '* ', size: def.size, bold: true, italic: false, underline: false, strike: false, color: def.color, bg: null });
+      }
+      (p.runs || []).forEach(function (r) {
+        if (r.delAuthor && !showTracked) return;
+        var txt = r.text || '';
+        if (!txt) return;
+        var bold = r.bold !== undefined ? Boolean(r.bold) : def.bold;
+        var italic = Boolean(r.italic);
+        var size = r.fontSize ? Number(r.fontSize) : def.size;
+        var color = r.color ? parseHexColor(r.color, def.color) : def.color;
+        var underline = Boolean(r.underline);
+        var strike = Boolean(r.strike);
+        var bg = null;
+        if (r.insAuthor) {
+          color = [0.09, 0.40, 0.20];
+          underline = true;
+          bg = [0.86, 0.99, 0.91];
+        } else if (r.delAuthor) {
+          color = [0.60, 0.11, 0.11];
+          strike = true;
+          bg = [0.99, 0.89, 0.89];
+        }
+        segs.push({ text: txt, size: size, bold: bold, italic: italic, underline: underline, strike: strike, color: color, bg: bg });
+      });
+      return { def: def, segs: segs };
+    }
+
+    function renderParagraph(p) {
+      // Special card rendering for signed signature blocks
+      var sigTag = null;
+      var sigAlias = null;
+      var isSigSdt = false;
+      if (Array.isArray(p.sdtStack)) {
+        p.sdtStack.forEach(function (s) {
+          if (!s || !s.pr) return;
+          var tm = /<w:tag\b[^>]*w:val="([^"]+)"/.exec(s.pr);
+          var am = /<w:alias\b[^>]*w:val="([^"]+)"/.exec(s.pr);
+          if (am) sigAlias = am[1];
+          if (tm && doc && doc.signatures && doc.signatures[tm[1]]) { sigTag = tm[1]; isSigSdt = true; }
+          if (/<w:signature\b|dock:signature|fieldType="signature"/i.test(s.pr) || (tm && /sig/i.test(tm[1]))) {
+            sigTag = sigTag || (tm ? tm[1] : null);
+            isSigSdt = true;
+          }
+        });
+      }
+      if (isSigSdt) {
+        var sig = (sigTag && doc && doc.signatures) ? doc.signatures[sigTag] : null;
+        var boxH = sig ? 52 : 42;
+        var boxW = Math.min(contentW, 260);
+        ensureSpace(boxH + 10);
+        var boxY = cursorY - boxH;
+        curStream.push('q');
+        if (sig) {
+          curStream.push(rgbFill([0.95, 0.97, 1.0]) + ' ' + rgbStroke([0.58, 0.77, 0.99]) + ' 0.8 w ' + fmt(mLeft) + ' ' + fmt(boxY) + ' ' + fmt(boxW) + ' ' + fmt(boxH) + ' re B');
+          if (sigAlias) {
+            curStream.push(rgbFill([0.38, 0.45, 0.55]));
+            curStream.push('BT /F2 7.5 Tf ' + fmt(mLeft + 10) + ' ' + fmt(boxY + 40) + ' Td (' + pdfEsc(sigAlias) + ') Tj ET');
+          }
+          curStream.push(rgbFill([0.12, 0.23, 0.54]));
+          curStream.push('BT /F4 15 Tf ' + fmt(mLeft + 10) + ' ' + fmt(boxY + 21) + ' Td (' + pdfEsc(sig.signer) + ') Tj ET');
+          curStream.push(rgbFill([0.30, 0.36, 0.45]));
+          curStream.push('BT /F1 8 Tf ' + fmt(mLeft + 10) + ' ' + fmt(boxY + 8) + ' Td (' + pdfEsc('Signed by ' + sig.signer + ' on ' + String(sig.signedAt || '').slice(0, 10)) + ') Tj ET');
+        } else {
+          curStream.push(rgbFill([0.98, 0.98, 0.99]) + ' ' + rgbStroke([0.65, 0.70, 0.78]) + ' 0.8 w [4 2] 0 d ' + fmt(mLeft) + ' ' + fmt(boxY) + ' ' + fmt(boxW) + ' ' + fmt(boxH) + ' re B');
+          curStream.push(rgbFill([0.35, 0.41, 0.50]));
+          curStream.push('BT /F2 8.5 Tf ' + fmt(mLeft + 10) + ' ' + fmt(boxY + 24) + ' Td (' + pdfEsc(sigAlias || 'Signature Required') + ') Tj ET');
+          curStream.push('BT /F3 8 Tf ' + fmt(mLeft + 10) + ' ' + fmt(boxY + 10) + ' Td (' + pdfEsc('Click to sign in DockAnything') + ') Tj ET');
+        }
+        curStream.push('Q');
+        cursorY = boxY - 10;
+        return;
+      }
+
+      var built = buildParagraphSegments(p);
+      var def = built.def;
+      var indentL = (p.indentLeft || 0) / TWIPS_PER_PT;
+      var availW = Math.max(80, contentW - indentL);
+      var lines = wrapSegments(built.segs, availW);
+      var lineH = (def.size * 1.42);
+      cursorY -= def.spaceBefore;
+
+      lines.forEach(function (line) {
+        ensureSpace(lineH);
+        var x = mLeft + indentL;
+        if (p.align === 'center') x = mLeft + indentL + Math.max(0, (availW - line.width) / 2);
+        else if (p.align === 'right') x = mLeft + indentL + Math.max(0, availW - line.width);
+        var baseline = cursorY - def.size;
+
+        line.segs.forEach(function (seg) {
+          if (seg.bg) {
+            curStream.push('q ' + rgbFill(seg.bg) + ' ' + fmt(x) + ' ' + fmt(baseline - 2) + ' ' + fmt(seg.width) + ' ' + fmt(seg.size + 3) + ' re f Q');
+          }
+          curStream.push('q ' + rgbFill(seg.color) + ' BT ' + fontKey(seg.bold, seg.italic) + ' ' + fmt(seg.size) + ' Tf ' + fmt(x) + ' ' + fmt(baseline) + ' Td (' + pdfEsc(seg.text) + ') Tj ET Q');
+          if (seg.underline) {
+            curStream.push('q ' + rgbStroke(seg.color) + ' 0.6 w ' + fmt(x) + ' ' + fmt(baseline - 1.5) + ' m ' + fmt(x + seg.width) + ' ' + fmt(baseline - 1.5) + ' l S Q');
+          }
+          if (seg.strike) {
+            curStream.push('q ' + rgbStroke(seg.color) + ' 0.7 w ' + fmt(x) + ' ' + fmt(baseline + seg.size * 0.32) + ' m ' + fmt(x + seg.width) + ' ' + fmt(baseline + seg.size * 0.32) + ' l S Q');
+          }
+          x += seg.width;
+        });
+        cursorY -= lineH;
+      });
+      cursorY -= def.spaceAfter;
+    }
+
+    function renderTable(tbl) {
+      var rows = tbl.rows || [];
+      if (!rows.length) return;
+      // Compute max logical columns across rows
+      var maxCols = 1;
+      rows.forEach(function (row) {
+        var cnt = 0;
+        row.forEach(function (c) {
+          var sm = c.tcPrRaw && /<w:gridSpan\b[^>]*w:val="(\d+)"/.exec(c.tcPrRaw);
+          cnt += sm ? Number(sm[1]) : 1;
+        });
+        if (cnt > maxCols) maxCols = cnt;
+      });
+      var unitW = contentW / maxCols;
+      var padX = 6, padY = 5;
+
+      function measureRow(row) {
+        var maxH = 20;
+        var layouts = [];
+        var colCursor = 0;
+        row.forEach(function (cell) {
+          var sm = cell.tcPrRaw && /<w:gridSpan\b[^>]*w:val="(\d+)"/.exec(cell.tcPrRaw);
+          var span = sm ? Number(sm[1]) : 1;
+          var cellW = unitW * span;
+          var shdM = cell.tcPrRaw && /<w:shd\b[^>]*w:fill="([0-9A-Fa-f]{6})"/.exec(cell.tcPrRaw);
+          var bg = (shdM && shdM[1].toLowerCase() !== 'auto') ? parseHexColor(shdM[1], null) : null;
+          var cellLines = [];
+          (cell.blocks || []).forEach(function (blk) {
+            if (blk.type === 'paragraph') {
+              var b = buildParagraphSegments(blk);
+              wrapSegments(b.segs, Math.max(24, cellW - padX * 2)).forEach(function (ln) {
+                cellLines.push({ ln: ln, size: b.def.size });
+              });
+            }
+          });
+          var h = Math.max(20, padY * 2 + cellLines.length * 13.5);
+          if (h > maxH) maxH = h;
+          layouts.push({ x: mLeft + colCursor * unitW, w: cellW, bg: bg, lines: cellLines });
+          colCursor += span;
+        });
+        return { height: maxH, layouts: layouts };
+      }
+
+      function drawRow(rowSpec) {
+        var topY = cursorY;
+        var botY = topY - rowSpec.height;
+        rowSpec.layouts.forEach(function (c) {
+          curStream.push('q');
+          if (c.bg) {
+            curStream.push(rgbFill(c.bg) + ' ' + fmt(c.x) + ' ' + fmt(botY) + ' ' + fmt(c.w) + ' ' + fmt(rowSpec.height) + ' re f');
+          }
+          curStream.push(rgbStroke([0.80, 0.84, 0.89]) + ' 0.5 w ' + fmt(c.x) + ' ' + fmt(botY) + ' ' + fmt(c.w) + ' ' + fmt(rowSpec.height) + ' re S');
+          var ty = topY - padY - 9.5;
+          c.lines.forEach(function (item) {
+            var tx = c.x + padX;
+            item.ln.segs.forEach(function (seg) {
+              var sz = Math.min(seg.size, 9.8);
+              curStream.push(rgbFill(seg.color) + ' BT ' + fontKey(seg.bold, seg.italic) + ' ' + fmt(sz) + ' Tf ' + fmt(tx) + ' ' + fmt(ty) + ' Td (' + pdfEsc(seg.text) + ') Tj ET');
+              tx += measureText(seg.text, sz, seg.bold);
+            });
+            ty -= 13.5;
+          });
+          curStream.push('Q');
+        });
+        cursorY = botY;
+      }
+
+      cursorY -= 4;
+      var headerRowSpec = measureRow(rows[0]);
+      rows.forEach(function (row, ri) {
+        var spec = ri === 0 ? headerRowSpec : measureRow(row);
+        if (cursorY - spec.height < mBottom + 12) {
+          startPage();
+          // Repeat table header automatically on new page!
+          if (ri > 0) drawRow(headerRowSpec);
+        }
+        drawRow(spec);
+      });
+      cursorY -= 8;
+    }
+
+    startPage();
+    ((doc && doc.blocks) || []).forEach(function (b) {
+      if (b.type === 'paragraph') renderParagraph(b);
+      else if (b.type === 'table') renderTable(b);
+    });
+
+    // Stamp page footers, page numbers, and cryptographic seal summary on every page
+    var totalPages = pageStreams.length;
+    var sealNote = (doc && doc.auditSeal && doc.auditSeal.digest)
+      ? ('Sealed by ' + (doc.auditSeal.signer || 'DockAnything') + ' (' + (doc.auditSeal.algorithm || 'SHA-256') + '): ' + String(doc.auditSeal.digest).slice(0, 16) + '...')
+      : '';
+    pageStreams.forEach(function (stream, idx) {
+      var fy = mBottom / 2;
+      stream.push('q');
+      stream.push(rgbFill([0.45, 0.50, 0.58]));
+      var leftFoot = [footerText, sealNote].filter(Boolean).join('  |  ');
+      if (leftFoot) {
+        stream.push('BT /F1 8 Tf ' + fmt(mLeft) + ' ' + fmt(fy) + ' Td (' + pdfEsc(leftFoot) + ') Tj ET');
+      }
+      if (opts.showPageNumbers !== false) {
+        var pn = 'Page ' + (idx + 1) + ' of ' + totalPages;
+        var pnW = measureText(pn, 8.5, false);
+        stream.push('BT /F1 8.5 Tf ' + fmt(pageW - mRight - pnW) + ' ' + fmt(fy) + ' Td (' + pdfEsc(pn) + ') Tj ET');
+      }
+      stream.push('Q');
+    });
+
+    // Assemble PDF 1.4 binary with exact byte offsets in xref table
+    var objects = [];
+    function addObj(body) {
+      objects.push(body);
+      return objects.length; // 1-based PDF object number
+    }
+
+    var f1 = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    var f2 = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    var f3 = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
+    var f4 = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>');
+
+    var pagesObjNum = objects.length + 1;
+    objects.push(''); // placeholder for /Pages catalog
+    var pageObjNums = [];
+
+    pageStreams.forEach(function (lines) {
+      var contentStr = lines.join('\n') + '\n';
+      var contentLen = new TextEncoder().encode(contentStr).length;
+      var contentNum = addObj('<< /Length ' + contentLen + ' >>\nstream\n' + contentStr + 'endstream');
+      var pageNum = addObj(
+        '<< /Type /Page /Parent ' + pagesObjNum + ' 0 R /MediaBox [0 0 ' + fmt(pageW) + ' ' + fmt(pageH) + '] ' +
+        '/Resources << /Font << /F1 ' + f1 + ' 0 R /F2 ' + f2 + ' 0 R /F3 ' + f3 + ' 0 R /F4 ' + f4 + ' 0 R >> >> ' +
+        '/Contents ' + contentNum + ' 0 R >>'
+      );
+      pageObjNums.push(pageNum);
+    });
+
+    objects[pagesObjNum - 1] = '<< /Type /Pages /Kids [' + pageObjNums.map(function (n) { return n + ' 0 R'; }).join(' ') + '] /Count ' + pageObjNums.length + ' >>';
+    var catalogNum = addObj('<< /Type /Catalog /Pages ' + pagesObjNum + ' 0 R >>');
+    var infoNum = addObj('<< /Producer (DockAnything Pure-JS PDF Engine) /Creator (DockAnything) >>');
+
+    var enc = new TextEncoder();
+    var chunks = [];
+    var offset = 0;
+    function pushStr(s) {
+      var b = enc.encode(s);
+      chunks.push(b);
+      offset += b.length;
+    }
+
+    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    var offsets = [0];
+    for (var i = 0; i < objects.length; i++) {
+      offsets.push(offset);
+      pushStr((i + 1) + ' 0 obj\n' + objects[i] + '\nendobj\n');
+    }
+    var xrefOff = offset;
+    pushStr('xref\n0 ' + (objects.length + 1) + '\n');
+    pushStr('0000000000 65535 f \n');
+    for (var k = 1; k <= objects.length; k++) {
+      pushStr(String(offsets[k]).padStart(10, '0') + ' 00000 n \n');
+    }
+    pushStr('trailer\n<< /Size ' + (objects.length + 1) + ' /Root ' + catalogNum + ' 0 R /Info ' + infoNum + ' 0 R >>\nstartxref\n' + xrefOff + '\n%%EOF\n');
+
+    var totalLen = chunks.reduce(function (a, b) { return a + b.length; }, 0);
+    var result = new Uint8Array(totalLen);
+    var pos = 0;
+    chunks.forEach(function (c) { result.set(c, pos); pos += c.length; });
+    return result;
+  }
+
+  ns.pdf = {
+    generatePdf: generatePdf,
+  };
+})(globalThis.DockAnything = globalThis.DockAnything || {});
+
+
 /* --- engine/doc-api.js --- */
 /*
  * DockAnything — Canonical Document API (Browser + Node.js, Zero Dependencies).
@@ -4304,6 +4909,74 @@
   }
 
   // --- DocumentSession ------------------------------------------------------
+
+
+  // --- Pure-JS SHA-256 (works identically in Browser & Node, zero deps) ----
+  var SHA256_K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+  ];
+  function sha256Hex(str) {
+    var bytes = new TextEncoder().encode(String(str));
+    var bitLen = bytes.length * 8;
+    var padLen = ((bytes.length + 9 + 63) >> 6) << 6;
+    var buf = new Uint8Array(padLen);
+    buf.set(bytes);
+    buf[bytes.length] = 0x80;
+    var dv = new DataView(buf.buffer);
+    dv.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+    dv.setUint32(padLen - 4, bitLen >>> 0, false);
+    var h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+    var w = new Int32Array(64);
+    for (var o = 0; o < padLen; o += 64) {
+      for (var i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4, false);
+      for (var i = 16; i < 64; i++) {
+        var s0 = ((w[i-15]>>>7)|(w[i-15]<<25)) ^ ((w[i-15]>>>18)|(w[i-15]<<14)) ^ (w[i-15]>>>3);
+        var s1 = ((w[i-2]>>>17)|(w[i-2]<<15)) ^ ((w[i-2]>>>19)|(w[i-2]<<13)) ^ (w[i-2]>>>10);
+        w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+      }
+      var a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+      for (var i = 0; i < 64; i++) {
+        var S1 = ((e>>>6)|(e<<26)) ^ ((e>>>11)|(e<<21)) ^ ((e>>>25)|(e<<7));
+        var ch = (e & f) ^ ((~e) & g);
+        var t1 = (h + S1 + ch + SHA256_K[i] + w[i]) | 0;
+        var S0 = ((a>>>2)|(a<<30)) ^ ((a>>>13)|(a<<19)) ^ ((a>>>22)|(a<<10));
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) | 0;
+        h=g; g=f; f=e; e=(d+t1)|0; d=c; c=b; b=a; a=(t1+t2)|0;
+      }
+      h0=(h0+a)|0; h1=(h1+b)|0; h2=(h2+c)|0; h3=(h3+d)|0;
+      h4=(h4+e)|0; h5=(h5+f)|0; h6=(h6+g)|0; h7=(h7+h)|0;
+    }
+    return [h0,h1,h2,h3,h4,h5,h6,h7].map(function (v) { return (v >>> 0).toString(16).padStart(8, '0'); }).join('');
+  }
+
+  function resolvePath(scope, pathStr) {
+    var key = String(pathStr || '').trim();
+    if (!key) return undefined;
+    if (key === '.' || key === 'this') return scope;
+    var parts = key.split('.');
+    var cur = scope;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur == null || typeof cur !== 'object') return undefined;
+      cur = cur[parts[i]];
+    }
+    return cur;
+  }
+
+  function lookupInStack(stack, key) {
+    for (var i = stack.length - 1; i >= 0; i--) {
+      var val = resolvePath(stack[i], key);
+      if (val !== undefined) return val;
+    }
+    return undefined;
+  }
 
   function createSession(doc, opts) {
     opts = opts || {};
@@ -5742,6 +6415,337 @@
 
     // --- public session API -------------------------------------------------
 
+
+    // --- Mail-Merge Template Engine ({{var}}, {{#each}}, {{#if}}, {{#unless}}) ---
+    function renderTemplateOp(data, opts) {
+      requireWritable('renderTemplate');
+      opts = opts || {};
+      var rootData = data && typeof data === 'object' ? data : {};
+      var stats = { replacements: 0, expandedLoops: 0, unresolvedTags: [] };
+      snapshotForUndo();
+
+      function interpolateString(str, stack) {
+        // Inline conditionals {{#if x}}...{{/if}} and {{#unless x}}...{{/unless}}
+        var out = str.replace(/\{\{#(if|unless)\s+([^}]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, function (_, kind, expr, inner) {
+          var v = lookupInStack(stack, expr.trim());
+          var truthy = Array.isArray(v) ? v.length > 0 : Boolean(v);
+          var keep = kind === 'if' ? truthy : !truthy;
+          return keep ? interpolateString(inner, stack) : '';
+        });
+        // Variable tags {{path}}
+        out = out.replace(/\{\{([^{}#\/][^}]*)\}\}/g, function (full, expr) {
+          var key = expr.trim();
+          var val = lookupInStack(stack, key);
+          if (val === undefined || val === null) {
+            if (stats.unresolvedTags.indexOf(key) === -1) stats.unresolvedTags.push(key);
+            return opts.keepUnresolved ? full : '';
+          }
+          stats.replacements++;
+          return String(val);
+        });
+        return out;
+      }
+
+      function renderParagraphInPlace(p, stack) {
+        if (!p || p.type !== 'paragraph' || !Array.isArray(p.runs)) return;
+        // Coalesce visible text when mustache spans multiple runs, preserving first run formatting
+        var full = p.runs.filter(function (r) { return !r.delAuthor; }).map(function (r) { return r.text || ''; }).join('');
+        if (full.indexOf('{{') === -1) return;
+        // Fast path: if every run containing {{ also closes }}, mutate per run to preserve mixed formatting
+        var balancedPerRun = p.runs.every(function (r) {
+          var t = r.text || '';
+          var opens = (t.match(/\{\{/g) || []).length;
+          var closes = (t.match(/\}\}/g) || []).length;
+          return opens === closes;
+        });
+        if (balancedPerRun) {
+          p.runs.forEach(function (r) {
+            if (!r.delAuthor && r.text && r.text.indexOf('{{') !== -1) {
+              r.text = interpolateString(r.text, stack);
+            }
+          });
+        } else {
+          var nextText = interpolateString(full, stack);
+          var firstFmt = Object.assign({}, p.runs[0] || {});
+          delete firstFmt.text; delete firstFmt.delAuthor; delete firstFmt.insAuthor;
+          p.runs = [Object.assign({}, firstFmt, { text: nextText })];
+        }
+      }
+
+      function cloneBlockFresh(blk) {
+        var copy = JSON.parse(JSON.stringify(blk));
+        function reid(node) {
+          if (!node || typeof node !== 'object') return;
+          if (node.id && (node.type === 'paragraph' || node.type === 'table')) {
+            node.id = 'dk' + Math.random().toString(36).slice(2, 9);
+          }
+          if (Array.isArray(node.rows)) {
+            node.rows.forEach(function (row) {
+              row.forEach(function (cell) { (cell.blocks || []).forEach(reid); });
+            });
+          }
+        }
+        reid(copy);
+        return copy;
+      }
+
+      function rowText(row) {
+        return row.map(function (c) {
+          return (c.blocks || []).map(function (b) { return b.type === 'paragraph' ? visibleTextOfParagraph(b) : ''; }).join(' ');
+        }).join(' ');
+      }
+
+      function stripMarkersInRow(row, startRe, endRe) {
+        row.forEach(function (cell) {
+          (cell.blocks || []).forEach(function (b) {
+            if (b.type === 'paragraph') {
+              var txt = (b.runs || []).map(function (r) { return r.text || ''; }).join('');
+              var cleaned = txt.replace(startRe, '').replace(endRe, '');
+              if (cleaned !== txt && b.runs && b.runs.length) {
+                var fmt = Object.assign({}, b.runs[0]);
+                b.runs = [Object.assign({}, fmt, { text: cleaned })];
+              }
+            }
+          });
+        });
+      }
+
+      function renderTable(tbl, stack) {
+        var outRows = [];
+        for (var ri = 0; ri < (tbl.rows || []).length; ri++) {
+          var row = tbl.rows[ri];
+          var txt = rowText(row);
+          var eachM = /\{\{#each\s+([^}]+)\}\}/.exec(txt);
+          if (eachM) {
+            var arr = lookupInStack(stack, eachM[1].trim());
+            var list = Array.isArray(arr) ? arr : [];
+            stats.expandedLoops++;
+            list.forEach(function (item, idx) {
+              var clonedRow = JSON.parse(JSON.stringify(row));
+              clonedRow.forEach(function (c) {
+                (c.blocks || []).forEach(function (b) {
+                  if (b.id) b.id = 'dk' + Math.random().toString(36).slice(2, 9);
+                });
+              });
+              stripMarkersInRow(clonedRow, /\{\{#each\s+[^}]+\}\}/g, /\{\{\/each\}\}/g);
+              var itemScope = (item && typeof item === 'object' && !Array.isArray(item))
+                ? Object.assign({ '@index': idx, '@number': idx + 1 }, item)
+                : { 'this': item, '.': item, '@index': idx, '@number': idx + 1 };
+              var nextStack = stack.concat([itemScope]);
+              clonedRow.forEach(function (cell) {
+                (cell.blocks || []).forEach(function (b) { renderBlock(b, nextStack); });
+              });
+              outRows.push(clonedRow);
+            });
+            continue;
+          }
+          row.forEach(function (cell) {
+            (cell.blocks || []).forEach(function (b) { renderBlock(b, stack); });
+          });
+          outRows.push(row);
+        }
+        tbl.rows = outRows;
+      }
+
+      function renderBlock(b, stack) {
+        if (b.type === 'paragraph') renderParagraphInPlace(b, stack);
+        else if (b.type === 'table') renderTable(b, stack);
+      }
+
+      function processBlockList(blocks, stack) {
+        var out = [];
+        var i = 0;
+        while (i < blocks.length) {
+          var b = blocks[i];
+          if (b.type === 'paragraph') {
+            var t = visibleTextOfParagraph(b).trim();
+            var eachM = /^\{\{#each\s+([^}]+)\}\}$/.exec(t);
+            if (eachM) {
+              var endIdx = -1;
+              for (var j = i + 1; j < blocks.length; j++) {
+                if (blocks[j].type === 'paragraph' && visibleTextOfParagraph(blocks[j]).trim() === '{{/each}}') {
+                  endIdx = j; break;
+                }
+              }
+              if (endIdx !== -1) {
+                var bodySlice = blocks.slice(i + 1, endIdx);
+                var arr = lookupInStack(stack, eachM[1].trim());
+                var list = Array.isArray(arr) ? arr : [];
+                stats.expandedLoops++;
+                list.forEach(function (item, idx) {
+                  var itemScope = (item && typeof item === 'object' && !Array.isArray(item))
+                    ? Object.assign({ '@index': idx, '@number': idx + 1 }, item)
+                    : { 'this': item, '.': item, '@index': idx, '@number': idx + 1 };
+                  var cloned = bodySlice.map(cloneBlockFresh);
+                  var expanded = processBlockList(cloned, stack.concat([itemScope]));
+                  expanded.forEach(function (nb) { out.push(nb); });
+                });
+                i = endIdx + 1;
+                continue;
+              }
+            }
+            var condM = /^\{\{#(if|unless)\s+([^}]+)\}\}$/.exec(t);
+            if (condM) {
+              var closeTag = '{{/' + condM[1] + '}}';
+              var cEnd = -1;
+              for (var k = i + 1; k < blocks.length; k++) {
+                if (blocks[k].type === 'paragraph' && visibleTextOfParagraph(blocks[k]).trim() === closeTag) {
+                  cEnd = k; break;
+                }
+              }
+              if (cEnd !== -1) {
+                var val = lookupInStack(stack, condM[2].trim());
+                var truthy = Array.isArray(val) ? val.length > 0 : Boolean(val);
+                var keep = condM[1] === 'if' ? truthy : !truthy;
+                if (keep) {
+                  var inner = processBlockList(blocks.slice(i + 1, cEnd), stack);
+                  inner.forEach(function (nb) { out.push(nb); });
+                }
+                i = cEnd + 1;
+                continue;
+              }
+            }
+          }
+          renderBlock(b, stack);
+          out.push(b);
+          i++;
+        }
+        return out;
+      }
+
+      var baseStack = [rootData];
+      state.doc.blocks = processBlockList(state.doc.blocks || [], baseStack);
+      ['headers', 'footers'].forEach(function (part) {
+        if (!state.doc[part]) return;
+        Object.keys(state.doc[part]).forEach(function (k) {
+          var entry = state.doc[part][k];
+          if (entry && Array.isArray(entry.blocks)) {
+            entry.blocks = processBlockList(entry.blocks, baseStack);
+          }
+        });
+      });
+
+      return bumpRevision('renderTemplate', 'rendered template (' + stats.replacements + ' replacements, ' + stats.expandedLoops + ' loop(s))', stats);
+    }
+
+    // --- Tamper-Evident Cryptographic Audit Seal (SHA-256 + Ed25519) --------
+    function canonicalDigest() {
+      var payload = {
+        text: ns.ops.docText(state.doc),
+        tables: tablesApi.list().map(function (t) { return { rows: t.rows, cols: t.cols, preview: t.preview }; }),
+        fields: listFields().map(function (f) { return { tag: f.tag, value: f.value, lock: f.lock, fieldType: f.fieldType }; }),
+        signatures: state.doc.signatures || null,
+        trackedChanges: listTrackedChanges().map(function (c) { return { kind: c.kind, author: c.author, text: c.text }; }),
+        watermark: state.doc.watermark || null,
+      };
+      return sha256Hex(JSON.stringify(payload));
+    }
+
+    function getNodeCrypto() {
+      try {
+        if (typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function') {
+          return process.getBuiltinModule('node:crypto');
+        }
+        if (typeof require === 'function') return require('node:crypto');
+      } catch (e) { /* browser environment */ }
+      return null;
+    }
+
+    var sealApi = {
+      canonicalDigest: canonicalDigest,
+      get: function () { return state.doc.auditSeal || null; },
+      sign: function (opts) {
+        requireWritable('seal.sign');
+        opts = opts || {};
+        snapshotForUndo();
+        var digest = canonicalDigest();
+        var sealedAt = new Date().toISOString();
+        var signer = opts.signer || state.author || 'DockAnything';
+        var seal = {
+          version: 1,
+          algorithm: 'SHA-256',
+          digest: digest,
+          signer: signer,
+          note: opts.note || null,
+          sealedAt: sealedAt,
+          signedAt: sealedAt,
+          publicKeyPem: null,
+          signature: null,
+          signatureBase64: null,
+        };
+        var generatedPrivPem = null;
+        // Upgrade to real Ed25519 asymmetric cryptographic signature when running in Node.js / SEA
+        try {
+          var crypto = getNodeCrypto();
+          if (crypto && typeof crypto.sign === 'function') {
+            var privKey = opts.privateKeyPem;
+            var pubKey = opts.publicKeyPem;
+            if (!privKey) {
+              var pair = crypto.generateKeyPairSync('ed25519');
+              privKey = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+              pubKey = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+              generatedPrivPem = privKey;
+            }
+            var sigBuf = crypto.sign(null, Buffer.from(digest + '|' + signer + '|' + sealedAt, 'utf8'), privKey);
+            var sigB64 = sigBuf.toString('base64');
+            seal.algorithm = 'Ed25519+SHA-256';
+            seal.publicKeyPem = pubKey || null;
+            seal.signature = sigB64;
+            seal.signatureBase64 = sigB64;
+          }
+        } catch (e) { /* keep pure-JS SHA-256 seal in browser */ }
+        state.doc.auditSeal = seal;
+        var extra = { seal: seal };
+        if (generatedPrivPem) extra.privateKeyPem = generatedPrivPem;
+        return bumpRevision('seal.sign', 'sealed document with ' + seal.algorithm + ' by ' + signer, extra);
+      },
+      verify: function (opts) {
+        opts = opts || {};
+        var seal = state.doc.auditSeal;
+        if (!seal || !seal.digest) {
+          var msg0 = 'document has no cryptographic seal';
+          return { sealed: false, valid: false, intact: false, reason: msg0, summary: msg0 };
+        }
+        var currentDigest = canonicalDigest();
+        var intact = currentDigest === seal.digest;
+        var signatureValid = null;
+        var sigB64 = seal.signatureBase64 || seal.signature;
+        var pubPem = opts.publicKeyPem || seal.publicKeyPem;
+        if (sigB64 && pubPem) {
+          try {
+            var crypto = getNodeCrypto();
+            if (crypto && typeof crypto.verify === 'function') {
+              signatureValid = crypto.verify(
+                null,
+                Buffer.from(seal.digest + '|' + seal.signer + '|' + (seal.sealedAt || seal.signedAt), 'utf8'),
+                pubPem,
+                Buffer.from(sigB64, 'base64')
+              );
+            }
+          } catch (e) { signatureValid = false; }
+        }
+        var valid = intact && (signatureValid === null || signatureValid === true);
+        var msg = valid
+          ? 'document is intact and authentic (' + (seal.algorithm || 'SHA-256') + ', signed by ' + seal.signer + ')'
+          : (!intact ? 'TAMPER DETECTED: document content changed after sealing' : 'INVALID SIGNATURE');
+        return {
+          sealed: true,
+          valid: valid,
+          intact: intact,
+          signatureValid: signatureValid,
+          algorithm: seal.algorithm,
+          signer: seal.signer,
+          note: seal.note || null,
+          sealedAt: seal.sealedAt || seal.signedAt,
+          signedAt: seal.signedAt || seal.sealedAt,
+          expectedDigest: seal.digest,
+          actualDigest: currentDigest,
+          reason: msg,
+          summary: msg,
+        };
+      },
+    };
+
     var api = {
       get model() { return state.doc; },
       get revision() { return state.revision; },
@@ -5817,6 +6821,8 @@
       bookmarks: bookmarksApi,
       watermark: watermarkApi,
       compareWith: compareWith,
+      renderTemplate: renderTemplateOp,
+      seal: sealApi,
       history: historyApi,
 
       stats: function () {
@@ -5838,6 +6844,10 @@
 
       export: {
         toDocx: function () { return ns.docx.serializeDocx(state.doc); },
+        toPdf: function (pdfOpts) {
+          if (!ns.pdf || !ns.pdf.generatePdf) throw err('UNAVAILABLE', 'pdf-writer.js not loaded');
+          return ns.pdf.generatePdf(state.doc, pdfOpts);
+        },
         toHtml: function () { return docToHtml(state.doc); },
         toMarkdown: function () { return docToMarkdown(state.doc); },
         toText: function () { return ns.ops.docText(state.doc); },
@@ -5880,7 +6890,7 @@
             'compareWith', 'history.beginGroup', 'history.endGroup', 'history.undo', 'history.redo',
           ],
           tableStyles: Object.keys(TABLE_STYLES),
-          exports: ['docx', 'html', 'markdown', 'text', 'json'],
+          exports: ['docx', 'pdf', 'html', 'markdown', 'text', 'json'],
         };
       },
     };
@@ -6462,6 +7472,19 @@
 
 /* Watermark Overlay (behind text, diagonal, zero flow shift) */
 .dock-pagebody{position:relative;z-index:1}
+.dock-remote-caret{position:absolute;width:2px;pointer-events:none;z-index:25;border-radius:1px;transition:left .12s,top .12s}
+.dock-remote-tag{position:absolute;top:-18px;left:-1px;padding:1px 6px;border-radius:4px 4px 4px 0;color:#fff;font:600 10px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,.2)}
+.dock-header,.dock-footer{column-span:all;-webkit-column-span:all;transition:outline-color .15s,background .15s;cursor:text}
+.dock-header:hover,.dock-footer:hover{outline:1px dashed #93c5fd;border-radius:4px}
+.dock-header.dock-hf-editing,.dock-footer.dock-hf-editing{outline:2px solid #2563eb;background:rgba(37,99,235,.04);border-radius:4px}
+.dock-img{cursor:pointer;transition:outline .1s}
+.dock-img.dock-img-selected{outline:2.5px solid #2563eb;outline-offset:2px}
+.dock-img-bar{position:fixed;z-index:60;display:none;align-items:center;gap:4px;background:#0f172a;color:#f8fafc;padding:4px 6px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.28);font:500 11.5px/1 Inter,system-ui,sans-serif}
+.dock-img-bar.on{display:flex}
+.dock-img-bar button{background:transparent;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:5px;padding:4px 7px;cursor:pointer;font:inherit}
+.dock-img-bar button:hover{background:rgba(255,255,255,.14);color:#fff}
+.dock-img-handle{position:fixed;z-index:61;display:none;width:12px;height:12px;background:#2563eb;border:2px solid #fff;border-radius:3px;cursor:nwse-resize;box-shadow:0 2px 6px rgba(15,23,42,.35)}
+.dock-img-handle.on{display:block}
 .dock-watermark{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-top:260px;pointer-events:none;overflow:hidden;z-index:0}
 .dock-watermark span{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;user-select:none}
 
@@ -6863,6 +7886,34 @@
         chip.setAttribute('data-peer', id);
         peerBox.appendChild(chip);
       });
+      renderRemoteCursors();
+    }
+
+    function renderRemoteCursors() {
+      if (!pages) return;
+      Array.prototype.forEach.call(pages.querySelectorAll('.dock-remote-caret'), function (n) { n.remove(); });
+      Object.keys(peers).forEach(function (id) {
+        if (id === peerId) return;
+        var person = peers[id];
+        if (!person || !person.cursor || !person.cursor.blockId) return;
+        var pEl = pages.querySelector('.dock-p[data-block-id="' + person.cursor.blockId + '"]');
+        if (!pEl) return;
+        var pageBody = pEl.closest ? pEl.closest('.dock-pagebody') : null;
+        if (!pageBody) return;
+        var caret = h('div', 'dock-remote-caret');
+        caret.style.background = person.color || '#2563eb';
+        caret.style.height = Math.max(16, Math.min(28, pEl.offsetHeight || 20)) + 'px';
+        var topPx = pEl.offsetTop || 0;
+        var leftPx = pEl.offsetLeft || 0;
+        var off = Number(person.cursor.offset || 0);
+        if (off > 0) leftPx += Math.min((pEl.offsetWidth || 400) - 4, Math.round(off * 7.2));
+        caret.style.top = topPx + 'px';
+        caret.style.left = leftPx + 'px';
+        var tag = h('div', 'dock-remote-tag', (person.name || 'Peer') + (person.mode && person.mode !== 'editing' ? ' · ' + person.mode : ''));
+        tag.style.background = person.color || '#2563eb';
+        caret.appendChild(tag);
+        pageBody.appendChild(caret);
+      });
     }
 
     function presenceStart() {
@@ -7055,6 +8106,7 @@
         var seedPoll = setInterval(function () {
           if (!state.doc) return;
           seedCollabTexts();
+      renderRemoteCursors();
           clearInterval(seedPoll);
         }, 80);
         canvas.addEventListener('input', function (e) {
@@ -7103,6 +8155,27 @@
         var data = JSON.parse(ev.data || '{}');
         if (!data || data.by === peerId) return;
         applyRemoteBlocks(data.blocks || []);
+      });
+      collabSource.addEventListener('presence', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        var list = data.users || data.people || [];
+        if (Array.isArray(list)) {
+          peers = {};
+          list.forEach(function (p) { if (p && (p.userId || p.id)) peers[p.userId || p.id] = Object.assign({ id: p.userId || p.id }, p); });
+          renderPeers();
+        }
+      });
+      collabSource.addEventListener('event', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        if (!data || data.by === peerId || !state.doc) return;
+        dispatch(el, 'dock:collab-event', data);
+        if (data.type === 'watermark' && data.payload && DK.api) {
+          if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+          if (data.payload.text) docApiSession.watermark.set(data.payload);
+          else docApiSession.watermark.remove();
+        } else if (data.type === 'comment' || data.type === 'field' || data.type === 'redline') {
+          if (inspectorEl && inspectorEl.classList.contains('on')) renderInspector();
+        }
       });
     }
 
@@ -8310,6 +9383,16 @@
       page.style.padding = size.top + 'px ' + size.right + 'px ' + size.bottom + 'px ' + size.left + 'px';
       var body = h('div', 'dock-pagebody');
       body.style.minHeight = (size.h - size.top - size.bottom) + 'px';
+      var dockMultiCols = 1;
+      if (state.doc && state.doc.page && state.doc.page.cols > 1) dockMultiCols = state.doc.page.cols;
+      else if (state.doc && state.doc.sectPr) {
+        var colM = /<w:cols\b[^>]*w:num="(\d+)"/i.exec(state.doc.sectPr);
+        if (colM && Number(colM[1]) > 1) dockMultiCols = Number(colM[1]);
+      }
+      if (dockMultiCols > 1) {
+        body.style.columnCount = String(Math.min(4, dockMultiCols));
+        body.style.columnGap = '28px';
+      }
       page.appendChild(body);
       return { page: page, body: body, height: size.h - size.top - size.bottom };
     }
@@ -8413,7 +9496,7 @@
               docApiSession.fields.set(f.tag, cb.checked, { changeMode: 'direct' });
             });
             wrap.append(cb, h('span', 'dock-field-badge', f.tag));
-            var firstRun = pEl.querySelector('.dock-r');
+            var firstRun = pEl.querySelector('span:not(.dock-field-badge)');
             if (firstRun && /^[☑☐]\s*/.test(firstRun.textContent || '')) {
               firstRun.textContent = firstRun.textContent.replace(/^[☑☐]\s*/, '');
               firstRun.dataset.dockChkClean = '1';
@@ -9592,6 +10675,7 @@
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload),
+      textBtn(IC.print, t.exportPdf || 'Export PDF', t.exportPdf || 'Export PDF (Offline Pure-JS)', doExportPdf),
       textBtn(IC.print, t.print || 'Print', t.print || 'Print / Preview', function () { window.print(); })
     );
     panels.file.append(gFile.root);
@@ -10468,6 +11552,31 @@
         dispatch(el, 'dock:error', { phase: 'download', error: err });
         return false;
       });
+    }
+
+    function doExportPdf() {
+      if (!state.doc) return Promise.resolve(false);
+      flush();
+      if (!DK.pdf || typeof DK.pdf.generatePdf !== 'function') {
+        window.print();
+        return Promise.resolve(false);
+      }
+      try {
+        var bytes = DK.pdf.generatePdf(state.doc);
+        var blob = new Blob([bytes], { type: 'application/pdf' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (cfg.fileName || 'document.docx').replace(/\.docx$/i, '') + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        dispatch(el, 'dock:export-pdf', { bytes: bytes.length });
+        return Promise.resolve(true);
+      } catch (err) {
+        dispatch(el, 'dock:error', { phase: 'export-pdf', error: err });
+        return Promise.resolve(false);
+      }
     }
 
     // --- keyboard ---------------------------------------------------------
@@ -11701,12 +12810,14 @@
         if (fmt === 'markdown' || fmt === 'md') return sess.export.toMarkdown();
         if (fmt === 'text' || fmt === 'txt') return sess.export.toText();
         if (fmt === 'json') return sess.export.toJson();
+        if (fmt === 'pdf') return sess.export.toPdf(opts);
         throw new Error('unsupported export format: ' + fmt);
       },
       get dirty() { return state.dirty; },
       get pageCount() { return state.pageCount; },
       save: doSave,
       download: doDownload,
+      exportPdf: doExportPdf,
       newDocument: newDocument,
       undo: undo,
       redo: redo,

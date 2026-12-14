@@ -39,6 +39,7 @@ const STATIC = {
   '/engine/xml.js': { file: path.join(ROOT, 'engine', 'xml.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/docx.js': { file: path.join(ROOT, 'engine', 'docx.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/ops.js': { file: path.join(ROOT, 'engine', 'ops.js'), type: 'application/javascript; charset=utf-8' },
+  '/engine/pdf-writer.js': { file: path.join(ROOT, 'engine', 'pdf-writer.js'), type: 'application/javascript; charset=utf-8' },
   '/engine/doc-api.js': { file: path.join(ROOT, 'engine', 'doc-api.js'), type: 'application/javascript; charset=utf-8' },
   '/dock-anything.standalone.js': { file: path.join(ROOT, 'dist', 'dock-anything.standalone.js'), type: 'application/javascript; charset=utf-8' },
 };

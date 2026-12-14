@@ -25,6 +25,8 @@
       <span class="spacer"></span>
       <button id="btn-sample" type="button">Load Rich Sample (Widgets + Redlines + Signature)</button>
       <button id="btn-theme" type="button">Toggle Dark / Modern</button>
+      <button id="btn-seal" type="button">Sign &amp; Verify Seal</button>
+      <button id="btn-pdf" type="button" style="background:#2563eb;border-color:#3b82f6">Export PDF (Offline)</button>
       <button id="btn-md" type="button">Export Markdown</button>
     </div>
     <div class="stage">
@@ -83,6 +85,14 @@
     document.getElementById('btn-theme').addEventListener('click', function () {
       var cur = document.getElementById('editor').getAttribute('data-dock-theme');
       editor.setTheme(cur === 'dark' ? 'modern' : 'dark');
+    });
+    document.getElementById('btn-pdf').addEventListener('click', function () {
+      editor.exportPdf();
+    });
+    document.getElementById('btn-seal').addEventListener('click', function () {
+      var res = editor.doc.seal.sign({ signer: 'Legal Counsel', note: 'Approved in browser' });
+      var ver = editor.doc.seal.verify();
+      alert('Cryptographic Audit Seal (' + res.seal.algorithm + ')\nValid: ' + ver.valid + '\nDigest: ' + res.seal.digest.slice(0, 24) + '…\n' + ver.summary);
     });
     document.getElementById('btn-md').addEventListener('click', function () {
       alert(editor.export({ format: 'markdown' }));

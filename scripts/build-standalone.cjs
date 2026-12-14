@@ -22,6 +22,7 @@ const PARTS = [
   'engine/xml.js',
   'engine/docx.js',
   'engine/ops.js',
+  'engine/pdf-writer.js',
   'engine/doc-api.js',
   'editor/dock-anything.js',
   'editor/embed.js',

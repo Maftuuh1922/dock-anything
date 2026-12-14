@@ -20,7 +20,7 @@ const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 fs.mkdirSync(DIST, { recursive: true });
 
-const ENGINE_FILES = ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'doc-api.js'];
+const ENGINE_FILES = ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'pdf-writer.js', 'doc-api.js'];
 const engineBundle = ENGINE_FILES.map((f) => {
   const code = fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8');
   return '/* === engine/' + f + ' === */\n' + code + '\n';
@@ -30,7 +30,7 @@ const engineBundle = ENGINE_FILES.map((f) => {
 let indexSrc = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
 // Replace the dynamic engine loader loop in index.js with our pre-loaded engine
 indexSrc = indexSrc.replace(
-  /for \(const f of \['zip\.js', 'xml\.js', 'docx\.js', 'ops\.js', 'doc-api\.js'\]\) \{[\s\S]*?\}/,
+  /for \(const f of \['zip\.js', 'xml\.js', 'docx\.js', 'ops\.js', 'pdf-writer\.js', 'doc-api\.js'\]\) \{[\s\S]*?\}/,
   '// Engine pre-loaded inline for SEA standalone binary'
 );
 

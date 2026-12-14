@@ -76,7 +76,7 @@
       discard: 'Discard', cancel: 'Cancel', unsavedTitle: 'Unsaved changes',
       unsavedChanges: 'This document has unsaved changes. Save them before starting a new document?',
       templatesFailed: 'Could not load templates', templateFailed: 'Could not load the template',
-      reviewingMode: 'Reviewing', noComments: 'No comments yet', addComment: 'Add a comment…',
+      reviewingMode: 'Reviewing', suggestingMode: 'Suggesting', viewingMode: 'Viewing', fields: 'Fields', reviewPanel: 'Review', watermark: 'Watermark', theme: 'Theme', noComments: 'No comments yet', addComment: 'Add a comment…', spellcheck: 'Spellcheck', translate: 'Translate', history: 'History', drafts: 'Drafts', create: 'Create', print: 'Print', compare: 'Compare DOCX', reply: 'Reply', resolve: 'Resolve', reopen: 'Reopen', sign: 'Sign', slashHint: 'Type / for commands',
       add: 'Add', footnote: 'Footnote', footnoteText: 'Footnote text', insertLink: 'Link',
       linkUrl: 'Link URL', tableOfContents: 'Table of Contents',
       noHeadings: 'This document has no headings yet.', linkCopied: 'Link copied',
@@ -140,7 +140,7 @@
       discard: 'Buang', cancel: 'Batal', unsavedTitle: 'Perubahan belum disimpan',
       unsavedChanges: 'Dokumen ini ada perubahan yang belum disimpan. Simpan dulu sebelum membuat dokumen baru?',
       templatesFailed: 'Template gagal dimuat', templateFailed: 'Template gagal dimuat',
-      reviewingMode: 'Meninjau', noComments: 'Belum ada komentar', addComment: 'Tambah komentar…',
+      reviewingMode: 'Meninjau', suggestingMode: 'Menyarankan', viewingMode: 'Melihat', fields: 'Kolom Template', reviewPanel: 'Tinjauan', watermark: 'Watermark', theme: 'Tema', noComments: 'Belum ada komentar', addComment: 'Tambah komentar…', spellcheck: 'Ejaan', translate: 'Terjemah', history: 'Riwayat', drafts: 'Draf', create: 'Buat', print: 'Cetak', compare: 'Bandingkan DOCX', reply: 'Balas', resolve: 'Selesai', reopen: 'Buka lagi', sign: 'Tanda Tangan', slashHint: 'Ketik / untuk perintah',
       add: 'Tambah', footnote: 'Catatan kaki', footnoteText: 'Isi catatan kaki', insertLink: 'Tautan',
       linkUrl: 'URL tautan', tableOfContents: 'Daftar Isi',
       noHeadings: 'Dokumen ini belum memiliki heading.', linkCopied: 'Tautan disalin',
@@ -514,6 +514,137 @@
 .dock-chat-input input{flex:1;height:30px;border:1px solid var(--dk-line);border-radius:4px;padding:0 8px;font:inherit;font-size:12.5px;user-select:text;min-width:0}
 .dock-chat-input button{height:30px;padding:0 12px;border:1px solid var(--dk-blue);border-radius:4px;background:var(--dk-blue);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
 .dock-chat-input button:disabled{opacity:.5;cursor:default}
+
+/* === DockAnything V2 Modern UI, Themes, Ruler, Watermark, Fields, Inspector, Floatbar === */
+.dock[data-dock-theme="modern"]{--dk-blue:#2563eb;--dk-ink:#0f172a;--dk-muted:#64748b;--dk-line:#e2e8f0;--dk-wall:#eef2f6;--dk-surface:#ffffff;--dk-hover:#f1f5f9;--dk-active:#eff6ff;border-radius:0;border:0}
+.dock[data-dock-theme="modern"] .dock-titlebar{background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 12px;gap:4px}
+.dock[data-dock-theme="modern"] .dock-tabs{background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 12px}
+.dock[data-dock-theme="modern"] .dock-ribbon{background:#f8fafc;border-bottom:1px solid #e2e8f0;scrollbar-width:thin}
+.dock[data-dock-theme="modern"] .dock-search{border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;box-shadow:none}
+.dock[data-dock-theme="modern"] .dock-search:focus-within{border-color:var(--dk-blue);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.dock[data-dock-theme="modern"] .dock-search input{border:0;background:transparent;outline:none;font-size:12.5px}
+.dock[data-dock-theme="modern"] .dock-search input:focus{border-color:var(--dk-blue);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.dock[data-dock-theme="modern"] .dock-page{box-shadow:0 1px 3px rgba(15,23,42,.08),0 8px 24px rgba(15,23,42,.07);border-radius:2px}
+.dock[data-dock-theme="modern"] .dock-statusbar{background:#ffffff;border-top:1px solid #e2e8f0}
+
+.dock[data-dock-theme="dark"]{--dk-blue:#60a5fa;--dk-ink:#e2e8f0;--dk-muted:#94a3b8;--dk-line:#334155;--dk-wall:#0b1120;--dk-surface:#1e293b;--dk-hover:#334155;--dk-active:rgba(96,165,250,.18);background:#0b1120;color:#e2e8f0;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-titlebar,.dock[data-dock-theme="dark"] .dock-tabs,.dock[data-dock-theme="dark"] .dock-statusbar{background:#0f172a;color:#e2e8f0;border-color:#1e293b}
+.dock[data-dock-theme="dark"] .dock-ribbon,.dock[data-dock-theme="dark"] .dock-ruler{background:#1e293b;color:#e2e8f0;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-btn,.dock[data-dock-theme="dark"] .dock-tab,.dock[data-dock-theme="dark"] .dock-select{color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-select,.dock[data-dock-theme="dark"] .dock-search input{background:#0f172a;border:1px solid #334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-style-btn{background:#0f172a;border-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-page{background:#ffffff;color:#0f172a;box-shadow:0 12px 36px rgba(0,0,0,.55)}
+.dock[data-dock-theme="dark"] .dock-ruler-track{background:#334155}
+.dock[data-dock-theme="dark"] .dock-ruler-active{background:#1e293b;border-color:#475569}
+.dock[data-dock-theme="dark"] .dock-ruler-tick{color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-inspector{background:#0f172a;border-left-color:#334155;color:#e2e8f0}
+.dock[data-dock-theme="dark"] .dock-insp-card{background:#1e293b;border-color:#334155}
+.dock[data-dock-theme="dark"] .dock-insp-input{background:#0f172a;border-color:#475569;color:#e2e8f0}
+
+/* Horizontal Page Ruler */
+.dock-ruler{display:flex;justify-content:center;align-items:center;height:24px;flex-shrink:0;background:var(--dk-surface,#f8fafc);border-bottom:1px solid var(--dk-line);overflow:hidden;user-select:none}
+.dock-ruler-track{position:relative;height:18px;background:#cbd5e1;border-radius:2px;overflow:hidden}
+.dock-ruler-active{position:absolute;top:0;bottom:0;background:#ffffff;border-left:1px solid #94a3b8;border-right:1px solid #94a3b8}
+.dock-ruler-tick{position:absolute;top:1px;bottom:0;transform:translateX(-50%);font:500 9px/11px system-ui,-apple-system,sans-serif;color:#64748b;pointer-events:none}
+.dock-ruler-tick::after{content:'';position:absolute;left:50%;bottom:0;width:1px;height:4px;background:#94a3b8}
+
+/* Watermark Overlay (behind text, diagonal, zero flow shift) */
+.dock-pagebody{position:relative;z-index:1}
+.dock-remote-caret{position:absolute;width:2px;pointer-events:none;z-index:25;border-radius:1px;transition:left .12s,top .12s}
+.dock-remote-tag{position:absolute;top:-18px;left:-1px;padding:1px 6px;border-radius:4px 4px 4px 0;color:#fff;font:600 10px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,.2)}
+.dock-header,.dock-footer{column-span:all;-webkit-column-span:all;transition:outline-color .15s,background .15s;cursor:text}
+.dock-header:hover,.dock-footer:hover{outline:1px dashed #93c5fd;border-radius:4px}
+.dock-header.dock-hf-editing,.dock-footer.dock-hf-editing{outline:2px solid #2563eb;background:rgba(37,99,235,.04);border-radius:4px}
+.dock-img{cursor:pointer;transition:outline .1s}
+.dock-img.dock-img-selected{outline:2.5px solid #2563eb;outline-offset:2px}
+.dock-img-bar{position:fixed;z-index:60;display:none;align-items:center;gap:4px;background:#0f172a;color:#f8fafc;padding:4px 6px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.28);font:500 11.5px/1 Inter,system-ui,sans-serif}
+.dock-img-bar.on{display:flex}
+.dock-img-bar button{background:transparent;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:5px;padding:4px 7px;cursor:pointer;font:inherit}
+.dock-img-bar button:hover{background:rgba(255,255,255,.14);color:#fff}
+.dock-img-handle{position:fixed;z-index:61;display:none;width:12px;height:12px;background:#2563eb;border:2px solid #fff;border-radius:3px;cursor:nwse-resize;box-shadow:0 2px 6px rgba(15,23,42,.35)}
+.dock-img-handle.on{display:block}
+.dock-watermark{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-top:260px;pointer-events:none;overflow:hidden;z-index:0}
+.dock-watermark span{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;user-select:none}
+
+/* Content Control (SDT) Field Pill */
+.dock-field-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;margin-right:8px;border-radius:4px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font:600 10.5px/1.45 system-ui,-apple-system,sans-serif;letter-spacing:.02em;vertical-align:1px;user-select:none}
+
+/* Inline Tracked Changes Polish */
+.dock-ins{background:#dcfce7;color:#166534;padding:0 3px;border-radius:2px;text-decoration:underline;text-decoration-color:#22c55e;text-underline-offset:2px}
+.dock-del{background:#fee2e2;color:#991b1b;padding:0 3px;margin-right:3px;border-radius:2px;text-decoration:line-through;text-decoration-color:#ef4444}
+
+/* Right-Side Review & Fields Inspector Drawer */
+.dock-inspector{display:none;position:absolute;top:192px;right:0;bottom:26px;width:300px;max-width:90vw;z-index:60;background:var(--dk-surface,#ffffff);border-left:1px solid var(--dk-line);border-top:1px solid var(--dk-line);box-shadow:-6px 0 24px rgba(15,23,42,.10);flex-direction:column}
+.dock-inspector.on{display:flex}
+.dock-insp-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--dk-line);flex-shrink:0}
+.dock-insp-tab{border:0;background:transparent;color:var(--dk-muted);font:600 12.5px/1.2 inherit;padding:6px 10px;border-radius:6px;cursor:pointer}
+.dock-insp-tab:hover{background:var(--dk-hover);color:var(--dk-ink)}
+.dock-insp-tab.on{background:var(--dk-active);color:var(--dk-blue)}
+.dock-insp-body{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.dock-insp-card{border:1px solid var(--dk-line);border-radius:8px;padding:10px;background:var(--dk-surface,#ffffff);display:flex;flex-direction:column;gap:6px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dock-insp-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--dk-muted)}
+.dock-insp-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.01em}
+.dock-insp-badge.ins{background:#dcfce7;color:#15803d}
+.dock-insp-badge.del{background:#fee2e2;color:#b91c1c}
+.dock-insp-badge.fld{background:#eff6ff;color:#1d4ed8}
+.dock-insp-actions{display:flex;align-items:center;gap:6px;margin-top:2px}
+.dock-insp-btn{border:1px solid var(--dk-line);background:var(--dk-surface,#fff);color:var(--dk-ink);border-radius:6px;padding:4px 10px;font:500 11.5px/1.3 inherit;cursor:pointer;transition:background .12s}
+.dock-insp-btn:hover:not(:disabled){background:var(--dk-hover)}
+.dock-insp-btn:disabled{opacity:.45;cursor:default}
+.dock-insp-btn.ok{border-color:#bbf7d0;background:#f0fdf4;color:#15803d}
+.dock-insp-btn.ok:hover:not(:disabled){background:#dcfce7}
+.dock-insp-btn.no{border-color:#fecaca;background:#fef2f2;color:#b91c1c}
+.dock-insp-btn.no:hover:not(:disabled){background:#fee2e2}
+.dock-insp-input{flex:1;width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--dk-line);border-radius:6px;font:inherit;font-size:12px;background:var(--dk-surface,#fff);color:var(--dk-ink)}
+.dock-insp-input:focus{outline:none;border-color:var(--dk-blue);box-shadow:0 0 0 2px rgba(37,99,235,.15)}
+
+/* Floating Selection Toolbar */
+.dock-floatbar{display:none;position:fixed;z-index:200;align-items:center;gap:2px;padding:4px 6px;border-radius:8px;background:#0f172a;color:#f8fafc;box-shadow:0 8px 24px rgba(15,23,42,.28);border:1px solid rgba(255,255,255,.10)}
+.dock-floatbar.on{display:flex}
+.dock-floatbar button{border:0;background:transparent;color:#f8fafc;font:600 12px/1 inherit;padding:5px 8px;border-radius:5px;cursor:pointer}
+.dock-floatbar button:hover{background:rgba(255,255,255,.14)}
+.dock-floatbar .sep{width:1px;height:14px;background:rgba(255,255,255,.2);margin:0 3px}
+
+/* Ruler Draggable Margin Handles */
+.dock-ruler-handle{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;background:rgba(37,99,235,.22);transition:background .12s;z-index:2}
+.dock-ruler-handle:hover{background:rgba(37,99,235,.55)}
+.dock-ruler-handle.left{left:-3px;border-radius:2px 0 0 2px}
+.dock-ruler-handle.right{right:-3px;border-radius:0 2px 2px 0}
+.dock-theme-btn{font-size:14px;min-width:30px;justify-content:center}
+
+/* Interactive SDT Widgets on Page */
+.dock-widget{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.dock-widget-chk{cursor:pointer;margin-right:6px}
+.dock-widget-chk input[type="checkbox"]{width:15px;height:15px;accent-color:var(--dk-blue);cursor:pointer;margin:0}
+.dock-widget-select,.dock-widget-input{font:500 12.5px/1.3 system-ui,-apple-system,sans-serif;padding:3px 8px;border:1px solid #bfdbfe;border-radius:6px;background:#f8fafc;color:#0f172a;cursor:pointer}
+.dock-widget-select:focus,.dock-widget-input:focus{outline:none;border-color:var(--dk-blue);box-shadow:0 0 0 2px rgba(37,99,235,.15)}
+.dock-sig-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 14px;border:1.5px dashed #94a3b8;border-radius:8px;background:#f8fafc;max-width:320px;margin:4px 0}
+.dock-sig-card.signed{border-style:solid;border-color:#93c5fd;background:linear-gradient(135deg,#f8fafc,#eff6ff)}
+.dock-sig-cursive{font:italic 600 24px/1.2 "Georgia","Times New Roman",serif;color:#1e3a8a;letter-spacing:.02em}
+.dock-sig-img{max-height:56px;max-width:260px;object-fit:contain}
+.dock-sig-meta{font:500 11px/1.3 system-ui,-apple-system,sans-serif;color:#475569}
+.dock-sig-pad{border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:crosshair;display:block;width:100%}
+
+/* Threaded Comment Reply Style */
+.dock-insp-card.resolved{opacity:.65}
+.dock-insp-reply{font-size:12px;padding:5px 8px;border-left:2px solid var(--dk-blue);background:var(--dk-hover);border-radius:0 6px 6px 0}
+
+/* Inline Tracked-Change Popover & Floating Table Bar */
+.dock-tc-pop,.dock-tbl-bar{display:none;position:fixed;z-index:210;align-items:center;gap:5px;padding:5px 8px;border-radius:8px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:0 8px 24px rgba(15,23,42,.18);font:500 12px/1.2 system-ui,-apple-system,sans-serif}
+.dock-tc-pop.on,.dock-tbl-bar.on{display:flex}
+.dock-tc-lbl{font-size:11.5px;color:#475569;padding:0 4px}
+.dock-tbl-btn{border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;border-radius:5px;padding:3px 7px;font:500 11.5px/1.3 inherit;cursor:pointer}
+.dock-tbl-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
+
+/* Slash Command Palette */
+.dock-slash-pop{display:none;position:fixed;z-index:220;width:236px;padding:6px;border-radius:10px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:0 12px 32px rgba(15,23,42,.20);flex-direction:column;gap:2px}
+.dock-slash-pop.on{display:flex}
+.dock-slash-title{font:600 10.5px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#64748b;padding:4px 8px}
+.dock-slash-item{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:#0f172a;padding:6px 8px;border-radius:6px;font:500 12.5px/1.3 system-ui,sans-serif;cursor:pointer;text-align:left}
+.dock-slash-item:hover{background:#eff6ff;color:#1d4ed8}
+.dock-slash-ic{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;background:#f1f5f9;font-size:11.5px;font-weight:700;color:#334155}
+@media print { .dock-table thead, .dock-table tr:first-child { break-inside: avoid; } .dock-inspector,.dock-ruler,.dock-floatbar,.dock-tc-pop,.dock-tbl-bar,.dock-slash-pop{display:none !important} }
+
 `;
     var s = document.createElement('style');
     s.id = 'dock-style';
@@ -564,13 +695,22 @@
       locale: d.locale || 'en',
       fileName: d.fileName || 'document.docx',
       userName: d.userName || 'DockAnything User',
+      document: null,
+      documentMode: d.mode || null,
+      mode: d.mode || null,
+      theme: d.theme || 'modern',
+      accentColor: d.accent || null,
+      ruler: d.ruler !== '0',
       trackChanges: d.track === '1',
       commentsApi: d.commentsApi || null,
       docId: d.docId || null,
     }, options || {});
+    if (cfg.document && typeof cfg.document === 'string' && !cfg.src) cfg.src = cfg.document;
     var t = I18N[cfg.locale] || I18N.en;
 
     el.classList.add('dock');
+    el.setAttribute('data-dock-theme', cfg.theme || 'modern');
+    if (cfg.accentColor) el.style.setProperty('--dk-blue', cfg.accentColor);
     el.innerHTML = '';
     el.setAttribute('data-dock-state', 'loading');
     el.tabIndex = 0;
@@ -649,7 +789,8 @@
       pop.append(list);
     });
     outlineBtn.addEventListener('click', function () { outlinePop.toggle(outlineBtn); });
-    var editingBtn = h('button', 'dock-tbtn', t.editingMode);
+    var editingBtn = h('button', 'dock-tbtn dock-mode-pill', t.editingMode);
+    editingBtn.setAttribute('data-mode', 'editing');
     var shareBtn = h('button', 'dock-tbtn', t.share);
     var avatar = h('div', 'dock-avatar', (cfg.userName || 'D')[0].toUpperCase());
 
@@ -822,6 +963,34 @@
         chip.title = (person.name || 'Tamu') + (person.cursor && person.cursor.blockId ? ' · ' + person.cursor.blockId : '');
         chip.setAttribute('data-peer', id);
         peerBox.appendChild(chip);
+      });
+      renderRemoteCursors();
+    }
+
+    function renderRemoteCursors() {
+      if (!pages) return;
+      Array.prototype.forEach.call(pages.querySelectorAll('.dock-remote-caret'), function (n) { n.remove(); });
+      Object.keys(peers).forEach(function (id) {
+        if (id === peerId) return;
+        var person = peers[id];
+        if (!person || !person.cursor || !person.cursor.blockId) return;
+        var pEl = pages.querySelector('.dock-p[data-block-id="' + person.cursor.blockId + '"]');
+        if (!pEl) return;
+        var pageBody = pEl.closest ? pEl.closest('.dock-pagebody') : null;
+        if (!pageBody) return;
+        var caret = h('div', 'dock-remote-caret');
+        caret.style.background = person.color || '#2563eb';
+        caret.style.height = Math.max(16, Math.min(28, pEl.offsetHeight || 20)) + 'px';
+        var topPx = pEl.offsetTop || 0;
+        var leftPx = pEl.offsetLeft || 0;
+        var off = Number(person.cursor.offset || 0);
+        if (off > 0) leftPx += Math.min((pEl.offsetWidth || 400) - 4, Math.round(off * 7.2));
+        caret.style.top = topPx + 'px';
+        caret.style.left = leftPx + 'px';
+        var tag = h('div', 'dock-remote-tag', (person.name || 'Peer') + (person.mode && person.mode !== 'editing' ? ' · ' + person.mode : ''));
+        tag.style.background = person.color || '#2563eb';
+        caret.appendChild(tag);
+        pageBody.appendChild(caret);
       });
     }
 
@@ -1015,6 +1184,7 @@
         var seedPoll = setInterval(function () {
           if (!state.doc) return;
           seedCollabTexts();
+      renderRemoteCursors();
           clearInterval(seedPoll);
         }, 80);
         canvas.addEventListener('input', function (e) {
@@ -1063,6 +1233,27 @@
         var data = JSON.parse(ev.data || '{}');
         if (!data || data.by === peerId) return;
         applyRemoteBlocks(data.blocks || []);
+      });
+      collabSource.addEventListener('presence', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        var list = data.users || data.people || [];
+        if (Array.isArray(list)) {
+          peers = {};
+          list.forEach(function (p) { if (p && (p.userId || p.id)) peers[p.userId || p.id] = Object.assign({ id: p.userId || p.id }, p); });
+          renderPeers();
+        }
+      });
+      collabSource.addEventListener('event', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        if (!data || data.by === peerId || !state.doc) return;
+        dispatch(el, 'dock:collab-event', data);
+        if (data.type === 'watermark' && data.payload && DK.api) {
+          if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+          if (data.payload.text) docApiSession.watermark.set(data.payload);
+          else docApiSession.watermark.remove();
+        } else if (data.type === 'comment' || data.type === 'field' || data.type === 'redline') {
+          if (inspectorEl && inspectorEl.classList.contains('on')) renderInspector();
+        }
       });
     }
 
@@ -1188,11 +1379,16 @@
     // setter with the Review tab's Track Changes button.
     var editingPop = popover(function (pop) {
       var menu = h('div', 'dock-menu');
-      [[t.editingMode, false], [t.reviewingMode, true]].forEach(function (o) {
-        var b = h('button', null, (state.track === o[1] ? '✓ ' : '') + o[0]);
+      [
+        [t.editingMode, 'editing'],
+        [t.reviewingMode + ' / ' + (t.suggestingMode || 'Suggesting'), 'suggesting'],
+        [t.viewingMode || 'Viewing', 'viewing'],
+      ].forEach(function (o) {
+        var curMode = state.mode || (state.track ? 'suggesting' : 'editing');
+        var b = h('button', null, (curMode === o[1] ? '✓ ' : '') + o[0]);
         b.type = 'button';
         b.addEventListener('click', function () {
-          setTrack(o[1]);
+          setMode(o[1]);
           editingPop.close();
         });
         menu.appendChild(b);
@@ -1252,26 +1448,35 @@
     }
 
     peerBox = h('div', 'dock-peers');
-    var spellBtn = h('button', 'dock-btn wide', 'Ejaan');
+    var spellBtn = h('button', 'dock-btn wide', t.spellcheck || 'Spellcheck');
     spellBtn.type = 'button';
-    spellBtn.title = 'Periksa ejaan';
-    var translateBtn = h('button', 'dock-btn wide', 'Terjemah');
+    spellBtn.title = t.spellcheck || 'Spellcheck';
+    var translateBtn = h('button', 'dock-btn wide', t.translate || 'Translate');
     translateBtn.type = 'button';
-    translateBtn.title = 'Terjemahan A/B';
-    var versionsBtn = h('button', 'dock-btn wide', 'Riwayat');
+    translateBtn.title = t.translate || 'Translate';
+    var versionsBtn = h('button', 'dock-btn wide', t.history || 'History');
     versionsBtn.type = 'button';
-    versionsBtn.title = 'Riwayat versi';
+    versionsBtn.title = t.history || 'Version history';
     versionsBtn.addEventListener('click', function () { openVersions(); });
-    var settingsBtn = h('button', 'dock-btn wide', 'Pengaturan');
+    var settingsBtn = h('button', 'dock-btn wide', t.settings || 'Settings');
     settingsBtn.type = 'button';
-    settingsBtn.title = 'Pengaturan';
+    settingsBtn.title = t.settings || 'Settings';
+    settingsBtn.style.display = 'none';
     settingsBtn.addEventListener('click', function () { settingsOpen(); });
-    var draftsBtn = h('button', 'dock-btn wide', 'Draf');
-    draftsBtn.type = 'button';
-    draftsBtn.title = 'Draf tersimpan';
+    var draftsBtn = textBtn(IC.template, t.drafts || 'Drafts', t.drafts || 'Saved drafts', function () {});
     var offlineBadge = h('span', 'dock-offline-badge', 'Offline');
     offlineBadge.style.display = 'none';
-    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, draftsBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, shareBtn, peerBox, avatar);
+    var inspectorBtn = h('button', 'dock-btn wide', t.reviewPanel || 'Review');
+    inspectorBtn.type = 'button';
+    inspectorBtn.title = 'Tracked changes & template fields';
+    var themeBtn = h('button', 'dock-btn wide dock-theme-btn', 'Dark');
+    themeBtn.type = 'button';
+    themeBtn.title = t.theme || 'Theme';
+    themeBtn.addEventListener('click', function () {
+      var next = (el.getAttribute('data-dock-theme') === 'dark') ? 'modern' : 'dark';
+      setTheme(next);
+    });
+    titlebar.append(appicon, docname, savehint, offlineBadge, spacer1, search, outlineBtn, commentsBtn, inspectorBtn, draftsBtn, spellBtn, translateBtn, versionsBtn, settingsBtn, editingBtn, themeBtn, shareBtn, peerBox, avatar);
 
     var tabs = h('div', 'dock-tabs');
     var TAB_KEYS = [['file', t.file], ['home', t.home], ['insert', t.insert],
@@ -1296,6 +1501,44 @@
       ribbon.appendChild(p);
     });
 
+    var rulerBar = h('div', 'dock-ruler');
+    var rulerTrack = h('div', 'dock-ruler-track');
+    var rulerActive = h('div', 'dock-ruler-active');
+    var rulerHandleL = h('div', 'dock-ruler-handle left');
+    rulerHandleL.title = 'Drag left margin';
+    var rulerHandleR = h('div', 'dock-ruler-handle right');
+    rulerHandleR.title = 'Drag right margin';
+    rulerActive.append(rulerHandleL, rulerHandleR);
+    rulerTrack.appendChild(rulerActive);
+    function bindRulerDrag(handle, side) {
+      handle.addEventListener('mousedown', function (ev) {
+        if (!state.doc || !state.doc.page) return;
+        ev.preventDefault();
+        var startX = ev.clientX;
+        var origTwips = side === 'left' ? (state.doc.page.marginLeft || 1440) : (state.doc.page.marginRight || 1440);
+        var z = state.zoom || 1;
+        function onMove(mv) {
+          var dxPx = (mv.clientX - startX) / z;
+          var deltaTwips = Math.round((side === 'left' ? dxPx : -dxPx) * 15);
+          var next = Math.max(360, Math.min(3600, origTwips + deltaTwips));
+          if (side === 'left') state.doc.page.marginLeft = next;
+          else state.doc.page.marginRight = next;
+          updateRuler();
+        }
+        function onUp() {
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+          rerender();
+          setDirty(true);
+        }
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    }
+    bindRulerDrag(rulerHandleL, 'left');
+    bindRulerDrag(rulerHandleR, 'right');
+    rulerBar.appendChild(rulerTrack);
+    if (cfg.ruler === false) rulerBar.style.display = 'none';
     var canvas = h('div', 'dock-canvas');
     var pages = h('div', 'dock-pages');
     canvas.appendChild(pages);
@@ -1328,7 +1571,7 @@
     });
     statusbar.append(stPage, stWords, stLang, spacer2, zoomWrap);
 
-    el.append(titlebar, tabs, ribbon, canvas, statusbar);
+    el.append(titlebar, tabs, ribbon, rulerBar, canvas, statusbar);
 
     // --- AI chat panel ----------------------------------------------------
     // Toggleable sidebar (title-bar button). Sends the current document as
@@ -2191,6 +2434,12 @@
         var tr = document.createElement('tr');
         row.forEach(function (cell) {
           var td = h('td', 'dock-td');
+          if (cell.tcPrRaw) {
+            var shdM = /<w:shd\b[^>]*\bw:fill="([0-9A-Fa-f]{6})"/.exec(cell.tcPrRaw);
+            if (shdM && shdM[1].toLowerCase() !== 'auto') td.style.backgroundColor = '#' + shdM[1];
+            var spM = /<w:gridSpan\b[^>]*\bw:val="(\d+)"/.exec(cell.tcPrRaw);
+            if (spM && Number(spM[1]) > 1) td.colSpan = Number(spM[1]);
+          }
           cell.blocks.forEach(function (b) {
             if (b.type === 'paragraph') td.appendChild(renderParagraph(b));
             else if (b.type === 'table') td.appendChild(renderTable(b));
@@ -2212,6 +2461,16 @@
       page.style.padding = size.top + 'px ' + size.right + 'px ' + size.bottom + 'px ' + size.left + 'px';
       var body = h('div', 'dock-pagebody');
       body.style.minHeight = (size.h - size.top - size.bottom) + 'px';
+      var dockMultiCols = 1;
+      if (state.doc && state.doc.page && state.doc.page.cols > 1) dockMultiCols = state.doc.page.cols;
+      else if (state.doc && state.doc.sectPr) {
+        var colM = /<w:cols\b[^>]*w:num="(\d+)"/i.exec(state.doc.sectPr);
+        if (colM && Number(colM[1]) > 1) dockMultiCols = Number(colM[1]);
+      }
+      if (dockMultiCols > 1) {
+        body.style.columnCount = String(Math.min(4, dockMultiCols));
+        body.style.columnGap = '28px';
+      }
       page.appendChild(body);
       return { page: page, body: body, height: size.h - size.top - size.bottom };
     }
@@ -2281,9 +2540,121 @@
       // page is scaled down so its full width is visible — on a phone the
       // Letter page would otherwise show only its middle slice and force a
       // horizontal scroll to read from the left edge.
+      // Render watermark overlay on every page when present
+      if (state.doc && state.doc.watermark && state.doc.watermark.text) {
+        var wm = state.doc.watermark;
+        Array.prototype.forEach.call(pages.querySelectorAll('.dock-page'), function (pg) {
+          var ov = h('div', 'dock-watermark');
+          var sp = h('span', null, wm.text);
+          sp.style.color = wm.color || '#cbd5e1';
+          sp.style.opacity = String(wm.opacity !== undefined ? wm.opacity : 0.35);
+          sp.style.fontSize = (wm.fontSize || 64) + 'px';
+          if (wm.diagonal !== false) sp.style.transform = 'rotate(-35deg)';
+          ov.appendChild(sp);
+          pg.insertBefore(ov, pg.firstChild);
+        });
+      }
+      // Render interactive SDT Content Control widgets (text, checkbox, dropdown, date, signature)
+      if (state.doc && state.doc.blocks && DK.api) {
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        var activeFields = docApiSession.fields.list();
+        activeFields.forEach(function (f) {
+          if (f.scope !== 'block') return;
+          var pEl = pages.querySelector('.dock-p[data-block-id="' + f.blockId + '"]');
+          if (!pEl || pEl.querySelector('.dock-field-badge, .dock-widget')) return;
+          var locked = f.lock === 'contentLocked' || f.lock === 'sdtContentLocked';
+          if (f.fieldType === 'checkbox') {
+            var wrap = h('label', 'dock-widget dock-widget-chk');
+            wrap.contentEditable = 'false';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = Boolean(f.checked);
+            cb.disabled = locked || state.mode === 'viewing';
+            cb.addEventListener('change', function () {
+              docApiSession.fields.set(f.tag, cb.checked, { changeMode: 'direct' });
+            });
+            wrap.append(cb, h('span', 'dock-field-badge', f.tag));
+            var firstRun = pEl.querySelector('span:not(.dock-field-badge)');
+            if (firstRun && /^[☑☐]\s*/.test(firstRun.textContent || '')) {
+              firstRun.textContent = firstRun.textContent.replace(/^[☑☐]\s*/, '');
+              firstRun.dataset.dockChkClean = '1';
+            }
+            pEl.insertBefore(wrap, pEl.firstChild);
+          } else if (f.fieldType === 'dropdown' && Array.isArray(f.options)) {
+            var dw = h('span', 'dock-widget dock-widget-dd');
+            dw.contentEditable = 'false';
+            dw.appendChild(h('span', 'dock-field-badge', f.tag));
+            var sel = document.createElement('select');
+            sel.className = 'dock-widget-select';
+            sel.disabled = locked || state.mode === 'viewing';
+            f.options.forEach(function (opt) {
+              var o = document.createElement('option');
+              o.value = opt; o.textContent = opt;
+              if (opt === f.value) o.selected = true;
+              sel.appendChild(o);
+            });
+            sel.addEventListener('change', function () {
+              docApiSession.fields.set(f.tag, sel.value);
+            });
+            dw.appendChild(sel);
+            pEl.innerHTML = '';
+            pEl.appendChild(dw);
+          } else if (f.fieldType === 'date') {
+            var dtW = h('span', 'dock-widget dock-widget-date');
+            dtW.contentEditable = 'false';
+            dtW.appendChild(h('span', 'dock-field-badge', f.tag));
+            var dtIn = document.createElement('input');
+            dtIn.type = 'date';
+            dtIn.className = 'dock-widget-input';
+            dtIn.value = String(f.value || '').slice(0, 10);
+            dtIn.disabled = locked || state.mode === 'viewing';
+            dtIn.addEventListener('change', function () {
+              docApiSession.fields.set(f.tag, dtIn.value);
+            });
+            dtW.appendChild(dtIn);
+            pEl.innerHTML = '';
+            pEl.appendChild(dtW);
+          } else if (f.fieldType === 'signature') {
+            var sigCard = h('div', 'dock-widget dock-sig-card' + (f.signature ? ' signed' : ''));
+            sigCard.contentEditable = 'false';
+            if (f.signature) {
+              if (f.signature.svgDataUrl) {
+                var img = document.createElement('img');
+                img.src = f.signature.svgDataUrl;
+                img.className = 'dock-sig-img';
+                img.alt = f.signature.signer;
+                sigCard.appendChild(img);
+              } else {
+                sigCard.appendChild(h('div', 'dock-sig-cursive', f.signature.signer));
+              }
+              sigCard.appendChild(h('div', 'dock-sig-meta', '✍ Signed by ' + f.signature.signer + ' · ' + String(f.signature.signedAt || '').slice(0, 10) + (locked ? ' · 🔒 Locked' : '')));
+            } else {
+              var sBtn = h('button', 'dock-insp-btn ok', '✍ ' + (t.sign || 'Sign') + ' (' + f.alias + ')');
+              sBtn.type = 'button';
+              sBtn.disabled = locked || state.mode === 'viewing';
+              sBtn.addEventListener('click', function () { openSignatureModal(f.tag, f.alias); });
+              sigCard.appendChild(sBtn);
+            }
+            pEl.innerHTML = '';
+            pEl.appendChild(sigCard);
+          } else {
+            var pill = h('span', 'dock-field-badge', f.tag + (locked ? ' 🔒' : ''));
+            pill.contentEditable = 'false';
+            pEl.insertBefore(pill, pEl.firstChild);
+          }
+        });
+      }
+      // Viewing mode locks contentEditable cleanly
+      if (state.mode === 'viewing') {
+        Array.prototype.forEach.call(pages.querySelectorAll('.dock-p'), function (pEl) {
+          pEl.contentEditable = 'false';
+        });
+      }
+      updateRuler();
       if (!state.zoomManual) fitToWidth();
       else applyZoom();
       updateStatus();
+      if (typeof renderInspector === 'function' && inspectorEl && inspectorEl.classList.contains('on')) renderInspector();
     }
 
     // The zoom that makes the whole page width fit the canvas (never above
@@ -2385,10 +2756,10 @@
       if (!docIsBlank()) return;
       if (pages.querySelector('.dock-empty')) return;
       var card = h('div', 'dock-empty');
-      var title = h('div', 'dock-empty-title', 'Kanvas kosong');
-      var sub = h('div', 'dock-empty-sub', 'Mulai dari sini: tulis langsung, tempel teks, atau pakai template.');
+      var title = h('div', 'dock-empty-title', cfg.locale === 'id' ? 'Kanvas kosong' : 'Blank canvas');
+      var sub = h('div', 'dock-empty-sub', cfg.locale === 'id' ? 'Mulai dari sini: tulis langsung, tempel teks, atau pakai template.' : 'Start here: type directly, paste content, or choose a template.');
       var row = h('div', 'dock-empty-actions');
-      var write = h('button', 'dock-btn wide', 'Mulai menulis');
+      var write = h('button', 'dock-btn wide', cfg.locale === 'id' ? 'Mulai menulis' : 'Start writing');
       write.type = 'button';
       write.addEventListener('click', function () {
         var block = state.doc.blocks.filter(function (b) { return b && b.type === 'paragraph'; })[0];
@@ -2401,7 +2772,7 @@
         if (node) { node.focus(); setCaretOffset(node, 0); }
         setDirty(true);
       });
-      var tpl = h('button', 'dock-btn wide', 'Pilih template');
+      var tpl = h('button', 'dock-btn wide', cfg.locale === 'id' ? 'Pilih template' : 'Choose template');
       tpl.type = 'button';
       tpl.addEventListener('click', function () { templatePop.toggle(tpl); });
       row.append(write, tpl);
@@ -2450,7 +2821,7 @@
             continue;
           }
           if (n.nodeType !== 1) continue;
-          if (n.classList && n.classList.contains('dock-listmark')) continue;
+          if (n.classList && (n.classList.contains('dock-listmark') || n.classList.contains('dock-field-badge'))) continue;
           // Find highlights are visual only: walk through them with the
           // surrounding format so flush() merges the text back into one run.
           if (n.classList && n.classList.contains('dock-findmark')) { walk(n, fmt); continue; }
@@ -3230,17 +3601,76 @@
       iconBtn(IC.indentInc, t.increaseIndent, function () { indentCmd(720); }),
       iconBtn(IC.indentDec, t.decreaseIndent, function () { indentCmd(-720); })
     );
-    panels.layout.append(gSetup.root, gLayoutPara.root);
+    var gWatermark = group(t.watermark || 'Watermark', 120);
+    gWatermark.grow.appendChild(textBtn(IC.symbol, t.watermark || 'Watermark', t.watermark || 'Watermark', function () {
+      openWatermarkModal();
+    }));
+    panels.layout.append(gSetup.root, gLayoutPara.root, gWatermark.root);
 
     // --- REVIEW -----------------------------------------------------------
 
     var gChanges = group(t.changes, 320);
     function setTrack(on) {
       state.track = !!on;
+      state.mode = state.track ? 'suggesting' : (state.mode === 'viewing' ? 'viewing' : 'editing');
       trackBtn.setAttribute('aria-pressed', state.track ? 'true' : 'false');
       badge.textContent = state.track ? t.trackOn : '';
       badge.classList.toggle('on', state.track);
-      editingBtn.textContent = state.track ? t.reviewingMode : t.editingMode;
+      editingBtn.textContent = state.mode === 'viewing'
+        ? (t.viewingMode || 'Viewing')
+        : (state.track ? t.reviewingMode : t.editingMode);
+      editingBtn.setAttribute('data-mode', state.mode);
+      el.setAttribute('data-dock-mode', state.mode);
+      if (docApiSession) {
+        try { docApiSession.setMode(state.mode); } catch (e) { /* ignore */ }
+      }
+    }
+    function setMode(mode) {
+      var m = (mode === 'reviewing') ? 'suggesting' : mode;
+      if (['editing', 'suggesting', 'viewing'].indexOf(m) === -1) m = 'editing';
+      state.mode = m;
+      state.track = m === 'suggesting';
+      trackBtn.setAttribute('aria-pressed', state.track ? 'true' : 'false');
+      badge.textContent = state.track ? t.trackOn : (m === 'viewing' ? (t.viewingMode || 'Viewing') : '');
+      badge.classList.toggle('on', state.track || m === 'viewing');
+      editingBtn.textContent = m === 'viewing'
+        ? (t.viewingMode || 'Viewing')
+        : (m === 'suggesting' ? t.reviewingMode : t.editingMode);
+      editingBtn.setAttribute('data-mode', m);
+      el.setAttribute('data-dock-mode', m);
+      if (docApiSession) {
+        try { docApiSession.setMode(m); } catch (e) { /* ignore */ }
+      }
+      if (state.doc) rerender();
+      dispatch(el, 'dock:mode', { mode: m });
+      return m;
+    }
+    function setTheme(theme, opts) {
+      var th = theme || 'modern';
+      el.setAttribute('data-dock-theme', th);
+      if (opts && opts.accent) el.style.setProperty('--dk-blue', opts.accent);
+      if (themeBtn) themeBtn.textContent = th === 'dark' ? 'Light' : 'Dark';
+      dispatch(el, 'dock:theme', { theme: th });
+      return th;
+    }
+    function updateRuler() {
+      if (!rulerBar || rulerBar.style.display === 'none' || !state.doc) return;
+      var sz = pageSizePx();
+      var z = state.zoom || 1;
+      var w = Math.round(sz.w * z);
+      var ml = Math.round((sz.left || 96) * z);
+      var mr = Math.round((sz.right || 96) * z);
+      rulerTrack.style.width = w + 'px';
+      rulerActive.style.left = ml + 'px';
+      rulerActive.style.right = mr + 'px';
+      Array.prototype.forEach.call(rulerTrack.querySelectorAll('.dock-ruler-tick'), function (n) { n.remove(); });
+      var cmPx = (96 / 2.54) * z;
+      var totalCm = Math.floor(w / cmPx);
+      for (var c = 1; c < totalCm; c++) {
+        var tick = h('span', 'dock-ruler-tick', String(c));
+        tick.style.left = Math.round(c * cmPx) + 'px';
+        rulerTrack.appendChild(tick);
+      }
     }
     var trackBtn = textBtn(IC.track, t.trackChanges, t.trackChanges, function () {
       setTrack(!state.track);
@@ -3258,7 +3688,8 @@
       rerender();
       setDirty(true);
     });
-    gChanges.grow.append(trackBtn, acceptBtn, rejectBtn);
+    var compareBtn = textBtn(IC.replace, t.compare || 'Compare DOCX', t.compare || 'Compare with another DOCX (redline)', function () { openCompareModal(); });
+    gChanges.grow.append(trackBtn, acceptBtn, rejectBtn, compareBtn);
 
     var gCount = group(t.wordCount, 120);
     gCount.grow.appendChild(textBtn(IC.count, t.wordCount, t.wordCount, showWordCount));
@@ -3322,13 +3753,14 @@
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload),
-      textBtn(IC.print, 'Cetak', 'Cetak / Pratinjau', function () { window.print(); })
+      textBtn(IC.print, t.exportPdf || 'Export PDF', t.exportPdf || 'Export PDF (Offline Pure-JS)', doExportPdf),
+      textBtn(IC.print, t.print || 'Print', t.print || 'Print / Preview', function () { window.print(); })
     );
     panels.file.append(gFile.root);
 
     // Quick actions stay visible on the default Home tab, so "new document",
     // "template" and "drafts" are reachable without hunting for the File tab.
-    var gQuick = group('Buat', 200);
+    var gQuick = group(t.create || 'Create', 210);
     gQuick.grow.append(
       textBtn(IC.newDoc, t.new, t.new, function () { newDocument(); }),
       templateBtn,
@@ -4200,6 +4632,31 @@
       });
     }
 
+    function doExportPdf() {
+      if (!state.doc) return Promise.resolve(false);
+      flush();
+      if (!DK.pdf || typeof DK.pdf.generatePdf !== 'function') {
+        window.print();
+        return Promise.resolve(false);
+      }
+      try {
+        var bytes = DK.pdf.generatePdf(state.doc);
+        var blob = new Blob([bytes], { type: 'application/pdf' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (cfg.fileName || 'document.docx').replace(/\.docx$/i, '') + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        dispatch(el, 'dock:export-pdf', { bytes: bytes.length });
+        return Promise.resolve(true);
+      } catch (err) {
+        dispatch(el, 'dock:error', { phase: 'export-pdf', error: err });
+        return Promise.resolve(false);
+      }
+    }
+
     // --- keyboard ---------------------------------------------------------
 
     el.addEventListener('keydown', function (e) {
@@ -4832,10 +5289,552 @@
       return finishNew(opts);
     }
 
+
+    // --- Modern SuperDoc-class Inspector Drawer, Floating Toolbar & Canonical Document API ---
+    var docApiSession = null;
+    function syncDocApi() {
+      if (!state.doc || !DK.api) { docApiSession = null; return null; }
+      docApiSession = DK.api.wrap(state.doc, {
+        author: cfg.userName || 'DockAnything',
+        documentMode: state.mode || (state.track ? 'suggesting' : 'editing'),
+      });
+      docApiSession.on(function (ev) {
+        if (ev === 'mutation') {
+          state.doc = docApiSession.model;
+          rerender();
+          setDirty(true);
+          dispatch(el, 'dock:change', { reason: 'doc-api' });
+        }
+      });
+      return docApiSession;
+    }
+
+    var inspectorTab = 'changes';
+    var inspectorEl = h('div', 'dock-inspector');
+    var inspHead = h('div', 'dock-insp-head');
+    var inspTabChanges = h('button', 'dock-insp-tab on', t.changes || 'Changes');
+    inspTabChanges.type = 'button';
+    var inspTabComments = h('button', 'dock-insp-tab', t.comments || 'Comments');
+    inspTabComments.type = 'button';
+    var inspTabFields = h('button', 'dock-insp-tab', t.fields || 'Fields');
+    inspTabFields.type = 'button';
+    var inspSpacer = h('div', 'spacer');
+    inspSpacer.style.flex = '1';
+    var inspClose = h('button', 'dock-btn sq', '×');
+    inspClose.type = 'button';
+    inspClose.addEventListener('click', function () { inspectorEl.classList.remove('on'); });
+    inspHead.append(inspTabChanges, inspTabComments, inspTabFields, inspSpacer, inspClose);
+    var inspBody = h('div', 'dock-insp-body');
+    inspectorEl.append(inspHead, inspBody);
+    el.appendChild(inspectorEl);
+
+    function renderInspector() {
+      inspBody.innerHTML = '';
+      if (!state.doc || !DK.api) {
+        inspBody.appendChild(h('div', 'dock-muted', 'Document API unavailable'));
+        return;
+      }
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      inspTabChanges.classList.toggle('on', inspectorTab === 'changes');
+      inspTabComments.classList.toggle('on', inspectorTab === 'comments');
+      inspTabFields.classList.toggle('on', inspectorTab === 'fields');
+      if (inspectorTab === 'changes') {
+        var list = docApiSession.trackChanges.list();
+        if (!list.length) {
+          inspBody.appendChild(h('div', 'dock-muted', 'No pending tracked changes. Switch mode to Suggesting to record redlines.'));
+          return;
+        }
+        list.forEach(function (ch) {
+          var card = h('div', 'dock-insp-card');
+          var meta = h('div', 'dock-insp-meta');
+          var badgeEl = h('span', 'dock-insp-badge ' + (ch.kind === 'insert' ? 'ins' : 'del'), ch.kind === 'insert' ? '+ Insert' : '− Delete');
+          meta.append(badgeEl, h('span', null, ch.author || 'Unknown'));
+          var bodyTxt = h('div', null, ch.text || '(empty)');
+          bodyTxt.style.fontSize = '12.5px';
+          var actions = h('div', 'dock-insp-actions');
+          var acc = h('button', 'dock-insp-btn ok', '✓ Accept');
+          acc.type = 'button';
+          acc.addEventListener('click', function () {
+            docApiSession.trackChanges.decide({ id: ch.id, decision: 'accept' });
+            renderInspector();
+          });
+          var rej = h('button', 'dock-insp-btn no', '✕ Reject');
+          rej.type = 'button';
+          rej.addEventListener('click', function () {
+            docApiSession.trackChanges.decide({ id: ch.id, decision: 'reject' });
+            renderInspector();
+          });
+          actions.append(acc, rej);
+          card.append(meta, bodyTxt, actions);
+          inspBody.appendChild(card);
+        });
+      } else if (inspectorTab === 'comments') {
+        var cAddRow = h('div', 'dock-insp-actions');
+        var cIn = h('input', 'dock-insp-input');
+        cIn.placeholder = t.addComment || 'Add a comment…';
+        var cBtn = h('button', 'dock-insp-btn ok', '+');
+        cBtn.type = 'button';
+        cBtn.addEventListener('click', function () {
+          var txt = (cIn.value || '').trim();
+          if (!txt) return;
+          docApiSession.comments.add({ text: txt, author: cfg.author || 'User' });
+          cIn.value = '';
+          renderInspector();
+        });
+        cAddRow.append(cIn, cBtn);
+        inspBody.appendChild(cAddRow);
+        var threads = docApiSession.comments.list();
+        if (!threads.length) {
+          inspBody.appendChild(h('div', 'dock-muted', t.noComments || 'No comments yet.'));
+          return;
+        }
+        threads.forEach(function (th) {
+          var card = h('div', 'dock-insp-card' + (th.resolved ? ' resolved' : ''));
+          var meta = h('div', 'dock-insp-meta');
+          meta.append(h('strong', null, th.author || 'User'), h('span', 'dock-insp-badge ' + (th.resolved ? 'ins' : 'fld'), th.resolved ? '✓ Resolved' : 'Open'));
+          var body = h('div', null, th.text);
+          body.style.fontSize = '12.5px';
+          body.style.cursor = 'pointer';
+          body.addEventListener('click', function () {
+            if (!th.blockId) return;
+            var targetEl = pages.querySelector('[data-block-id="' + th.blockId + '"]');
+            if (targetEl && targetEl.scrollIntoView) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          card.append(meta, body);
+          (th.replies || []).forEach(function (rp) {
+            var rEl = h('div', 'dock-insp-reply');
+            rEl.append(h('strong', null, (rp.author || 'User') + ': '), document.createTextNode(rp.text || ''));
+            card.appendChild(rEl);
+          });
+          var rRow = h('div', 'dock-insp-actions');
+          var rIn = h('input', 'dock-insp-input');
+          rIn.placeholder = (t.reply || 'Reply') + '…';
+          var rSend = h('button', 'dock-insp-btn', t.reply || 'Reply');
+          rSend.type = 'button';
+          rSend.addEventListener('click', function () {
+            if (!rIn.value.trim()) return;
+            docApiSession.comments.reply({ commentId: th.id, text: rIn.value.trim(), author: cfg.author || 'User' });
+            renderInspector();
+          });
+          var resBtn = h('button', 'dock-insp-btn ok', th.resolved ? (t.reopen || 'Reopen') : (t.resolve || 'Resolve'));
+          resBtn.type = 'button';
+          resBtn.addEventListener('click', function () {
+            docApiSession.comments.resolve({ commentId: th.id, resolved: !th.resolved });
+            renderInspector();
+          });
+          rRow.append(rIn, rSend, resBtn);
+          card.appendChild(rRow);
+          inspBody.appendChild(card);
+        });
+      } else {
+        var addRow = h('div', 'dock-insp-actions');
+        var tagIn = h('input', 'dock-insp-input');
+        tagIn.placeholder = 'New field tag (e.g. client_name)';
+        var addBtn = h('button', 'dock-insp-btn ok', '+ Add');
+        addBtn.type = 'button';
+        addBtn.addEventListener('click', function () {
+          var tag = (tagIn.value || '').trim();
+          if (!tag) return;
+          var targetP = (state.doc.blocks || []).find(function (b) { return b.type === 'paragraph'; });
+          if (targetP) {
+            docApiSession.fields.create({ blockId: targetP.id, tag: tag, alias: tag });
+            tagIn.value = '';
+            renderInspector();
+          }
+        });
+        addRow.append(tagIn, addBtn);
+        inspBody.appendChild(addRow);
+        var fields = docApiSession.fields.list();
+        if (!fields.length) {
+          inspBody.appendChild(h('div', 'dock-muted', 'No Content Control fields yet. Add one above or open a DOCX template with w:sdt fields.'));
+          return;
+        }
+        fields.forEach(function (f) {
+          var card = h('div', 'dock-insp-card');
+          var meta = h('div', 'dock-insp-meta');
+          meta.append(h('span', 'dock-insp-badge fld', f.tag), h('span', null, f.lock === 'unlocked' ? f.scope : '🔒 ' + f.lock));
+          var inp = h('input', 'dock-insp-input');
+          inp.value = f.value || '';
+          inp.disabled = (f.lock === 'contentLocked' || f.lock === 'sdtContentLocked');
+          var actions = h('div', 'dock-insp-actions');
+          var applyBtn = h('button', 'dock-insp-btn ok', 'Fill');
+          applyBtn.type = 'button';
+          applyBtn.disabled = inp.disabled;
+          applyBtn.addEventListener('click', function () {
+            docApiSession.fields.set(f.tag, inp.value);
+            renderInspector();
+          });
+          var lockBtn = h('button', 'dock-insp-btn', inp.disabled ? 'Unlock' : 'Lock');
+          lockBtn.type = 'button';
+          lockBtn.addEventListener('click', function () {
+            docApiSession.fields.lock(f.tag, inp.disabled ? 'unlocked' : 'sdtContentLocked');
+            renderInspector();
+          });
+          actions.append(applyBtn, lockBtn);
+          card.append(meta, inp, actions);
+          inspBody.appendChild(card);
+        });
+      }
+    }
+
+    inspTabChanges.addEventListener('click', function () { inspectorTab = 'changes'; renderInspector(); });
+    inspTabComments.addEventListener('click', function () { inspectorTab = 'comments'; renderInspector(); });
+    inspTabFields.addEventListener('click', function () { inspectorTab = 'fields'; renderInspector(); });
+    inspectorBtn.addEventListener('click', function () {
+      inspectorEl.classList.toggle('on');
+      if (inspectorEl.classList.contains('on')) renderInspector();
+    });
+
+    function openWatermarkModal() {
+      var m = modalShell(t.watermark || 'Watermark');
+      var cur = state.doc && state.doc.watermark ? state.doc.watermark : {};
+      var txtIn = h('input', 'dock-insp-input');
+      txtIn.placeholder = 'CONFIDENTIAL / DRAFT';
+      txtIn.value = cur.text || '';
+      var colorIn = h('input', 'dock-insp-input');
+      colorIn.type = 'color';
+      colorIn.value = cur.color || '#cbd5e1';
+      var row = h('div', 'dock-insp-actions');
+      var saveBtn = h('button', 'dock-btn primary', t.ok || 'Apply');
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', function () {
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        if (txtIn.value.trim()) docApiSession.watermark.set({ text: txtIn.value.trim(), color: colorIn.value });
+        else docApiSession.watermark.remove();
+        m.back.classList.remove('on');
+      });
+      var clearBtn = h('button', 'dock-btn', 'Remove');
+      clearBtn.type = 'button';
+      clearBtn.addEventListener('click', function () {
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        docApiSession.watermark.remove();
+        m.back.classList.remove('on');
+      });
+      row.append(saveBtn, clearBtn);
+      m.body.append(h('div', 'dock-muted', 'Text'), txtIn, h('div', 'dock-muted', 'Color'), colorIn, row);
+      m.back.classList.add('on');
+    }
+
+    // Floating Selection Toolbar
+    var floatbar = h('div', 'dock-floatbar');
+    [['B', 'bold'], ['I', 'italic'], ['U', 'underline']].forEach(function (pair) {
+      var b = h('button', null, pair[0]);
+      b.type = 'button';
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      b.addEventListener('click', function () {
+        try { document.execCommand(pair[1]); } catch (e) { /* jsdom */ }
+        floatbar.classList.remove('on');
+      });
+      floatbar.appendChild(b);
+    });
+    var fSep = h('span', 'sep');
+    var fCmt = h('button', null, 'Comment');
+    fCmt.type = 'button';
+    fCmt.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    fCmt.addEventListener('click', function () {
+      floatbar.classList.remove('on');
+      commentsBtn.click();
+    });
+    floatbar.append(fSep, fCmt);
+    el.appendChild(floatbar);
+
+    // --- Interactive Signature Modal (Draw Canvas + Typed Cursive) ----------
+    function openSignatureModal(tag, alias) {
+      var m = modalShell('✍ ' + (t.sign || 'Sign') + ' — ' + (alias || tag));
+      var nameIn = h('input', 'dock-insp-input');
+      nameIn.placeholder = 'Full Name';
+      nameIn.value = cfg.author || 'Legal Signer';
+      var pad = document.createElement('canvas');
+      pad.width = 360; pad.height = 110;
+      pad.className = 'dock-sig-pad';
+      var ctx = pad.getContext && pad.getContext('2d');
+      var drawing = false, hasStrokes = false;
+      if (ctx) {
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        pad.addEventListener('mousedown', function (e) {
+          drawing = true; hasStrokes = true;
+          var r = pad.getBoundingClientRect();
+          ctx.beginPath(); ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
+        });
+        pad.addEventListener('mousemove', function (e) {
+          if (!drawing) return;
+          var r = pad.getBoundingClientRect();
+          ctx.lineTo(e.clientX - r.left, e.clientY - r.top); ctx.stroke();
+        });
+        pad.addEventListener('mouseup', function () { drawing = false; });
+        pad.addEventListener('mouseleave', function () { drawing = false; });
+      }
+      var row = h('div', 'dock-insp-actions');
+      var clearB = h('button', 'dock-btn', 'Clear');
+      clearB.type = 'button';
+      clearB.addEventListener('click', function () { if (ctx) { ctx.clearRect(0, 0, pad.width, pad.height); hasStrokes = false; } });
+      var applyB = h('button', 'dock-btn primary', 'Apply Signature');
+      applyB.type = 'button';
+      applyB.addEventListener('click', function () {
+        if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+        var dataUrl = (hasStrokes && pad.toDataURL) ? pad.toDataURL('image/png') : null;
+        docApiSession.fields.set(tag, { signer: nameIn.value.trim() || 'Signer', svgDataUrl: dataUrl }, { changeMode: 'direct' });
+        m.back.classList.remove('on');
+        if (inspectorEl.classList.contains('on')) renderInspector();
+      });
+      row.append(applyB, clearB);
+      m.body.append(h('div', 'dock-muted', 'Signer Name'), nameIn, h('div', 'dock-muted', 'Draw Signature (optional — or leave blank for cursive)'), pad, row);
+      m.back.classList.add('on');
+    }
+
+    // --- UI Compare Two DOCX Modal (Zero-Server Redline Compare) ------------
+    function openCompareModal() {
+      var m = modalShell(t.compare || 'Compare DOCX (Redline)');
+      var info = h('div', 'dock-muted', 'Choose a revised .docx file to compare against the current document directly in your browser. Differences are marked as native OOXML tracked changes.');
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.docx';
+      inp.className = 'dock-insp-input';
+      var status = h('div', 'dock-muted', '');
+      var go = h('button', 'dock-btn primary', 'Run Redline Compare');
+      go.type = 'button';
+      go.addEventListener('click', function () {
+        var f = inp.files && inp.files[0];
+        if (!f) { status.textContent = 'Select a .docx file first.'; return; }
+        status.textContent = 'Comparing…';
+        f.arrayBuffer().then(function (ab) {
+          return DK.docx.parseDocx(new Uint8Array(ab));
+        }).then(function (otherDoc) {
+          if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+          var res = docApiSession.compareWith(otherDoc, { author: cfg.author || 'Compare' });
+          m.back.classList.remove('on');
+          inspectorTab = 'changes';
+          inspectorEl.classList.add('on');
+          renderInspector();
+          toast('Redline ready: ' + (res.trackedChanges || 0) + ' tracked change(s)');
+        }).catch(function (err) {
+          status.textContent = 'Compare failed: ' + err.message;
+        });
+      });
+      m.body.append(info, inp, go, status);
+      m.back.classList.add('on');
+    }
+
+    // --- Inline Tracked-Change Accept/Reject Popover ------------------------
+    var tcPop = h('div', 'dock-tc-pop');
+    el.appendChild(tcPop);
+    canvas.addEventListener('click', function (ev) {
+      var span = ev.target && ev.target.closest ? ev.target.closest('.dock-ins, .dock-del') : null;
+      if (!span || !state.doc || !DK.api) { tcPop.classList.remove('on'); return; }
+      var pEl = span.closest('.dock-p[data-block-id]');
+      if (!pEl) return;
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var bid = pEl.dataset.blockId;
+      var txt = span.textContent || '';
+      var kind = span.classList.contains('dock-ins') ? 'insert' : 'delete';
+      var match = docApiSession.trackChanges.list().find(function (c) {
+        return c.blockId === bid && c.kind === kind && (c.text === txt || c.text.indexOf(txt) !== -1);
+      });
+      if (!match) { tcPop.classList.remove('on'); return; }
+      tcPop.innerHTML = '';
+      var lbl = h('span', 'dock-tc-lbl', (kind === 'insert' ? '+ ' : '− ') + (match.author || 'Edit'));
+      var okB = h('button', 'dock-insp-btn ok', '✓ Accept');
+      okB.type = 'button';
+      okB.addEventListener('click', function () {
+        docApiSession.trackChanges.decide({ id: match.id, decision: 'accept' });
+        tcPop.classList.remove('on');
+        if (inspectorEl.classList.contains('on')) renderInspector();
+      });
+      var noB = h('button', 'dock-insp-btn no', '✕ Reject');
+      noB.type = 'button';
+      noB.addEventListener('click', function () {
+        docApiSession.trackChanges.decide({ id: match.id, decision: 'reject' });
+        tcPop.classList.remove('on');
+        if (inspectorEl.classList.contains('on')) renderInspector();
+      });
+      tcPop.append(lbl, okB, noB);
+      var r = span.getBoundingClientRect();
+      tcPop.style.left = Math.max(8, Math.round(r.left)) + 'px';
+      tcPop.style.top = Math.max(8, Math.round(r.top - 40)) + 'px';
+      tcPop.classList.add('on');
+    });
+
+    // --- Interactive Floating Table Action Bar ------------------------------
+    var tblBar = h('div', 'dock-tbl-bar');
+    el.appendChild(tblBar);
+    var activeTblCtx = null;
+    canvas.addEventListener('click', function (ev) {
+      var td = ev.target && ev.target.closest ? ev.target.closest('td.dock-td') : null;
+      var tableEl = td ? td.closest('table.dock-table[data-block-id]') : null;
+      if (!td || !tableEl || state.mode === 'viewing' || !DK.api) { tblBar.classList.remove('on'); return; }
+      var tr = td.parentElement;
+      var rowIdx = Array.prototype.indexOf.call(tableEl.querySelectorAll(':scope > tr, :scope > tbody > tr'), tr);
+      var colIdx = Array.prototype.indexOf.call(tr.children, td);
+      var tid = tableEl.dataset.blockId;
+      activeTblCtx = { tableId: tid, row: Math.max(0, rowIdx), col: Math.max(0, colIdx) };
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      tblBar.innerHTML = '';
+      var acts = [
+        ['+ Row', function () { docApiSession.tables.addRow({ tableId: tid, afterRow: activeTblCtx.row }); }],
+        ['− Row', function () { try { docApiSession.tables.deleteRow({ tableId: tid, row: activeTblCtx.row }); } catch (e) { toast(e.message); } }],
+        ['+ Col', function () { docApiSession.tables.addColumn({ tableId: tid, afterCol: activeTblCtx.col }); }],
+        ['− Col', function () { try { docApiSession.tables.deleteColumn({ tableId: tid, col: activeTblCtx.col }); } catch (e) { toast(e.message); } }],
+        ['Merge →', function () { try { docApiSession.tables.mergeCells({ tableId: tid, row: activeTblCtx.row, col: activeTblCtx.col, colSpan: 2 }); } catch (e) { toast(e.message); } }],
+        ['Split', function () { try { docApiSession.tables.splitCell({ tableId: tid, row: activeTblCtx.row, col: activeTblCtx.col }); } catch (e) { toast(e.message); } }],
+        ['Executive', function () { docApiSession.tables.applyStyle({ tableId: tid, style: 'executive' }); }],
+        ['Striped', function () { docApiSession.tables.applyStyle({ tableId: tid, style: 'striped' }); }],
+      ];
+      acts.forEach(function (pair) {
+        var b = h('button', 'dock-tbl-btn', pair[0]);
+        b.type = 'button';
+        b.addEventListener('click', function (e) { e.stopPropagation(); pair[1](); });
+        tblBar.appendChild(b);
+      });
+      var r = tableEl.getBoundingClientRect();
+      tblBar.style.left = Math.max(8, Math.round(r.left)) + 'px';
+      tblBar.style.top = Math.max(8, Math.round(r.top - 36)) + 'px';
+      tblBar.classList.add('on');
+    });
+
+    // --- Notion-Style Slash Command Palette (/ or Ctrl+K) -------------------
+    var slashPop = h('div', 'dock-slash-pop');
+    el.appendChild(slashPop);
+    function openSlashMenu(anchorEl) {
+      if (state.mode === 'viewing' || !state.doc || !DK.api) return;
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      var bid = anchorEl && anchorEl.dataset ? anchorEl.dataset.blockId : (state.doc.blocks[state.doc.blocks.length - 1] && state.doc.blocks[state.doc.blocks.length - 1].id);
+      var cmds = [
+        { icon: 'H1', label: 'Heading 1', run: function () { docApiSession.insert({ afterBlockId: bid, text: 'New Section', style: 'Heading1' }); } },
+        { icon: 'H2', label: 'Heading 2', run: function () { docApiSession.insert({ afterBlockId: bid, text: 'Subsection', style: 'Heading2' }); } },
+        { icon: '▦', label: 'Executive Table', run: function () {
+          var ins = docApiSession.insert({ afterBlockId: bid, markdown: '| Item | Details | Amount |\n| --- | --- | --- |\n| Service | Description | $0 |' });
+          if (ins.createdBlocks && ins.createdBlocks[0]) docApiSession.tables.applyStyle({ tableId: ins.createdBlocks[0], style: 'executive' });
+        } },
+        { icon: '☑', label: 'Checkbox Field', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: 'Agree to terms' });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'chk_' + Date.now().toString(36).slice(-4), fieldType: 'checkbox', label: 'Agree to terms', checked: true });
+        } },
+        { icon: '▾', label: 'Dropdown Field', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: 'Approved' });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'status_' + Date.now().toString(36).slice(-4), fieldType: 'dropdown', options: ['Draft', 'In Review', 'Approved', 'Executed'], value: 'Approved' });
+        } },
+        { icon: '📅', label: 'Date Picker Field', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: new Date().toISOString().slice(0, 10) });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'date_' + Date.now().toString(36).slice(-4), fieldType: 'date' });
+        } },
+        { icon: '✍', label: 'Signature Block', run: function () {
+          var r = docApiSession.insert({ afterBlockId: bid, text: '' });
+          docApiSession.fields.create({ blockId: r.createdBlocks[0], tag: 'sig_' + Date.now().toString(36).slice(-4), alias: 'Authorized Signature', fieldType: 'signature' });
+        } },
+        { icon: '💧', label: 'Watermark…', run: function () { openWatermarkModal(); } },
+        { icon: '⇄', label: 'Compare DOCX…', run: function () { openCompareModal(); } },
+      ];
+      slashPop.innerHTML = '';
+      slashPop.appendChild(h('div', 'dock-slash-title', 'Insert Block / Field'));
+      cmds.forEach(function (c) {
+        var btn = h('button', 'dock-slash-item');
+        btn.type = 'button';
+        btn.append(h('span', 'dock-slash-ic', c.icon), h('span', null, c.label));
+        btn.addEventListener('click', function () {
+          slashPop.classList.remove('on');
+          c.run();
+        });
+        slashPop.appendChild(btn);
+      });
+      var rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 120, bottom: 220 };
+      slashPop.style.left = Math.max(12, Math.round(rect.left)) + 'px';
+      slashPop.style.top = Math.min((window.innerHeight || 700) - 300, Math.max(80, Math.round(rect.bottom + 4))) + 'px';
+      slashPop.classList.add('on');
+    }
+    el.addEventListener('keydown', function (ev) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        openSlashMenu(document.activeElement);
+        return;
+      }
+      if (ev.key === 'Escape') {
+        slashPop.classList.remove('on');
+        tcPop.classList.remove('on');
+        tblBar.classList.remove('on');
+      }
+      if (ev.key === '/' && ev.target && ev.target.classList && ev.target.classList.contains('dock-p')) {
+        var curTxt = (ev.target.textContent || '').trim();
+        if (!curTxt) {
+          ev.preventDefault();
+          openSlashMenu(ev.target);
+        }
+      }
+    });
+
+    // --- Rich HTML Copy-Paste (Word / Google Docs / Notion) -----------------
+    canvas.addEventListener('paste', function (ev) {
+      if (state.mode === 'viewing' || !ev.clipboardData || !DK.api) return;
+      var html = ev.clipboardData.getData && ev.clipboardData.getData('text/html');
+      if (!html || !/<(h[1-3]|table|ul|ol|strong|b|em|i|p)\b/i.test(html)) return;
+      ev.preventDefault();
+      var targetP = ev.target && ev.target.closest ? ev.target.closest('.dock-p[data-block-id]') : null;
+      var afterId = targetP ? targetP.dataset.blockId : null;
+      if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+      docApiSession.insert({ afterBlockId: afterId, html: html });
+    });
+
+    function updateFloatbar() {
+      if (state.mode === 'viewing' || typeof window === 'undefined' || !window.getSelection) {
+        floatbar.classList.remove('on');
+        return;
+      }
+      var sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount || !String(sel.toString() || '').trim()) {
+        floatbar.classList.remove('on');
+        return;
+      }
+      var range = sel.getRangeAt(0);
+      if (!canvas.contains(range.commonAncestorContainer)) {
+        floatbar.classList.remove('on');
+        return;
+      }
+      if (typeof range.getBoundingClientRect !== 'function' || typeof el.getBoundingClientRect !== 'function') return;
+      var rr = range.getBoundingClientRect();
+      var er = el.getBoundingClientRect();
+      if (!rr || (!rr.width && !rr.height)) { floatbar.classList.remove('on'); return; }
+      floatbar.classList.add('on');
+      floatbar.style.left = Math.max(8, Math.round(rr.left - er.left + rr.width / 2 - 75)) + 'px';
+      floatbar.style.top = Math.max(48, Math.round(rr.top - er.top - 42)) + 'px';
+    }
+    canvas.addEventListener('mouseup', updateFloatbar);
+    canvas.addEventListener('keyup', updateFloatbar);
+    canvas.addEventListener('scroll', function () { floatbar.classList.remove('on'); });
+
     function load() {
       el.setAttribute('data-dock-state', 'loading');
+      var directDoc = cfg.document;
+      if (directDoc && typeof directDoc !== 'string') {
+        var bytesPromise;
+        if (directDoc instanceof Uint8Array) bytesPromise = Promise.resolve(directDoc);
+        else if (directDoc instanceof ArrayBuffer) bytesPromise = Promise.resolve(new Uint8Array(directDoc));
+        else if (typeof directDoc.arrayBuffer === 'function') {
+          if (directDoc.name) { cfg.fileName = directDoc.name; docname.textContent = directDoc.name.replace(/\.docx$/i, ''); }
+          bytesPromise = directDoc.arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+        } else if (Array.isArray(directDoc.blocks)) {
+          state.doc = directDoc;
+          syncDocApi();
+          if (cfg.documentMode || cfg.mode) setMode(cfg.documentMode || cfg.mode);
+          rerender();
+          el.setAttribute('data-dock-state', 'ready');
+          dispatch(el, 'dock:ready', { dock: api });
+          return Promise.resolve();
+        }
+        if (bytesPromise) {
+          return bytesPromise.then(function (u8) { return DK.docx.parseDocx(u8); }).then(function (doc) {
+            state.doc = doc;
+            setDirty(false);
+            syncDocApi();
+            if (cfg.documentMode || cfg.mode) setMode(cfg.documentMode || cfg.mode);
+            rerender();
+            el.setAttribute('data-dock-state', 'ready');
+            dispatch(el, 'dock:ready', { dock: api });
+          });
+        }
+      }
       if (!cfg.src) {
         state.doc = blankDoc();
+        syncDocApi();
+        if (cfg.documentMode || cfg.mode) setMode(cfg.documentMode || cfg.mode);
         rerender();
         el.setAttribute('data-dock-state', 'ready');
         dispatch(el, 'dock:ready', { dock: api });
@@ -4850,6 +5849,8 @@
         .then(function (doc) {
           state.doc = doc;
           setDirty(false);
+          syncDocApi();
+          if (cfg.documentMode || cfg.mode) setMode(cfg.documentMode || cfg.mode);
           rerender();
           el.setAttribute('data-dock-state', 'ready');
           dispatch(el, 'dock:ready', { dock: api });
@@ -4867,10 +5868,34 @@
     var api = {
       config: cfg,
       get document() { return state.doc; },
+      get doc() { return (docApiSession && docApiSession.model === state.doc) ? docApiSession : syncDocApi(); },
+      get mode() { return state.mode || (state.track ? 'suggesting' : 'editing'); },
+      setMode: setMode,
+      setTheme: setTheme,
+      openInspector: function (tab) {
+        if (tab) inspectorTab = tab;
+        inspectorEl.classList.add('on');
+        renderInspector();
+        return api;
+      },
+      export: function (opts) {
+        opts = opts || {};
+        flush();
+        var sess = api.doc;
+        var fmt = (opts.format || 'docx').toLowerCase();
+        if (fmt === 'docx') return sess ? sess.export.toDocx() : DK.docx.serializeDocx(state.doc);
+        if (fmt === 'html') return sess.export.toHtml();
+        if (fmt === 'markdown' || fmt === 'md') return sess.export.toMarkdown();
+        if (fmt === 'text' || fmt === 'txt') return sess.export.toText();
+        if (fmt === 'json') return sess.export.toJson();
+        if (fmt === 'pdf') return sess.export.toPdf(opts);
+        throw new Error('unsupported export format: ' + fmt);
+      },
       get dirty() { return state.dirty; },
       get pageCount() { return state.pageCount; },
       save: doSave,
       download: doDownload,
+      exportPdf: doExportPdf,
       newDocument: newDocument,
       undo: undo,
       redo: redo,
@@ -4903,6 +5928,7 @@
         state.doc = doc;
         if (opts && opts.fileName) { cfg.fileName = opts.fileName; }
         setDirty(false);
+        syncDocApi();
         rerender();
         el.setAttribute('data-dock-state', 'ready');
         dispatch(el, 'dock:loaded', { dock: api });

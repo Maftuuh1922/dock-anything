@@ -239,7 +239,42 @@ class DockDocument:
             p["otherFile"] = str(Path(other).resolve())
         return self._call("doc.compare", p)
 
+    # Mail-Merge Template Engine & Cryptographic Audit Seal
+    def render_template(self, data: Dict[str, Any], keep_unresolved: bool = False) -> Dict[str, Any]:
+        return self._call("doc.renderTemplate", {"data": data, "keepUnresolved": keep_unresolved})
+
+    def seal_sign(self, signer: Optional[str] = None, note: Optional[str] = None,
+                  private_key_pem: Optional[str] = None, public_key_pem: Optional[str] = None) -> Dict[str, Any]:
+        p: Dict[str, Any] = {}
+        if signer:
+            p["signer"] = signer
+        if note:
+            p["note"] = note
+        if private_key_pem:
+            p["privateKeyPem"] = private_key_pem
+        if public_key_pem:
+            p["publicKeyPem"] = public_key_pem
+        return self._call("doc.seal.sign", p)
+
+    def seal_verify(self, public_key_pem: Optional[str] = None) -> Dict[str, Any]:
+        p: Dict[str, Any] = {}
+        if public_key_pem:
+            p["publicKeyPem"] = public_key_pem
+        return self._call("doc.seal.verify", p)
+
+    def seal_get(self) -> Optional[Dict[str, Any]]:
+        return self._call("doc.seal.get").get("seal")
+
     # Export & Save
+    def export_pdf(self, title: Optional[str] = None, author: Optional[str] = None) -> bytes:
+        p: Dict[str, Any] = {"format": "pdf"}
+        if title:
+            p["title"] = title
+        if author:
+            p["author"] = author
+        res = self._call("doc.export", p)
+        return base64.b64decode(res["bytesBase64"])
+
     def export_docx(self) -> bytes:
         res = self._call("doc.export", {"format": "docx"})
         return base64.b64decode(res["bytesBase64"])

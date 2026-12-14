@@ -33,7 +33,7 @@ const METHODS = [
   'doc.tables.applyStyle', 'doc.tables.mergeCells', 'doc.tables.splitCell', 'doc.tables.setColumnWidths',
   'doc.bookmarks.list', 'doc.bookmarks.add', 'doc.bookmarks.remove',
   'doc.watermark.get', 'doc.watermark.set', 'doc.watermark.remove',
-  'doc.compare',
+  'doc.compare', 'doc.renderTemplate', 'doc.seal.sign', 'doc.seal.verify', 'doc.seal.get',
   'doc.history.beginGroup', 'doc.history.endGroup', 'doc.history.undo', 'doc.history.redo', 'doc.history.status',
 ];
 
@@ -133,6 +133,10 @@ function createDispatcher(opts = {}) {
       case 'doc.export': {
         const doc = getDoc(params);
         const fmt = (params.format || 'docx').toLowerCase();
+        if (fmt === 'pdf') {
+          const pdfBytes = doc.export.toPdf(params);
+          return { format: 'pdf', bytesBase64: Buffer.from(pdfBytes).toString('base64'), bytes: pdfBytes.length };
+        }
         if (fmt === 'docx') {
           const buf = await doc.toBuffer();
           return { ok: true, format: 'docx', bytes: buf.length, bytesBase64: buf.toString('base64') };
@@ -192,6 +196,10 @@ function createDispatcher(opts = {}) {
       case 'doc.watermark.get': return { ok: true, watermark: getDoc(params).watermark.get() };
       case 'doc.watermark.set': return getDoc(params).watermark.set(params);
       case 'doc.watermark.remove': return getDoc(params).watermark.remove();
+      case 'doc.renderTemplate': return getDoc(params).renderTemplate(params.data || {}, params);
+      case 'doc.seal.sign': return getDoc(params).seal.sign(params);
+      case 'doc.seal.verify': return getDoc(params).seal.verify();
+      case 'doc.seal.get': return { seal: getDoc(params).seal.get() };
 
       case 'doc.compare': {
         const doc = getDoc(params);

@@ -41,8 +41,17 @@ public class DockAnything implements AutoCloseable {
     }
 
     private static List<String> defaultCommand() {
+        String dockBin = System.getenv("DOCK_BIN");
+        if (dockBin != null && !dockBin.isBlank() && Files.exists(Path.of(dockBin))) {
+            return List.of(dockBin.trim());
+        }
         String env = System.getenv("DOCK_RPC_CMD");
         if (env != null && !env.isBlank()) return Arrays.asList(env.trim().split("\\s+"));
+        boolean isWin = System.getProperty("os.name", "").toLowerCase().contains("win");
+        Path seaBin = Path.of("dist", isWin ? "dock-rpc.exe" : "dock-rpc");
+        if (Files.exists(seaBin) && Files.isExecutable(seaBin)) {
+            return List.of(seaBin.toAbsolutePath().toString());
+        }
         Path localBin = Path.of("bin", "dock.js");
         if (Files.exists(localBin)) return List.of("node", localBin.toAbsolutePath().toString(), "rpc");
         return List.of("dock", "rpc");

@@ -550,6 +550,19 @@
 
 /* Watermark Overlay (behind text, diagonal, zero flow shift) */
 .dock-pagebody{position:relative;z-index:1}
+.dock-remote-caret{position:absolute;width:2px;pointer-events:none;z-index:25;border-radius:1px;transition:left .12s,top .12s}
+.dock-remote-tag{position:absolute;top:-18px;left:-1px;padding:1px 6px;border-radius:4px 4px 4px 0;color:#fff;font:600 10px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,.2)}
+.dock-header,.dock-footer{column-span:all;-webkit-column-span:all;transition:outline-color .15s,background .15s;cursor:text}
+.dock-header:hover,.dock-footer:hover{outline:1px dashed #93c5fd;border-radius:4px}
+.dock-header.dock-hf-editing,.dock-footer.dock-hf-editing{outline:2px solid #2563eb;background:rgba(37,99,235,.04);border-radius:4px}
+.dock-img{cursor:pointer;transition:outline .1s}
+.dock-img.dock-img-selected{outline:2.5px solid #2563eb;outline-offset:2px}
+.dock-img-bar{position:fixed;z-index:60;display:none;align-items:center;gap:4px;background:#0f172a;color:#f8fafc;padding:4px 6px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.28);font:500 11.5px/1 Inter,system-ui,sans-serif}
+.dock-img-bar.on{display:flex}
+.dock-img-bar button{background:transparent;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:5px;padding:4px 7px;cursor:pointer;font:inherit}
+.dock-img-bar button:hover{background:rgba(255,255,255,.14);color:#fff}
+.dock-img-handle{position:fixed;z-index:61;display:none;width:12px;height:12px;background:#2563eb;border:2px solid #fff;border-radius:3px;cursor:nwse-resize;box-shadow:0 2px 6px rgba(15,23,42,.35)}
+.dock-img-handle.on{display:block}
 .dock-watermark{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-top:260px;pointer-events:none;overflow:hidden;z-index:0}
 .dock-watermark span{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;user-select:none}
 
@@ -951,6 +964,34 @@
         chip.setAttribute('data-peer', id);
         peerBox.appendChild(chip);
       });
+      renderRemoteCursors();
+    }
+
+    function renderRemoteCursors() {
+      if (!pages) return;
+      Array.prototype.forEach.call(pages.querySelectorAll('.dock-remote-caret'), function (n) { n.remove(); });
+      Object.keys(peers).forEach(function (id) {
+        if (id === peerId) return;
+        var person = peers[id];
+        if (!person || !person.cursor || !person.cursor.blockId) return;
+        var pEl = pages.querySelector('.dock-p[data-block-id="' + person.cursor.blockId + '"]');
+        if (!pEl) return;
+        var pageBody = pEl.closest ? pEl.closest('.dock-pagebody') : null;
+        if (!pageBody) return;
+        var caret = h('div', 'dock-remote-caret');
+        caret.style.background = person.color || '#2563eb';
+        caret.style.height = Math.max(16, Math.min(28, pEl.offsetHeight || 20)) + 'px';
+        var topPx = pEl.offsetTop || 0;
+        var leftPx = pEl.offsetLeft || 0;
+        var off = Number(person.cursor.offset || 0);
+        if (off > 0) leftPx += Math.min((pEl.offsetWidth || 400) - 4, Math.round(off * 7.2));
+        caret.style.top = topPx + 'px';
+        caret.style.left = leftPx + 'px';
+        var tag = h('div', 'dock-remote-tag', (person.name || 'Peer') + (person.mode && person.mode !== 'editing' ? ' · ' + person.mode : ''));
+        tag.style.background = person.color || '#2563eb';
+        caret.appendChild(tag);
+        pageBody.appendChild(caret);
+      });
     }
 
     function presenceStart() {
@@ -1143,6 +1184,7 @@
         var seedPoll = setInterval(function () {
           if (!state.doc) return;
           seedCollabTexts();
+      renderRemoteCursors();
           clearInterval(seedPoll);
         }, 80);
         canvas.addEventListener('input', function (e) {
@@ -1191,6 +1233,27 @@
         var data = JSON.parse(ev.data || '{}');
         if (!data || data.by === peerId) return;
         applyRemoteBlocks(data.blocks || []);
+      });
+      collabSource.addEventListener('presence', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        var list = data.users || data.people || [];
+        if (Array.isArray(list)) {
+          peers = {};
+          list.forEach(function (p) { if (p && (p.userId || p.id)) peers[p.userId || p.id] = Object.assign({ id: p.userId || p.id }, p); });
+          renderPeers();
+        }
+      });
+      collabSource.addEventListener('event', function (ev) {
+        var data = JSON.parse(ev.data || '{}');
+        if (!data || data.by === peerId || !state.doc) return;
+        dispatch(el, 'dock:collab-event', data);
+        if (data.type === 'watermark' && data.payload && DK.api) {
+          if (!docApiSession || docApiSession.model !== state.doc) syncDocApi();
+          if (data.payload.text) docApiSession.watermark.set(data.payload);
+          else docApiSession.watermark.remove();
+        } else if (data.type === 'comment' || data.type === 'field' || data.type === 'redline') {
+          if (inspectorEl && inspectorEl.classList.contains('on')) renderInspector();
+        }
       });
     }
 
@@ -2398,6 +2461,16 @@
       page.style.padding = size.top + 'px ' + size.right + 'px ' + size.bottom + 'px ' + size.left + 'px';
       var body = h('div', 'dock-pagebody');
       body.style.minHeight = (size.h - size.top - size.bottom) + 'px';
+      var dockMultiCols = 1;
+      if (state.doc && state.doc.page && state.doc.page.cols > 1) dockMultiCols = state.doc.page.cols;
+      else if (state.doc && state.doc.sectPr) {
+        var colM = /<w:cols\b[^>]*w:num="(\d+)"/i.exec(state.doc.sectPr);
+        if (colM && Number(colM[1]) > 1) dockMultiCols = Number(colM[1]);
+      }
+      if (dockMultiCols > 1) {
+        body.style.columnCount = String(Math.min(4, dockMultiCols));
+        body.style.columnGap = '28px';
+      }
       page.appendChild(body);
       return { page: page, body: body, height: size.h - size.top - size.bottom };
     }
@@ -2501,7 +2574,7 @@
               docApiSession.fields.set(f.tag, cb.checked, { changeMode: 'direct' });
             });
             wrap.append(cb, h('span', 'dock-field-badge', f.tag));
-            var firstRun = pEl.querySelector('.dock-r');
+            var firstRun = pEl.querySelector('span:not(.dock-field-badge)');
             if (firstRun && /^[☑☐]\s*/.test(firstRun.textContent || '')) {
               firstRun.textContent = firstRun.textContent.replace(/^[☑☐]\s*/, '');
               firstRun.dataset.dockChkClean = '1';
@@ -3680,6 +3753,7 @@
       textBtn(IC.open, t.open, t.open, function () { fileInput.click(); }),
       textBtn(IC.save, t.save, t.save, doSave),
       textBtn(IC.download, t.download, t.download, doDownload),
+      textBtn(IC.print, t.exportPdf || 'Export PDF', t.exportPdf || 'Export PDF (Offline Pure-JS)', doExportPdf),
       textBtn(IC.print, t.print || 'Print', t.print || 'Print / Preview', function () { window.print(); })
     );
     panels.file.append(gFile.root);
@@ -4556,6 +4630,31 @@
         dispatch(el, 'dock:error', { phase: 'download', error: err });
         return false;
       });
+    }
+
+    function doExportPdf() {
+      if (!state.doc) return Promise.resolve(false);
+      flush();
+      if (!DK.pdf || typeof DK.pdf.generatePdf !== 'function') {
+        window.print();
+        return Promise.resolve(false);
+      }
+      try {
+        var bytes = DK.pdf.generatePdf(state.doc);
+        var blob = new Blob([bytes], { type: 'application/pdf' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (cfg.fileName || 'document.docx').replace(/\.docx$/i, '') + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        dispatch(el, 'dock:export-pdf', { bytes: bytes.length });
+        return Promise.resolve(true);
+      } catch (err) {
+        dispatch(el, 'dock:error', { phase: 'export-pdf', error: err });
+        return Promise.resolve(false);
+      }
     }
 
     // --- keyboard ---------------------------------------------------------
@@ -5789,12 +5888,14 @@
         if (fmt === 'markdown' || fmt === 'md') return sess.export.toMarkdown();
         if (fmt === 'text' || fmt === 'txt') return sess.export.toText();
         if (fmt === 'json') return sess.export.toJson();
+        if (fmt === 'pdf') return sess.export.toPdf(opts);
         throw new Error('unsupported export format: ' + fmt);
       },
       get dirty() { return state.dirty; },
       get pageCount() { return state.pageCount; },
       save: doSave,
       download: doDownload,
+      exportPdf: doExportPdf,
       newDocument: newDocument,
       undo: undo,
       redo: redo,

@@ -142,9 +142,23 @@ async function specTo(format, spec, opts) {
     return { type: 'image/png', body: Buffer.from(bytes), ext: 'png' };
   }
   if (fmt === 'pdf') {
-    const html = B.toHtml(spec, opts);
-    const bytes = await PDF.htmlToPdf(html);
-    return { type: 'application/pdf', body: Buffer.from(bytes), ext: 'pdf' };
+    if (opts && opts.native) {
+      const pureJsPdfFallback = require('../index.js');
+      const docxBytes = await B.toDocx(spec);
+      const sess = await pureJsPdfFallback.engine.api.open(docxBytes);
+      return { type: 'application/pdf', body: Buffer.from(sess.export.toPdf({ title: opts.title })), ext: 'pdf' };
+    }
+    try {
+      const html = B.toHtml(spec, opts);
+      const bytes = await PDF.htmlToPdf(html);
+      return { type: 'application/pdf', body: Buffer.from(bytes), ext: 'pdf' };
+    } catch (e) {
+      // Zero-dependency Pure-JS PDF fallback when Chromium/LibreOffice is not installed
+      const pureJsPdfFallback = require('../index.js');
+      const docxBytes = await B.toDocx(spec);
+      const sess = await pureJsPdfFallback.engine.api.open(docxBytes);
+      return { type: 'application/pdf', body: Buffer.from(sess.export.toPdf({ title: opts && opts.title })), ext: 'pdf' };
+    }
   }
   throw new Error('unsupported format: ' + format + ' (use docx, html, md, json)');
 }
@@ -635,8 +649,8 @@ async function handle(req, res, url) {
   }
 
   if (req.method === 'GET' && route === '/api/v1/health') {
-    const formats = ['docx', 'html', 'md', 'json', 'svg'];
-    if (PDF.findChrome()) { formats.push('pdf'); formats.push('png'); }
+    const formats = ['docx', 'pdf', 'html', 'md', 'json', 'svg'];
+    if (PDF.findChrome()) { formats.push('png'); }
     json(res, 200, { ok: true, version: VERSION, engine: 'ooxml', dependencies: 0, formats, chrome: PDF.findChrome() || null });
     return true;
   }

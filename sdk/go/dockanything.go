@@ -13,7 +13,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,7 +56,20 @@ type rpcResponse struct {
 // NewStdioClient spawns `dock rpc` directly with zero containers and zero ports.
 func NewStdioClient(cmdArgs ...string) (*Client, error) {
 	if len(cmdArgs) == 0 {
-		cmdArgs = []string{"dock", "rpc"}
+		if envBin := os.Getenv("DOCK_BIN"); envBin != "" {
+			cmdArgs = []string{envBin}
+		} else {
+			name := "dock-rpc"
+			if runtime.GOOS == "windows" {
+				name = "dock-rpc.exe"
+			}
+			seaPath := filepath.Join("dist", name)
+			if info, err := os.Stat(seaPath); err == nil && !info.IsDir() {
+				cmdArgs = []string{seaPath}
+			} else {
+				cmdArgs = []string{"dock", "rpc"}
+			}
+		}
 	}
 	cmd := exec.Command(cmdArgs[0], cmdArgs[1:]...)
 	stdin, err := cmd.StdinPipe()

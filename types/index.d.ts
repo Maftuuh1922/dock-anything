@@ -106,6 +106,7 @@ export declare class DockDocument {
   };
   readonly export: {
     toDocx(): Promise<Uint8Array>;
+    toPdf(opts?: { title?: string; author?: string }): Uint8Array;
     toHtml(): string;
     toMarkdown(): string;
     toText(): string;
@@ -121,6 +122,13 @@ export declare class DockDocument {
   plan(ops: Array<Record<string, unknown>>): { ok: boolean; valid: boolean; revision: number; steps: unknown[]; errors: unknown[] };
   applyPlan(ops: Array<Record<string, unknown>>): Receipt;
   compareWith(other: string | Buffer | Uint8Array | DockDocument, opts?: { author?: string }): Promise<Receipt>;
+  renderTemplate(data: Record<string, unknown>, opts?: { keepUnresolved?: boolean }): Receipt & { replacements: number; expandedLoops: number; unresolvedTags: string[] };
+  readonly seal: {
+    sign(opts?: { signer?: string; note?: string; privateKeyPem?: string; publicKeyPem?: string }): Receipt & { seal: Record<string, unknown>; privateKeyPem?: string };
+    verify(opts?: { publicKeyPem?: string }): { sealed: boolean; valid: boolean; intact: boolean; algorithm?: string; signatureValid?: boolean; signer?: string; signedAt?: string; summary: string };
+    get(): Record<string, unknown> | null;
+    canonicalDigest(): string;
+  };
   stats(): Record<string, unknown>;
   capabilities(): Record<string, unknown>;
   toBuffer(): Promise<Buffer>;

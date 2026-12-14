@@ -63,6 +63,10 @@ class DockDocument
     public function setWatermark(string $text): array { return $this->call('doc.watermark.set', ['text' => $text]); }
     public function exportText(): string { return (string)$this->call('doc.export', ['format' => 'text'])['content']; }
     public function exportMarkdown(): string { return (string)$this->call('doc.export', ['format' => 'markdown'])['content']; }
+    public function renderTemplate(array $data, bool $keepUnresolved = false): array { return $this->call('doc.renderTemplate', ['data' => $data, 'keepUnresolved' => $keepUnresolved]); }
+    public function sealSign(?string $signer = null, ?string $note = null): array { return $this->call('doc.seal.sign', array_filter(['signer' => $signer, 'note' => $note], fn($v) => $v !== null)); }
+    public function sealVerify(?string $publicKeyPem = null): array { return $this->call('doc.seal.verify', array_filter(['publicKeyPem' => $publicKeyPem], fn($v) => $v !== null)); }
+    public function exportPdf(): string { return base64_decode((string)$this->call('doc.export', ['format' => 'pdf'])['bytesBase64'], true) ?: ''; }
     public function exportDocx(): string { return base64_decode((string)$this->call('doc.export', ['format' => 'docx'])['bytesBase64'], true) ?: ''; }
     public function save(string $out): array { return $this->call('doc.save', ['out' => $out]); }
     public function close(): array { return $this->call('doc.close'); }
@@ -93,6 +97,11 @@ class DockClient
     /** @return string[] */
     private static function defaultCommand(): array
     {
+        $envBin = getenv('DOCK_BIN');
+        if ($envBin && is_file($envBin)) return [$envBin];
+        $seaName = PHP_OS_FAMILY === 'Windows' ? 'dock-rpc.exe' : 'dock-rpc';
+        $seaBin = dirname(__DIR__, 2) . '/dist/' . $seaName;
+        if (is_file($seaBin) && is_executable($seaBin)) return [$seaBin];
         $repoBin = dirname(__DIR__, 2) . '/bin/dock.js';
         if (is_file($repoBin)) return ['node', $repoBin, 'rpc'];
         return ['dock', 'rpc'];

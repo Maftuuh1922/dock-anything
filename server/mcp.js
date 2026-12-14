@@ -18,7 +18,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 // --- load engine (browser-style globals) ------------------------------------
-for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'doc-api.js']) {
+for (const f of ['zip.js', 'xml.js', 'docx.js', 'ops.js', 'pdf-writer.js', 'doc-api.js']) {
   // eslint-disable-next-line no-new-func
   new Function(require('node:fs').readFileSync(path.join(__dirname, '..', 'engine', f), 'utf8'))();
 }
@@ -985,6 +985,10 @@ async function callTool(name, args) {
       else if (op === 'export.html') res = { html: s.export.toHtml() };
       else if (op === 'export.text') res = { text: s.export.toText() };
       else if (op === 'export.json') res = s.export.toJson();
+      else if (op === 'export.pdf') { const pb = s.export.toPdf(a); res = { format: 'pdf', bytes: pb.length, bytesBase64: Buffer.from(pb).toString('base64') }; }
+      else if (op === 'renderTemplate') res = s.renderTemplate(a.data || a, a);
+      else if (op === 'seal.sign') res = s.seal.sign(a);
+      else if (op === 'seal.verify') res = s.seal.verify();
       else throw new Error('unknown dock_doc_api op: ' + op);
       if (s.revision !== beforeRev) entry.dirty = true;
       return res;

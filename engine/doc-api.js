@@ -445,6 +445,74 @@
 
   // --- DocumentSession ------------------------------------------------------
 
+
+  // --- Pure-JS SHA-256 (works identically in Browser & Node, zero deps) ----
+  var SHA256_K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+  ];
+  function sha256Hex(str) {
+    var bytes = new TextEncoder().encode(String(str));
+    var bitLen = bytes.length * 8;
+    var padLen = ((bytes.length + 9 + 63) >> 6) << 6;
+    var buf = new Uint8Array(padLen);
+    buf.set(bytes);
+    buf[bytes.length] = 0x80;
+    var dv = new DataView(buf.buffer);
+    dv.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+    dv.setUint32(padLen - 4, bitLen >>> 0, false);
+    var h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+    var w = new Int32Array(64);
+    for (var o = 0; o < padLen; o += 64) {
+      for (var i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4, false);
+      for (var i = 16; i < 64; i++) {
+        var s0 = ((w[i-15]>>>7)|(w[i-15]<<25)) ^ ((w[i-15]>>>18)|(w[i-15]<<14)) ^ (w[i-15]>>>3);
+        var s1 = ((w[i-2]>>>17)|(w[i-2]<<15)) ^ ((w[i-2]>>>19)|(w[i-2]<<13)) ^ (w[i-2]>>>10);
+        w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+      }
+      var a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+      for (var i = 0; i < 64; i++) {
+        var S1 = ((e>>>6)|(e<<26)) ^ ((e>>>11)|(e<<21)) ^ ((e>>>25)|(e<<7));
+        var ch = (e & f) ^ ((~e) & g);
+        var t1 = (h + S1 + ch + SHA256_K[i] + w[i]) | 0;
+        var S0 = ((a>>>2)|(a<<30)) ^ ((a>>>13)|(a<<19)) ^ ((a>>>22)|(a<<10));
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) | 0;
+        h=g; g=f; f=e; e=(d+t1)|0; d=c; c=b; b=a; a=(t1+t2)|0;
+      }
+      h0=(h0+a)|0; h1=(h1+b)|0; h2=(h2+c)|0; h3=(h3+d)|0;
+      h4=(h4+e)|0; h5=(h5+f)|0; h6=(h6+g)|0; h7=(h7+h)|0;
+    }
+    return [h0,h1,h2,h3,h4,h5,h6,h7].map(function (v) { return (v >>> 0).toString(16).padStart(8, '0'); }).join('');
+  }
+
+  function resolvePath(scope, pathStr) {
+    var key = String(pathStr || '').trim();
+    if (!key) return undefined;
+    if (key === '.' || key === 'this') return scope;
+    var parts = key.split('.');
+    var cur = scope;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur == null || typeof cur !== 'object') return undefined;
+      cur = cur[parts[i]];
+    }
+    return cur;
+  }
+
+  function lookupInStack(stack, key) {
+    for (var i = stack.length - 1; i >= 0; i--) {
+      var val = resolvePath(stack[i], key);
+      if (val !== undefined) return val;
+    }
+    return undefined;
+  }
+
   function createSession(doc, opts) {
     opts = opts || {};
     var state = {
@@ -1882,6 +1950,337 @@
 
     // --- public session API -------------------------------------------------
 
+
+    // --- Mail-Merge Template Engine ({{var}}, {{#each}}, {{#if}}, {{#unless}}) ---
+    function renderTemplateOp(data, opts) {
+      requireWritable('renderTemplate');
+      opts = opts || {};
+      var rootData = data && typeof data === 'object' ? data : {};
+      var stats = { replacements: 0, expandedLoops: 0, unresolvedTags: [] };
+      snapshotForUndo();
+
+      function interpolateString(str, stack) {
+        // Inline conditionals {{#if x}}...{{/if}} and {{#unless x}}...{{/unless}}
+        var out = str.replace(/\{\{#(if|unless)\s+([^}]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, function (_, kind, expr, inner) {
+          var v = lookupInStack(stack, expr.trim());
+          var truthy = Array.isArray(v) ? v.length > 0 : Boolean(v);
+          var keep = kind === 'if' ? truthy : !truthy;
+          return keep ? interpolateString(inner, stack) : '';
+        });
+        // Variable tags {{path}}
+        out = out.replace(/\{\{([^{}#\/][^}]*)\}\}/g, function (full, expr) {
+          var key = expr.trim();
+          var val = lookupInStack(stack, key);
+          if (val === undefined || val === null) {
+            if (stats.unresolvedTags.indexOf(key) === -1) stats.unresolvedTags.push(key);
+            return opts.keepUnresolved ? full : '';
+          }
+          stats.replacements++;
+          return String(val);
+        });
+        return out;
+      }
+
+      function renderParagraphInPlace(p, stack) {
+        if (!p || p.type !== 'paragraph' || !Array.isArray(p.runs)) return;
+        // Coalesce visible text when mustache spans multiple runs, preserving first run formatting
+        var full = p.runs.filter(function (r) { return !r.delAuthor; }).map(function (r) { return r.text || ''; }).join('');
+        if (full.indexOf('{{') === -1) return;
+        // Fast path: if every run containing {{ also closes }}, mutate per run to preserve mixed formatting
+        var balancedPerRun = p.runs.every(function (r) {
+          var t = r.text || '';
+          var opens = (t.match(/\{\{/g) || []).length;
+          var closes = (t.match(/\}\}/g) || []).length;
+          return opens === closes;
+        });
+        if (balancedPerRun) {
+          p.runs.forEach(function (r) {
+            if (!r.delAuthor && r.text && r.text.indexOf('{{') !== -1) {
+              r.text = interpolateString(r.text, stack);
+            }
+          });
+        } else {
+          var nextText = interpolateString(full, stack);
+          var firstFmt = Object.assign({}, p.runs[0] || {});
+          delete firstFmt.text; delete firstFmt.delAuthor; delete firstFmt.insAuthor;
+          p.runs = [Object.assign({}, firstFmt, { text: nextText })];
+        }
+      }
+
+      function cloneBlockFresh(blk) {
+        var copy = JSON.parse(JSON.stringify(blk));
+        function reid(node) {
+          if (!node || typeof node !== 'object') return;
+          if (node.id && (node.type === 'paragraph' || node.type === 'table')) {
+            node.id = 'dk' + Math.random().toString(36).slice(2, 9);
+          }
+          if (Array.isArray(node.rows)) {
+            node.rows.forEach(function (row) {
+              row.forEach(function (cell) { (cell.blocks || []).forEach(reid); });
+            });
+          }
+        }
+        reid(copy);
+        return copy;
+      }
+
+      function rowText(row) {
+        return row.map(function (c) {
+          return (c.blocks || []).map(function (b) { return b.type === 'paragraph' ? visibleTextOfParagraph(b) : ''; }).join(' ');
+        }).join(' ');
+      }
+
+      function stripMarkersInRow(row, startRe, endRe) {
+        row.forEach(function (cell) {
+          (cell.blocks || []).forEach(function (b) {
+            if (b.type === 'paragraph') {
+              var txt = (b.runs || []).map(function (r) { return r.text || ''; }).join('');
+              var cleaned = txt.replace(startRe, '').replace(endRe, '');
+              if (cleaned !== txt && b.runs && b.runs.length) {
+                var fmt = Object.assign({}, b.runs[0]);
+                b.runs = [Object.assign({}, fmt, { text: cleaned })];
+              }
+            }
+          });
+        });
+      }
+
+      function renderTable(tbl, stack) {
+        var outRows = [];
+        for (var ri = 0; ri < (tbl.rows || []).length; ri++) {
+          var row = tbl.rows[ri];
+          var txt = rowText(row);
+          var eachM = /\{\{#each\s+([^}]+)\}\}/.exec(txt);
+          if (eachM) {
+            var arr = lookupInStack(stack, eachM[1].trim());
+            var list = Array.isArray(arr) ? arr : [];
+            stats.expandedLoops++;
+            list.forEach(function (item, idx) {
+              var clonedRow = JSON.parse(JSON.stringify(row));
+              clonedRow.forEach(function (c) {
+                (c.blocks || []).forEach(function (b) {
+                  if (b.id) b.id = 'dk' + Math.random().toString(36).slice(2, 9);
+                });
+              });
+              stripMarkersInRow(clonedRow, /\{\{#each\s+[^}]+\}\}/g, /\{\{\/each\}\}/g);
+              var itemScope = (item && typeof item === 'object' && !Array.isArray(item))
+                ? Object.assign({ '@index': idx, '@number': idx + 1 }, item)
+                : { 'this': item, '.': item, '@index': idx, '@number': idx + 1 };
+              var nextStack = stack.concat([itemScope]);
+              clonedRow.forEach(function (cell) {
+                (cell.blocks || []).forEach(function (b) { renderBlock(b, nextStack); });
+              });
+              outRows.push(clonedRow);
+            });
+            continue;
+          }
+          row.forEach(function (cell) {
+            (cell.blocks || []).forEach(function (b) { renderBlock(b, stack); });
+          });
+          outRows.push(row);
+        }
+        tbl.rows = outRows;
+      }
+
+      function renderBlock(b, stack) {
+        if (b.type === 'paragraph') renderParagraphInPlace(b, stack);
+        else if (b.type === 'table') renderTable(b, stack);
+      }
+
+      function processBlockList(blocks, stack) {
+        var out = [];
+        var i = 0;
+        while (i < blocks.length) {
+          var b = blocks[i];
+          if (b.type === 'paragraph') {
+            var t = visibleTextOfParagraph(b).trim();
+            var eachM = /^\{\{#each\s+([^}]+)\}\}$/.exec(t);
+            if (eachM) {
+              var endIdx = -1;
+              for (var j = i + 1; j < blocks.length; j++) {
+                if (blocks[j].type === 'paragraph' && visibleTextOfParagraph(blocks[j]).trim() === '{{/each}}') {
+                  endIdx = j; break;
+                }
+              }
+              if (endIdx !== -1) {
+                var bodySlice = blocks.slice(i + 1, endIdx);
+                var arr = lookupInStack(stack, eachM[1].trim());
+                var list = Array.isArray(arr) ? arr : [];
+                stats.expandedLoops++;
+                list.forEach(function (item, idx) {
+                  var itemScope = (item && typeof item === 'object' && !Array.isArray(item))
+                    ? Object.assign({ '@index': idx, '@number': idx + 1 }, item)
+                    : { 'this': item, '.': item, '@index': idx, '@number': idx + 1 };
+                  var cloned = bodySlice.map(cloneBlockFresh);
+                  var expanded = processBlockList(cloned, stack.concat([itemScope]));
+                  expanded.forEach(function (nb) { out.push(nb); });
+                });
+                i = endIdx + 1;
+                continue;
+              }
+            }
+            var condM = /^\{\{#(if|unless)\s+([^}]+)\}\}$/.exec(t);
+            if (condM) {
+              var closeTag = '{{/' + condM[1] + '}}';
+              var cEnd = -1;
+              for (var k = i + 1; k < blocks.length; k++) {
+                if (blocks[k].type === 'paragraph' && visibleTextOfParagraph(blocks[k]).trim() === closeTag) {
+                  cEnd = k; break;
+                }
+              }
+              if (cEnd !== -1) {
+                var val = lookupInStack(stack, condM[2].trim());
+                var truthy = Array.isArray(val) ? val.length > 0 : Boolean(val);
+                var keep = condM[1] === 'if' ? truthy : !truthy;
+                if (keep) {
+                  var inner = processBlockList(blocks.slice(i + 1, cEnd), stack);
+                  inner.forEach(function (nb) { out.push(nb); });
+                }
+                i = cEnd + 1;
+                continue;
+              }
+            }
+          }
+          renderBlock(b, stack);
+          out.push(b);
+          i++;
+        }
+        return out;
+      }
+
+      var baseStack = [rootData];
+      state.doc.blocks = processBlockList(state.doc.blocks || [], baseStack);
+      ['headers', 'footers'].forEach(function (part) {
+        if (!state.doc[part]) return;
+        Object.keys(state.doc[part]).forEach(function (k) {
+          var entry = state.doc[part][k];
+          if (entry && Array.isArray(entry.blocks)) {
+            entry.blocks = processBlockList(entry.blocks, baseStack);
+          }
+        });
+      });
+
+      return bumpRevision('renderTemplate', 'rendered template (' + stats.replacements + ' replacements, ' + stats.expandedLoops + ' loop(s))', stats);
+    }
+
+    // --- Tamper-Evident Cryptographic Audit Seal (SHA-256 + Ed25519) --------
+    function canonicalDigest() {
+      var payload = {
+        text: ns.ops.docText(state.doc),
+        tables: tablesApi.list().map(function (t) { return { rows: t.rows, cols: t.cols, preview: t.preview }; }),
+        fields: listFields().map(function (f) { return { tag: f.tag, value: f.value, lock: f.lock, fieldType: f.fieldType }; }),
+        signatures: state.doc.signatures || null,
+        trackedChanges: listTrackedChanges().map(function (c) { return { kind: c.kind, author: c.author, text: c.text }; }),
+        watermark: state.doc.watermark || null,
+      };
+      return sha256Hex(JSON.stringify(payload));
+    }
+
+    function getNodeCrypto() {
+      try {
+        if (typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function') {
+          return process.getBuiltinModule('node:crypto');
+        }
+        if (typeof require === 'function') return require('node:crypto');
+      } catch (e) { /* browser environment */ }
+      return null;
+    }
+
+    var sealApi = {
+      canonicalDigest: canonicalDigest,
+      get: function () { return state.doc.auditSeal || null; },
+      sign: function (opts) {
+        requireWritable('seal.sign');
+        opts = opts || {};
+        snapshotForUndo();
+        var digest = canonicalDigest();
+        var sealedAt = new Date().toISOString();
+        var signer = opts.signer || state.author || 'DockAnything';
+        var seal = {
+          version: 1,
+          algorithm: 'SHA-256',
+          digest: digest,
+          signer: signer,
+          note: opts.note || null,
+          sealedAt: sealedAt,
+          signedAt: sealedAt,
+          publicKeyPem: null,
+          signature: null,
+          signatureBase64: null,
+        };
+        var generatedPrivPem = null;
+        // Upgrade to real Ed25519 asymmetric cryptographic signature when running in Node.js / SEA
+        try {
+          var crypto = getNodeCrypto();
+          if (crypto && typeof crypto.sign === 'function') {
+            var privKey = opts.privateKeyPem;
+            var pubKey = opts.publicKeyPem;
+            if (!privKey) {
+              var pair = crypto.generateKeyPairSync('ed25519');
+              privKey = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+              pubKey = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+              generatedPrivPem = privKey;
+            }
+            var sigBuf = crypto.sign(null, Buffer.from(digest + '|' + signer + '|' + sealedAt, 'utf8'), privKey);
+            var sigB64 = sigBuf.toString('base64');
+            seal.algorithm = 'Ed25519+SHA-256';
+            seal.publicKeyPem = pubKey || null;
+            seal.signature = sigB64;
+            seal.signatureBase64 = sigB64;
+          }
+        } catch (e) { /* keep pure-JS SHA-256 seal in browser */ }
+        state.doc.auditSeal = seal;
+        var extra = { seal: seal };
+        if (generatedPrivPem) extra.privateKeyPem = generatedPrivPem;
+        return bumpRevision('seal.sign', 'sealed document with ' + seal.algorithm + ' by ' + signer, extra);
+      },
+      verify: function (opts) {
+        opts = opts || {};
+        var seal = state.doc.auditSeal;
+        if (!seal || !seal.digest) {
+          var msg0 = 'document has no cryptographic seal';
+          return { sealed: false, valid: false, intact: false, reason: msg0, summary: msg0 };
+        }
+        var currentDigest = canonicalDigest();
+        var intact = currentDigest === seal.digest;
+        var signatureValid = null;
+        var sigB64 = seal.signatureBase64 || seal.signature;
+        var pubPem = opts.publicKeyPem || seal.publicKeyPem;
+        if (sigB64 && pubPem) {
+          try {
+            var crypto = getNodeCrypto();
+            if (crypto && typeof crypto.verify === 'function') {
+              signatureValid = crypto.verify(
+                null,
+                Buffer.from(seal.digest + '|' + seal.signer + '|' + (seal.sealedAt || seal.signedAt), 'utf8'),
+                pubPem,
+                Buffer.from(sigB64, 'base64')
+              );
+            }
+          } catch (e) { signatureValid = false; }
+        }
+        var valid = intact && (signatureValid === null || signatureValid === true);
+        var msg = valid
+          ? 'document is intact and authentic (' + (seal.algorithm || 'SHA-256') + ', signed by ' + seal.signer + ')'
+          : (!intact ? 'TAMPER DETECTED: document content changed after sealing' : 'INVALID SIGNATURE');
+        return {
+          sealed: true,
+          valid: valid,
+          intact: intact,
+          signatureValid: signatureValid,
+          algorithm: seal.algorithm,
+          signer: seal.signer,
+          note: seal.note || null,
+          sealedAt: seal.sealedAt || seal.signedAt,
+          signedAt: seal.signedAt || seal.sealedAt,
+          expectedDigest: seal.digest,
+          actualDigest: currentDigest,
+          reason: msg,
+          summary: msg,
+        };
+      },
+    };
+
     var api = {
       get model() { return state.doc; },
       get revision() { return state.revision; },
@@ -1957,6 +2356,8 @@
       bookmarks: bookmarksApi,
       watermark: watermarkApi,
       compareWith: compareWith,
+      renderTemplate: renderTemplateOp,
+      seal: sealApi,
       history: historyApi,
 
       stats: function () {
@@ -1978,6 +2379,10 @@
 
       export: {
         toDocx: function () { return ns.docx.serializeDocx(state.doc); },
+        toPdf: function (pdfOpts) {
+          if (!ns.pdf || !ns.pdf.generatePdf) throw err('UNAVAILABLE', 'pdf-writer.js not loaded');
+          return ns.pdf.generatePdf(state.doc, pdfOpts);
+        },
         toHtml: function () { return docToHtml(state.doc); },
         toMarkdown: function () { return docToMarkdown(state.doc); },
         toText: function () { return ns.ops.docText(state.doc); },
@@ -2020,7 +2425,7 @@
             'compareWith', 'history.beginGroup', 'history.endGroup', 'history.undo', 'history.redo',
           ],
           tableStyles: Object.keys(TABLE_STYLES),
-          exports: ['docx', 'html', 'markdown', 'text', 'json'],
+          exports: ['docx', 'pdf', 'html', 'markdown', 'text', 'json'],
         };
       },
     };
