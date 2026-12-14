@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to attach binaries to (e.g. v2.0.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -29,9 +34,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '26'
       - name: Build single-executable native binary
         run: npm run build:binary
+      - name: Ad-hoc codesign macOS SEA binary
+        if: runner.os == 'macOS'
+        run: codesign --sign - --force ${{ matrix.bin }}
       - name: Smoke test native binary via JSON-RPC stdio
         shell: bash
         run: |
@@ -46,7 +54,7 @@ jobs:
 
   publish-release:
     needs: build-sea
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -56,4 +64,5 @@ jobs:
       - name: Attach native binaries to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: release-assets/*

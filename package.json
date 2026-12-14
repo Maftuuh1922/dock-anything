@@ -36,6 +36,8 @@
     "index.mjs",
     "types/",
     "sdk/",
+    "!sdk/**/*.pyc",
+    "!sdk/**/__pycache__/",
     "dist/dock-anything.standalone.js",
     "wrappers/"
   ],

@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - run: npm run build:embed && npm run build:standalone
-      - run: node tests/doc-api.test.mjs && node tests/editor.test.mjs && node tests/fidelity.test.mjs && node tests/ooxml-parts.test.mjs && node tests/npm-package.test.mjs
+      - run: node tests/doc-api.test.mjs && node tests/editor.test.mjs && node tests/fidelity.test.mjs && node tests/ooxml-parts.test.mjs && node tests/npm-package.test.mjs && node tests/untouchable.test.mjs && node tests/ai-connectors-and-dx.test.mjs
 
   python-sdk:
     runs-on: ubuntu-latest
@@ -91,15 +91,16 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3' }
       - run: |
-          php -r "
+          php << 'EOF'
+          <?php
           require 'sdk/php/DockAnything.php';
           $c = new DockAnything\DockClient(null, ['node', 'bin/dock.js', 'rpc']);
           $r = $c->ping();
           if (empty($r['pong'])) exit(1);
           $d = $c->create('CI PHP', ['Hello PHP'], 'suggesting');
-          echo 'PHP_CI_OK' . PHP_EOL;
+          echo "PHP_CI_OK" . PHP_EOL;
           $c->close();
-          "
+          EOF
 
   go-sdk:
     runs-on: ubuntu-latest
@@ -110,7 +111,7 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: '1.23' }
       - working-directory: sdk/go
-      - run: go vet ./...
+        run: go vet ./...
 
   rust-sdk:
     runs-on: ubuntu-latest
@@ -118,4 +119,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - working-directory: sdk/rust
-      - run: cargo check
+        run: cargo check
