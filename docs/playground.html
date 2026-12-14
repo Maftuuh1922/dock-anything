@@ -136,6 +136,7 @@
     }
     .stage { flex: 1; min-height: 0; background: var(--pg-stage); }
     #editor { height: 100%; border-radius: 0; border: 0; }
+    #editor .dock-theme-btn { display: none; }
 
     /* 5-Line SDK Code Modal — theme-synchronized */
     .sdk-overlay {
@@ -255,7 +256,6 @@
       <button id="btn-merge" type="button" title="Run interactive Mail-Merge with JSON">Mail-Merge</button>
       <button id="btn-seal" type="button" title="Apply tamper-evident cryptographic seal">Sign &amp; Seal</button>
       <button id="btn-verify" type="button" title="Verify document audit seal">Verify Seal</button>
-      <button id="btn-ai" type="button" aria-pressed="false" title="Open AI Chat (works offline or BYOK OpenAI / Gemini / Ollama)">AI Chat</button>
       <span class="spacer"></span>
       <button id="btn-sdk" type="button" title="Copy 5-line integration snippet">5-Line SDK</button>
       <button id="btn-theme" type="button" title="Switch light / dark theme">Dark</button>
@@ -352,17 +352,6 @@
     document.getElementById('btn-sample').addEventListener('click', seedRichSample);
     document.getElementById('btn-merge').addEventListener('click', function () {
       if (editor.openMailMerge) editor.openMailMerge();
-    });
-    document.getElementById('btn-ai').addEventListener('click', function () {
-      var open = false;
-      if (editor.chat && editor.chat.toggle) {
-        open = editor.chat.toggle();
-      } else {
-        var chatBtn = document.querySelector('#editor .dock-chatbtn');
-        if (chatBtn) chatBtn.click();
-        open = !!document.querySelector('#editor .dock-chat.on');
-      }
-      document.getElementById('btn-ai').setAttribute('aria-pressed', open ? 'true' : 'false');
     });
     document.getElementById('btn-seal').addEventListener('click', function () {
       if (editor.openSignSeal) editor.openSignSeal();

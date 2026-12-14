@@ -7245,6 +7245,9 @@
 .dock-search{display:flex;align-items:center;gap:6px;background:#f1f3f4;border-radius:4px;padding:3px 10px;color:var(--dk-muted);font-size:12px;min-width:170px}
 .dock-tbtn{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--dk-ink);font:inherit;font-size:12px;padding:4px 8px;border-radius:4px;cursor:pointer;white-space:nowrap;flex-shrink:0}
 .dock-tbtn:hover{background:var(--dk-hover)}
+.dock-tbtn[aria-pressed="true"]{background:var(--dk-active);color:var(--dk-blue);box-shadow:inset 0 0 0 1px rgba(37,99,235,.28)}
+.dock-tbtn.dock-chatbtn{font-weight:600;white-space:nowrap;flex-shrink:0}
+.dock-tbtn.dock-chatbtn svg{flex-shrink:0}
 .dock-avatar{width:24px;height:24px;border-radius:50%;background:#0f6cbd;color:#fff;display:grid;place-items:center;font-size:11px;font-weight:600}
 .dock-tabs{display:flex;align-items:flex-end;gap:2px;padding:0 8px;background:#fff;flex:0 0 auto}
 .dock-tab{border:0;background:transparent;font:inherit;font-size:12.5px;color:var(--dk-ink);padding:7px 12px 8px;border-radius:4px 4px 0 0;cursor:pointer;position:relative}
@@ -7525,6 +7528,10 @@
 .dock[data-dock-theme="dark"] .dock-statusbar .item{color:#cbd5e1}
 .dock[data-dock-theme="dark"] .dock-search{background:#1e293b;border:1px solid #334155;color:#e2e8f0}
 .dock[data-dock-theme="dark"] .dock-search::placeholder{color:#94a3b8}
+.dock[data-dock-theme="dark"] .dock-search:focus{background:#0f172a;border-color:#60a5fa;color:#f1f5f9;outline:none;box-shadow:0 0 0 2px rgba(96,165,250,.2)}
+.dock[data-dock-theme="dark"] .dock-tab.file{background:#2563eb;color:#ffffff}
+.dock[data-dock-theme="dark"] .dock-tab.file:hover{background:#1d4ed8}
+.dock[data-dock-theme="dark"] .dock-tbtn[aria-pressed="true"]{background:rgba(59,130,246,.22);color:#93c5fd;box-shadow:inset 0 0 0 1px rgba(96,165,250,.45)}
 .dock[data-dock-theme="dark"] .dock-ribbon,.dock[data-dock-theme="dark"] .dock-canvas,.dock[data-dock-theme="dark"] .dock-chat-msgs,.dock[data-dock-theme="dark"] .dock-insp-body{scrollbar-color:#475569 #0f172a;scrollbar-width:thin}
 .dock[data-dock-theme="dark"] .dock-seal-badge.sealed{background:rgba(34,197,94,.16);color:#86efac;border-color:rgba(74,222,128,.35)}
 .dock[data-dock-theme="dark"] .dock-seal-badge.tampered{background:rgba(239,68,68,.18);color:#fca5a5;border-color:rgba(248,113,113,.38)}
