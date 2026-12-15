@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.1.0 — 2026-12-15
+
+### Added
+- **Authentic Microsoft Word (Office 365 / Fluent) Editor UI & Horizontal Ruler** (`editor/dock-anything.js`, `demo/index.html`):
+  - Iconic Word royal-blue Title Bar with Quick Access Toolbar (`Save`, `Undo`, `Redo`), centered Tell-Me Search bar with magnifying glass icon, compact utility icons, and right-aligned collaboration pill cluster (`Comments`, `Editing ▾`, `Share ▾`).
+  - Floating white rounded Fluent Ribbon card with zero horizontal overflow, authentic 5-group `Home` layout (`Clipboard` with tall `Paste ▾` + labeled `Cut`/`Copy`/`Format Painter`, `Font` with custom Fluent dropdown arrows & eraser Clear Formatting icon, `Paragraph` with working **`¶` Show/Hide formatting marks**, WYSIWYG `AaBbCc` **Styles Gallery** with `▲`/`▼`/`⏷` scroll/more controls, and `Editing`), plus Ribbon collapse toggle (`⌃`).
+  - True Microsoft Word Horizontal Ruler: left tab-stop box (`└`), `0`-at-margin centimeter scale with `0.25 cm` / `0.5 cm` ticks, classic pentagon/triangle First-Line / Hanging / Left & Right indent handles, drag-to-resize page margins, and pixel-aligned placement inside the document column (never floats over the AI Chat sidebar).
+  - Status Bar upgrades: proofing checkmark indicator, Read Mode / Print Layout / Web Layout view switchers, sleek custom Fluent zoom slider, and **`Dark Page / White Page`** toggle in Dark Mode with automatic contrast remapping for headings, body text, bullets, pilcrows, and tracked changes.
+- **1-Click In-Place Auto-Update & Update Notifications** (`lib/update.js`, `server/api.js`, `server/http.js`, `bin/dock.js`, `editor/dock-anything.js`, `.github/workflows/release-binaries.yml`):
+  - Non-blocking release check with 6-hour cache at `~/.config/dock-anything/update-cache.json` (offline-safe, opt-out via `DOCK_NO_UPDATE_CHECK=1`).
+  - Subtle 1-line CLI update notice when a newer release is available.
+  - REST endpoints `GET /api/v1/update/status` (`?force=1`) and `POST /api/v1/update/apply` with automatic graceful server restart hook (`server/http.js`).
+  - Title bar Update Notification Pill (`↑ vX.Y.Z`) and 4-step interactive Update Modal (Detect → Install in-place without touching documents or AI config → Verify → Auto-restart & reload).
+  - GitHub Release workflow now attaches the pre-packed npm tarball (`dock-anything-<version>.tgz`) alongside Linux/macOS/Windows SEA native binaries for fast ~2s in-place `dock update`.
+
+### Fixed
+- Track Changes left-margin red revision bars now align in a single vertical column in the outer left margin without colliding with bullet dots.
+- Windows SEA native binary shebang stripping (CRLF-safe) in `scripts/build-binary.cjs` and PHP SDK CI check in `.github/workflows/ci-multilang.yml`.
+- Added 3 unit tests for `getUpdateStatus` (6-hour cache hit/force refresh, `DOCK_NO_UPDATE_CHECK=1`, offline fallback) — **1,186 checks passing, 0 failing across 32 suites**.
+
 ## 2.0.0 — 2026-12-14
 
 ### Added

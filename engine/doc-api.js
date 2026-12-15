@@ -27,7 +27,7 @@
 (function (ns) {
   'use strict';
 
-  var API_VERSION = '2.0.0';
+  var API_VERSION = '2.1.0';
 
   function err(code, message, extra) {
     var e = new Error(message);

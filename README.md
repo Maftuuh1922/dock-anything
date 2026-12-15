@@ -289,10 +289,10 @@ Still stuck? Open an [issue on GitHub](https://github.com/Maftuuh1922/dock-anyth
 
 ## Verification & Tests
 
-Run `npm test` — verified on **v2.0.0 (14 December 2026)**: **1,183 checks passing, 0 failing across 32 suites** (`e2e` skipped when Playwright is absent). Every save path validates ZIP integrity, XML well-formedness, and untouched OOXML part preservation.
+Run `npm test` — verified on **v2.1.0 (15 December 2026)**: **1,186 checks passing, 0 failing across 32 suites** (`e2e` skipped when Playwright is absent). Every save path validates ZIP integrity, XML well-formedness, and untouched OOXML part preservation.
 
 <details>
-<summary>View breakdown of all 32 test suites (1,183 passing)</summary>
+<summary>View breakdown of all 32 test suites (1,186 passing)</summary>
 
 | Suite | Checks | Coverage |
 |---|---:|---|
@@ -305,7 +305,7 @@ Run `npm test` — verified on **v2.0.0 (14 December 2026)**: **1,183 checks pas
 | `ai-settings` | 50/50 | Multi-provider switching, presets, per-provider key storage |
 | `api` | 39/39 | REST endpoints, doc-api, chat, import, tenant auth |
 | `proof` | 39/39 | Provenance & round-trip-stable block IDs |
-| `update` | 30/30 | `dock update` self-updater, version verify & rollback |
+| `update` | 33/33 | `dock update` self-updater, 6h cache, offline fallback, version verify & rollback |
 | `import` | 27/27 | Universal import sniffing, verify gate, fail-safe writes |
 | `chat` | 25/25 | Agentic chat, local intents, provider envelopes, verify-before-save |
 | `precedent` | 22/22 | Precedent warnings & cross-document audit |
