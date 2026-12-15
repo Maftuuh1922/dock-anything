@@ -1,4 +1,4 @@
-/*! DockAnything Standalone v2.1.0 — Zero-Dependency, Container-Free Browser DOCX Editor & Document API (MIT)
+/*! DockAnything Standalone v2.1.1 — Zero-Dependency, Container-Free Browser DOCX Editor & Document API (MIT)
  *  Usage: <script src="dock-anything.standalone.js"></script>
  *         <dock-anything-editor standalone theme="modern" mode="editing"></dock-anything-editor>
  */
@@ -4492,7 +4492,7 @@
 (function (ns) {
   'use strict';
 
-  var API_VERSION = '2.1.0';
+  var API_VERSION = '2.1.1';
 
   function err(code, message, extra) {
     var e = new Error(message);
@@ -15395,7 +15395,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.1.1';
   var DEFAULT_API = 'http://127.0.0.1:8000';
   var TAG = 'dock-anything-editor';
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 — 2026-12-15
+
+### Docs & npm Package Polish
+- **Fresh v2.1 Word Fluent UI screenshots:** Regenerated `readme-editor.png` (Word Blue Fluent Title Bar, Ribbon, Horizontal Ruler, Track Changes, SDT Fields), `readme-hermes-chat-dark.png`, `readme-hermes-chat-light.png`, and `readme-hermes-chat-popover.png` from the live v2.1 build.
+- **npm README compatibility:** Switched all README images and documentation links (`CHANGELOG.md`, `LICENSE`) to absolute GitHub URLs so every image and link renders cleanly on both npmjs.com and GitHub, replaced raw HTML tables with clean Markdown tables, and synced bundle size (`182.3 KB gzip`) and test counts (`1,186 passing`).
+
 ## 2.1.0 — 2026-12-15
 
 ### Added
